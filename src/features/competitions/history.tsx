@@ -1,0 +1,63 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Text, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { Body, Button, Card, Heading, Options, Screen } from '@/components/ui';
+import { useClub } from '@/features/clubs/club-context';
+import { useAuth } from '@/features/auth/auth-context';
+import { t, intlLocale, useLanguage } from '@/features/i18n/runtime';
+import { useResource } from '@/hooks/use-resource';
+import { requireSupabase } from '@/lib/supabase';
+import { colors } from '@/theme';
+type Player = { player_id: string; name: string; goals: number | null; assists: number | null; matches: number; mvp: number; rating: number | null };
+type CallRank = { player_id: string; name: string | null; calls: number; starts: number; bench: number };
+type Match = { id: string; type: string; at: string; club: { score?: string; goals?: string }; opponents: { score?: string; goals?: string; details?: { name?: string } }[] };
+type History = { eaClubId: string | null; since: string | null; totalMatches: number; lastSync: string | null; warning: boolean; active: boolean; players: Player[]; callUps: CallRank[]; matches: Match[]; sources: { id: string; name: string }[] };
+const kinds = [{ value: 'all', label: 'Todos los partidos' }, { value: 'friendlyMatch', label: 'Amistosos' }, { value: 'leagueMatch', label: 'Liga de EA' }, { value: 'playoffMatch', label: 'Playoffs de EA' }];
+const metrics = [{ value: 'goals', label: 'Goleadores' }, { value: 'assists', label: 'Asistentes' }, { value: 'matches', label: 'Participaciones en EA' }, { value: 'mvp', label: 'MVP' }, { value: 'rating', label: 'Valoración media de EA' }];
+const date = (value: string) => new Date(value).toLocaleString(intlLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+export function ClubHistoryScreen() {
+  useLanguage();
+  const { activeClub } = useClub(); const { session, isDemo } = useAuth();
+  const clubId = activeClub?.id;
+  const [source, setSource] = useState(''); const [kind, setKind] = useState('all'); const [offset, setOffset] = useState(0); const [metric, setMetric] = useState('goals');
+  const load = useCallback(async () => {
+    if (!clubId) return null;
+    const { data, error } = await requireSupabase().rpc('read_ea_club_history', { p_club_id: clubId, p_offset: offset, ...(source ? { p_ea_club_id: source } : {}), ...(kind !== 'all' ? { p_match_type: kind } : {}) });
+    if (error) throw error; return data as History | null;
+  }, [clubId, source, kind, offset]);
+  const result = useResource(`ea-history:${session?.user.id}:${clubId}:${source}:${kind}:${offset}`, load, Boolean(clubId && session && !isDemo));
+  const reload = result.reload;
+  useFocusEffect(useCallback(() => { reload(); }, [reload]));
+  useEffect(() => { const timer = setInterval(reload, 60000); return () => clearInterval(timer); }, [reload]);
+  const data = result.data;
+  const ranked = [...(data?.players ?? [])].sort((a, b) => (b[metric as keyof Player] as number ?? -1) - (a[metric as keyof Player] as number ?? -1) || a.name.localeCompare(b.name));
+  return <Screen><Heading title={t('Histórico del club')} subtitle={activeClub?.name ?? ''} />
+    <Body>{t('Incluye todos los partidos recogidos de EA: liga, playoffs y amistosos, también Relámpagos sin comunidad.')}</Body>
+    {isDemo ? <Body>{t('El histórico real está disponible en tu club al iniciar sesión.')}</Body> : null}
+    {result.error ? <Card><Body>{t('No se pudo cargar el histórico.')}</Body><Button label="Reintentar" onPress={reload} /></Card> : null}
+    {result.isLoading && !data ? <Body>{t('Cargando histórico…')}</Body> : null}
+    {data ? <>
+      {data.sources.length > 1 ? <Options value={source || data.eaClubId || ''} options={data.sources.map(item => ({ value: item.id, label: `${item.name} · ${item.id}` }))} onChange={value => { setSource(value); setOffset(0); }} /> : null}
+      <Card title={t('Desde la vinculación')}><Body>{data.since ? date(data.since) : t('Todavía no hay un club de EA vinculado.')}</Body>
+        <Body>{t('Partidos guardados: {{n}}', { n: data.totalMatches })}</Body>
+        <Body>{data.lastSync ? t('Última sincronización: {{date}}', { date: date(data.lastSync) }) : t('Esperando la primera recogida automática.')}</Body>
+        {!data.active && data.since ? <Body>{t('Vinculación cerrada. El histórico guardado se conserva.')}</Body> : null}
+        {data.warning ? <Text style={{ color: colors.danger }}>{t('La recogida pudo estar incompleta en algún período. No podemos reconstruir partidos que EA ya no devuelve.')}</Text> : null}
+      </Card>
+      <Options value={kind} options={kinds.map(item => ({ ...item, label: t(item.label) }))} onChange={value => { setKind(value); setOffset(0); }} />
+      <Card title={t('Clasificaciones históricas')}><Options value={metric} options={metrics.map(item => ({ ...item, label: t(item.label) }))} onChange={setMetric} />
+        {!ranked.length ? <Body>{t('Los primeros jugadores aparecerán cuando se registren nuevos partidos desde la vinculación.')}</Body> : null}
+        {ranked.slice(0, 50).map((player, index) => <View key={player.player_id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, borderColor: colors.border, paddingVertical: 12 }}><Text style={{ color: colors.muted, width: 24 }}>{index + 1}</Text><View style={{ flex: 1 }}><Text style={{ color: colors.text, fontWeight: '700' }}>{player.name}</Text><Text style={{ color: colors.muted, fontSize: 12 }}>{t('{{n}} registros de partido', { n: player.matches })}</Text></View><Text style={{ color: colors.primary, fontSize: 23, fontWeight: '800' }}>{player[metric as keyof Player] ?? '—'}</Text></View>)}
+      </Card>
+      <Card title={t('Convocados en ConvoSquad')}><Body>{t('Según los once y suplentes de alineaciones publicadas en convocatorias finalizadas. Son registros distintos de los partidos de EA.')}</Body>
+        {!data.callUps.length ? <Body>{t('Todavía no hay convocatorias finalizadas con alineación publicada en este período.')}</Body> : null}
+        {data.callUps.slice(0, 50).map(player => <View key={player.player_id} style={{ gap: 5, paddingVertical: 8 }}><Text style={{ color: colors.text, fontWeight: '700' }}>{player.name ?? t('Jugador retirado')}</Text><Body>{t('{{calls}} convocatorias · {{starts}} como titular · {{bench}} como suplente', player)}</Body></View>)}
+      </Card>
+      <Card title={t('Partidos guardados')}><Body>{t('Marcadores publicados por EA. Los abandonos pueden alterar el resultado; los datos originales se conservan.')}</Body>
+        {data.matches.map(match => <View key={match.id} style={{ gap: 6, paddingVertical: 12, borderTopWidth: 1, borderColor: colors.border }}><Text style={{ color: colors.primary }}>{t(kinds.find(item => item.value === match.type)?.label ?? 'Partido de EA')}</Text><Text style={{ color: colors.muted }}>{date(match.at)}</Text><Text style={{ color: colors.text, fontSize: 17, fontWeight: '700' }}>{match.club?.score ?? match.club?.goals ?? '—'} – {match.opponents?.[0]?.score ?? match.opponents?.[0]?.goals ?? '—'} · {match.opponents?.[0]?.details?.name ?? t('Rival')}</Text></View>)}
+        {offset > 0 ? <Button secondary label="Anterior" onPress={() => setOffset(value => Math.max(0, value - 50))} /> : null}
+        {offset + data.matches.length < data.totalMatches ? <Button secondary label="Siguiente" onPress={() => setOffset(value => value + 50)} /> : null}
+      </Card>
+    </> : null}
+  </Screen>;
+}

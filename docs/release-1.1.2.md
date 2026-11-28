@@ -59,3 +59,7 @@ Petición al servicio público EA con cabeceras compatibles verificadas a partir
 ### Ubicación de la vinculación y estado vacío de Convocatoria
 
 La gestión EA se integra en Menú → Editar información, solo para capitanes. Competiciones ofrece el buscador cuando no hay vínculo y presenta el club vinculado en modo de consulta; la desvinculación y su modal se muestran exclusivamente en Editar información. El botón Crear convocatoria del estado vacío pasa a ocupar una posición centrada en el espacio disponible, con mayor tamaño, manteniendo la cabecera y los permisos existentes.
+
+## Histórico EA
+
+Histórico independiente de VPG desde la vinculación del club: partidos de liga EA, playoffs y amistosos (incluidos Relámpagos), clasificaciones de goles, asistencias, participaciones, MVP y valoración; convocatorias publicadas contabilizadas aparte. Recogida programada en servidor y conservación de archivos al desvincular. Ver `ea-history.md` para límites y operación. No se han generado binarios nuevos.

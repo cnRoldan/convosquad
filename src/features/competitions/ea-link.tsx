@@ -1,6 +1,6 @@
 import { type PropsWithChildren, useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Text, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { EaIdentity, type EaMetadata } from './ea-identity';
 import { Body, Button, Card, Field, Heading, Screen } from '@/components/ui';
@@ -132,12 +132,13 @@ function EaClubContent({ scope, clubId, clubName, admin, preview = false, mode =
   if (link && !editing) {
     const current = discovery?.id === eaId ? discovery : null;
     const match = current?.value?.teams.length === 1 && !current.value.incomplete ? current.value.teams[0] : null;
-    if (mode === 'competitions' && match) return <><CompetitionsScreen scope={`${scope}:${eaId}`} clubName={clubName || link.ea_name} teamSlug={match.slug} preview={preview} eaName={link.ea_name} eaId={link.ea_club_id} eaMetadata={current?.value?.club} {...(current?.value?.source === 'vpg' ? { sourceNotice: 'EA no está disponible. El identificador de este club se ha comprobado en VPG.' } : {})} /></>;
+    if (mode === 'competitions' && match) return <><CompetitionsScreen scope={`${scope}:${eaId}`} clubName={clubName || link.ea_name} teamSlug={match.slug} preview={preview} {...(!preview && clubId ? { historyClubId: clubId } : {})} eaName={link.ea_name} eaId={link.ea_club_id} eaMetadata={current?.value?.club} {...(current?.value?.source === 'vpg' ? { sourceNotice: 'EA no está disponible. El identificador de este club se ha comprobado en VPG.' } : {})} /></>;
     return <EaPage embedded={embedded}>{embedded ? null : <Heading title={t(mode === 'settings' ? 'Editar información' : 'Competiciones')} subtitle={clubName || link.ea_name} />}
       <Card title={t('Club de EA vinculado')}><EaIdentity name={link.ea_name} id={link.ea_club_id} metadata={current?.value?.club} /><Body>{t(preview ? 'Esta demostración no modifica la vinculación de ningún club.' : 'La vinculación está compartida con los miembros del club.')}</Body></Card>
       {mode === 'settings' ? null : !current || current.revision !== revision ? <><ActivityIndicator color={colors.primary} /><Body>{t('Buscando tus competiciones en VPG…')}</Body></> : current.error ? <Body>{t('EA está vinculado, pero no se pudo consultar VPG. Tu vinculación se conserva.')}</Body> : <Body>{t(current.value?.incomplete ? 'La búsqueda en VPG está incompleta. Prueba a actualizar.' : current.value?.teams.length ? 'Hay varios equipos de VPG asociados. Necesitamos revisar la coincidencia.' : 'Todavía no encontramos un equipo de VPG con este identificador de EA. Volveremos a comprobarlo al actualizar.')}</Body>}
       {mode !== 'settings' && current && current.revision === revision ? <Button label="Actualizar" onPress={() => setRevision(value => value + 1)} /> : null}
       {mode === 'settings' && (admin || preview) ? <><Button secondary label="Cambiar club de EA" onPress={edit} /><Button secondary label="Desvincular club de EA" onPress={() => { setUnlinkTarget(link); setUnlinkError(''); }} /></> : null}
+      {!preview && mode === 'competitions' ? <Button secondary label="Histórico del club" onPress={() => router.push('/club-history')} /> : null}
       {mode === 'settings' ? unlinkDialog : null}
     </EaPage>;
   }
@@ -155,6 +156,7 @@ function EaClubContent({ scope, clubId, clubName, admin, preview = false, mode =
       {selected ? <Card title={t('Confirmar vinculación')}><EaIdentity name={selected.name} id={selected.id} metadata={selected} /><Body>{t('¿Vincular {{name}} (ID {{id}}) con tu club de ConvoSquad?', { name: selected.name, id: selected.id })}</Body><Body>{t(preview ? 'Esta demostración no modifica la vinculación de ningún club.' : 'La vinculación estará disponible para todos los miembros del club.')}</Body><Button label={saving ? 'Guardando…' : 'Confirmar vinculación'} disabled={saving} onPress={() => { void confirm(); }} /><Button secondary label="Cancelar" disabled={saving} onPress={() => setSelected(null)} /></Card> : null}
       {link ? <Button secondary label="Mantener vinculación actual" disabled={saving} onPress={() => { setEditing(false); setError(''); }} /> : null}
     </>}
+    {!preview && mode === 'competitions' ? <Button secondary label="Histórico del club" onPress={() => router.push('/club-history')} /> : null}
     {preview ? <Button secondary label="Explorar ejemplo de WABI SABI" onPress={() => setExampleMode(true)} /> : null}
   </EaPage>;
 }

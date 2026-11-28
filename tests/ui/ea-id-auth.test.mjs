@@ -1546,3 +1546,19 @@ test('stale unlink confirmation keeps its original target and cannot silently un
  await p.getByRole('button',{name:'Cancelar',exact:true}).click();await p.getByText('Otro equipo',{exact:true}).waitFor();
  }finally{await f.close();}
 });
+
+test('club history ranks EA players independently of local call-ups and filters friendlies without collecting from the browser',async()=>{
+ const f=await fixture({clubRole:'player'});const reads=[];
+ try{const p=f.page;await p.route('**/rest/v1/rpc/read_ea_club_history',route=>{
+  const body=route.request().postDataJSON();reads.push(body);const old=body.p_ea_club_id==='999';return route.fulfill({json:{eaClubId:old?'999':'16306',since:'2026-11-28T10:00:00Z',totalMatches:2,lastSync:'2026-11-28T11:00:00Z',warning:false,active:!old,sources:[{id:'16306',name:'Wabi Sabi'},{id:'999',name:'Club anterior'}],players:old?[{player_id:'3',name:'Archivo anterior',goals:9,assists:0,matches:1,mvp:1,rating:8}]:[{player_id:'1',name:'EA_A',goals:2,assists:8,matches:2,mvp:1,rating:7.5},{player_id:'2',name:'EA_B',goals:5,assists:1,matches:2,mvp:0,rating:8}],callUps:[{player_id:'local',name:'Local_convocado',calls:3,starts:2,bench:1}],matches:[{id:'1001',type:'friendlyMatch',at:'2026-11-28T10:30:00Z',club:{score:'3'},opponents:[{score:'0',details:{name:'Rival relámpago'}}]}]}});
+ });
+ await p.goto(origin+'/club-history');await p.getByText('EA_B',{exact:true}).waitFor();
+ assert.ok((await p.getByText('EA_B',{exact:true}).boundingBox()).y<(await p.getByText('EA_A',{exact:true}).boundingBox()).y);
+ const before=reads.length;await p.getByRole('button',{name:'Asistentes',exact:true}).click();assert.ok((await p.getByText('EA_A',{exact:true}).boundingBox()).y<(await p.getByText('EA_B',{exact:true}).boundingBox()).y);assert.equal(reads.length,before);
+ await p.getByText('Local_convocado',{exact:true}).waitFor();await p.getByText('3 convocatorias · 2 como titular · 1 como suplente',{exact:true}).waitFor();
+ await p.getByRole('button',{name:'Amistosos',exact:true}).click();await p.getByText('EA_A',{exact:true}).waitFor();assert.equal(reads.at(-1).p_match_type,'friendlyMatch');
+ await p.getByRole('button',{name:'Club anterior · 999',exact:true}).click();await p.getByText('Archivo anterior',{exact:true}).waitFor();assert.equal(await p.getByText('EA_A',{exact:true}).count(),0);assert.equal(reads.at(-1).p_ea_club_id,'999');
+ await p.setViewportSize({width:320,height:700});assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+ assert.equal(f.requests.some(r=>r.endpoint==='claim_ea_history_sync'||r.endpoint==='record_ea_history_sync'),false);
+ }finally{await f.close();}
+});

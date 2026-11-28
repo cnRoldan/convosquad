@@ -1522,6 +1522,12 @@ export type Database = {
         };
         Returns: string;
       };
+      claim_ea_history_sync: {
+        Args: {
+          p_limit?: number;
+        };
+        Returns: { period_id: string; club_id: string; ea_club_id: string; platform: string; began_at: string; lease_id: string }[];
+      };
       claim_push_deliveries: {
         Args: {
           p_event_id: string;
@@ -1837,6 +1843,12 @@ export type Database = {
         };
         Returns: { user_id: string; username: string; role: Database['public']['Enums']['club_role']; joined_at: string }[];
       };
+      pause_ea_history_sync: {
+        Args: {
+          p_seconds: number;
+        };
+        Returns: undefined;
+      };
       prepare_call_up_push: {
         Args: {
           p_club_id: string;
@@ -1897,6 +1909,15 @@ export type Database = {
         };
         Returns: boolean;
       };
+      read_ea_club_history: {
+        Args: {
+          p_club_id: string;
+          p_ea_club_id?: string;
+          p_match_type?: string;
+          p_offset?: number;
+        };
+        Returns: Json;
+      };
       read_historical_lineup: {
         Args: {
           p_call_id: string;
@@ -1955,6 +1976,17 @@ export type Database = {
       record_account_activity: {
         Args: Record<string, never>;
         Returns: undefined;
+      };
+      record_ea_history_sync: {
+        Args: {
+          p_period_id: string;
+          p_lease_id: string;
+          p_matches: Json;
+          p_snapshots: Json;
+          p_errors: Json;
+          p_retry_seconds?: number;
+        };
+        Returns: number;
       };
       record_player_incident: {
         Args: {

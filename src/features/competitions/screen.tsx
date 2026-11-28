@@ -58,14 +58,14 @@ function Standings({ competition, teamSlug, rivalSlug, onRival }: { competition:
 }
 
 const subscribeHydration = () => () => undefined;
-type ScreenProps = { scope: string; clubName: string; preview?: boolean; teamSlug?: string; exampleMode?: boolean; eaName?: string; eaId?: string; eaMetadata?: EaMetadata | undefined; sourceNotice?: string; onChangeEa?: () => void };
+type ScreenProps = { scope: string; clubName: string; preview?: boolean; teamSlug?: string; exampleMode?: boolean; historyClubId?: string; eaName?: string; eaId?: string; eaMetadata?: EaMetadata | undefined; sourceNotice?: string; onChangeEa?: () => void };
 export function CompetitionsScreen(props: ScreenProps) {
   const hydrated = useSyncExternalStore(subscribeHydration, () => true, () => false);
   // Local dates and times must be rendered on the device, not frozen into the static web export.
   if (!hydrated) return <Screen><ActivityIndicator color={colors.primary} /></Screen>;
   return <CompetitionsContent key={props.scope} {...props} />;
 }
-function CompetitionsContent({ scope, clubName, preview = false, teamSlug, exampleMode = false, eaName, eaId, eaMetadata, sourceNotice, onChangeEa }: ScreenProps) {
+function CompetitionsContent({ scope, clubName, preview = false, teamSlug, exampleMode = false, historyClubId, eaName, eaId, eaMetadata, sourceNotice, onChangeEa }: ScreenProps) {
   useLanguage();
   const [state, setState] = useState<{ slug: string; data?: CompetitionData; error?: string; revision: number } | null>(null);
   const [reload, setReload] = useState(0);
@@ -116,6 +116,7 @@ function CompetitionsContent({ scope, clubName, preview = false, teamSlug, examp
   return <Screen key={`${leagueKey ?? 'home'}:${rival?.slug ?? ''}`} footer={preview ? <View style={styles.previewNav}>{(['house', 'shirt', 'user-round-check', 'trophy'] as const).map((name, index) => <View key={name} style={styles.previewNavItem}><NavigationIcon name={name} color={index === 3 ? colors.primary : colors.muted} /><Text style={{ color: index === 3 ? colors.primary : colors.muted, fontSize: 10 }}>{t(['Inicio', 'Plantilla', 'Convocatoria', 'Competiciones'][index]!)}</Text></View>)}</View> : undefined} onRefresh={() => setReload(n => n + 1)} refreshing={loading}>
     <View style={styles.row}><View style={{ flex: 1 }}><Heading title={t(rival ? 'El rival' : competition ? competition.name : 'Competiciones')} subtitle={data?.team.name ?? clubName} /></View><NavigationIcon name="trophy" color={colors.primary} /></View>
     {preview ? <View style={styles.notice}><Text style={styles.eyebrow}>{t('VISTA PREVIA')}</Text><Text style={styles.muted}>{t(exampleMode ? 'Ejemplo con datos de VPG guardados el 28/11/2026. No es una conexión a tu club.' : 'Esta demostración no modifica la vinculación de ningún club.')}</Text></View> : null}
+    {historyClubId ? <Button secondary label="Histórico del club" onPress={() => router.push('/club-history')} /> : null}
     {eaName ? <Card title={t('Club de EA vinculado')}>{eaId ? <EaIdentity name={eaName} id={eaId} metadata={eaMetadata} /> : <Body>{eaName}</Body>}{sourceNotice ? <Body>{t(sourceNotice)}</Body> : null}{onChangeEa ? <Button secondary label="Cambiar club de EA" onPress={onChangeEa} /> : null}</Card> : null}
     {(competition || rival) ? <Button label="Volver" secondary onPress={back} /> : null}
     {!competition && !rival ? <View style={styles.row}><View style={{ flex: 1 }}><Text style={styles.muted}>{data ? t('Datos de VPG · {{date}}', { date: new Date(data.fetchedAt).toLocaleString(intlLocale()) }) : t('Consulta las ligas y partidos de tu equipo.')}</Text></View>{loading ? <ActivityIndicator color={colors.primary} /> : <Button secondary label="Actualizar" disabled={exampleMode} onPress={() => setReload(n => n + 1)} />}</View> : null}
@@ -148,7 +149,7 @@ function CompetitionsContent({ scope, clubName, preview = false, teamSlug, examp
       </>}
       {!preview ? <Button secondary label="Consultar convocatoria" onPress={() => router.push('/call-up')} /> : null}
     </> : null}
-    <Text style={styles.muted}>{t('Fuente: Virtual Pro Gaming. Sin histórico propio ni sincronización en segundo plano en esta primera versión.')}</Text>
+    <Text style={styles.muted}>{t('Fuente de las competiciones: Virtual Pro Gaming.')}</Text>
 
   </Screen>;
 }

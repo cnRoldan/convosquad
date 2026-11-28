@@ -1,6 +1,6 @@
 # Competiciones — primera versión web
 
-Implementada el 28 de noviembre de 2026. No requiere una migración de base de datos ni activa recogida histórica.
+Implementada el 28 de noviembre de 2026. Incluye vinculación persistente e histórico EA; véase `ea-history.md`.
 
 ## Acceso y comportamiento
 
@@ -14,7 +14,7 @@ Implementada el 28 de noviembre de 2026. No requiere una migración de base de d
 - Jornada: Hoy, siete días desde hoy y calendario consultado. Si no hay partidos, muestra el siguiente. Horas locales al dispositivo.
 - Clasificación completa, equipos fijos al desplazar estadísticas horizontalmente y fila del club resaltada. Se conserva el orden de VPG; no se recalculan desempates.
 - Rival: posición, puntos, partidos y enfrentamientos con nuestro club en el calendario consultado; no se presentan como sus últimos resultados globales.
-- Fallos de actualización conservan datos cargados con aviso; un error de VPG no elimina la vinculación EA. No hay recogida histórica en servidor todavía.
+- Fallos de actualización conservan datos cargados con aviso; un error de VPG no elimina la vinculación EA. La recogida EA continúa en servidor independientemente de VPG.
 - Textos en los seis idiomas de la app.
 
 ## Conector
@@ -27,7 +27,7 @@ Caché de proceso acotada a 40 equipos, dos minutos, más caché HTTP corta. Tim
 
 ## Pendiente para una integración completa
 
-Almacenamiento de partidos y tareas de sincronización en servidor; histórico, detección explícita de altas de competición y revisión de participaciones activas; asociación con partidos EA y estadísticas de jugadores; convocatorias asociadas a encuentros. VPL/AFJ no se integra en esta fase.
+El histórico EA ya dispone de almacenamiento y sincronización propios. Quedan pendientes el almacenamiento histórico de competiciones VPG, la detección explícita de altas de competición, la asociación entre encuentros VPG y EA y las convocatorias asociadas a encuentros. VPL/AFJ no se integra en esta fase.
 
 No se han generado ni enviado binarios a las tiendas. El código queda acumulado para 1.1.2, con publicación web para revisión.
 
@@ -41,7 +41,7 @@ No se han generado ni enviado binarios a las tiendas. El código queda acumulado
 
 `netlify/functions/ea-clubs.mjs` consulta el buscador público observado en la web EA y resuelve candidatos VPG mediante su clasificación/buscador de equipos. Utiliza proveedores fijos, límites de candidatos, caché acotada, timeout y errores genéricos. No modifica ninguno de los proveedores.
 
-Migración `20261128000300_club_ea_link.sql`: tabla con club, ID y nombre EA, plataforma, autor y fechas; lectura solo para miembros; RPC de escritura exclusiva de capitanes; bloqueo de club para serializar confirmaciones y rechazo de una selección basada en una vinculación obsoleta. Conservar `linked_at` al confirmar el mismo equipo no implica que ya se esté capturando histórico. El capitán declara cuál es su equipo; esta vinculación no certifica propiedad de una cuenta EA.
+Migración `20261128000300_club_ea_link.sql`: tabla con club, ID y nombre EA, plataforma, autor y fechas; lectura solo para miembros; RPC de escritura exclusiva de capitanes; bloqueo de club para serializar confirmaciones y rechazo de una selección basada en una vinculación obsoleta. Conservar `linked_at` al confirmar el mismo equipo mantiene el inicio del histórico. El capitán declara cuál es su equipo; esta vinculación no certifica propiedad de una cuenta EA.
 
 Pruebas SQL cubren permisos, aislamiento entre clubes, validación, confirmaciones obsoletas y conservación de fecha. Navegador cubre búsqueda inicial, resultados homónimos, cancelar/confirmar, persistencia compartida leída del servidor y vista de jugadores sin permisos de cambio.
 
@@ -51,9 +51,9 @@ La búsqueda directa funciona desde el entorno de investigación, pero no respon
 
 ## Desvinculación e identificación visual
 
-- Los capitanes pueden desvincular desde la ficha del club EA, incluso cuando la detección de VPG falla. Se pide una confirmación con nombre e ID del equipo concreto. Los jugadores no tienen ese control.
+- Los capitanes pueden desvincular exclusivamente desde Menú → Editar información, en la ficha del club EA, incluso cuando la detección de VPG falla. Se pide una confirmación con nombre e ID del equipo concreto. Los jugadores no tienen ese control.
 - La nueva RPC `unlink_club_ea` usa el mismo bloqueo de club que la vinculación y comprueba el identificador confirmado. Una confirmación antigua no puede eliminar un equipo distinto vinculado entretanto. Si ya no hay vínculo, devuelve false de forma idempotente.
-- Se elimina exclusivamente `club_ea_links`: no se elimina el club local ni sus miembros, jugadores o convocatorias. Tras el éxito se invalida la lectura anterior y se vuelve al buscador; una consulta pendiente del equipo anterior se cancela al desmontar la vista.
+- Se elimina la vinculación `club_ea_links` y se cierra su período de recogida conservando el histórico: no se elimina el club local ni sus miembros, jugadores o convocatorias. Tras el éxito se invalida la lectura anterior y se vuelve al buscador; una consulta pendiente del equipo anterior se cancela al desmontar la vista.
 - Migración `20261128000400_unlink_club_ea.sql`; escritura directa y llamadas anónimas continúan prohibidas.
 - Cuando EA responde, los resultados y la confirmación muestran el escudo del juego usando la regla publicada por su frontend: `crestAssetId` cuando `selectedKitType='1'`, o `teamId` en el resto de casos. Solo se cargan imágenes del host y ruta de escudos EA previstos. Una carga fallida muestra estado no disponible.
 - `regionId` se conserva y, cuando corresponde, se decodifica como ASCII. EA devuelve `SEU3` para Wabi Sabi. Las familias publicadas por EA (SEU, WEU, etc.) se traducen y se conserva el sufijo numérico: SEU3 se muestra como «Sur de Europa 3 (SEU3)», según la identificación confirmada por el usuario. Familias no verificadas permanecen literales. El muestreo de códigos y sus límites se documenta en `docs/ea-club-regions.md`. No se infiere un centro de datos ni latencia.

@@ -1,13 +1,6 @@
-const EA = 'https://proclubs.ea.com/api/fc/';
+import { EA_API_ROOT as EA, EA_HEADERS } from '../../supabase/functions/_shared/ea-source.mjs';
 const VPG = 'https://api.virtualprogaming.com/public/';
 const cache = new Map();
-// EA's public JSON service resets requests made with default server user agents.
-// A browser-compatible agent, verified against the request supplied from its website,
-// is sufficient; device hints and authentication are not required.
-const EA_HEADERS = {
-  Accept: 'application/json', 'Content-Type': 'application/json', Referer: 'https://www.ea.com/',
-  'User-Agent': 'Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36',
-};
 const validId = value => /^[1-9][0-9]{0,19}$/.test(String(value));
 const validSlug = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(value);
 const normalized = value => String(value).normalize('NFKC').replace(/\s+/g, '').toLowerCase();
