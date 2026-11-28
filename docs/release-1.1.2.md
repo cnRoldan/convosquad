@@ -43,3 +43,7 @@ Cuarta pestaña con trofeo, jornada por fecha local, calendario, ligas descubier
 ### Vinculación inicial con EA
 
 La pestaña Competiciones comienza con búsqueda de clubes en EA y confirmación del capitán. Vinculación compartida guardada en servidor, con permisos para miembros/capitanes y protección contra cambios concurrentes. Localización automática de VPG por identificador EA confirmado; el ejemplo deja de abrirse por defecto. La vista pública permite probarlo sin modificar un club real. Migración `20261128000300_club_ea_link.sql`.
+
+### Desvincular y reconocer el club EA
+
+Los capitanes pueden desvincular con confirmación sin eliminar el club local, plantilla ni convocatorias. Se protege el ID del equipo confirmado frente a cambios concurrentes. Búsqueda y confirmación muestran escudo del juego, estadio y código/región cuando EA los publica; los campos ausentes y los fallos de imagen se identifican expresamente. No se sustituye el escudo EA por el de VPG. Migración `20261128000400_unlink_club_ea.sql`.

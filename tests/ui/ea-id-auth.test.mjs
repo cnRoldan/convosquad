@@ -1497,6 +1497,7 @@ test('only captains can link EA; players read the club association without relin
  saved={ea_club_id:'16306',ea_name:'Wabi Sabi',platform:'common-gen5'};
  await p.getByRole('button',{name:'Actualizar',exact:true}).click();await p.getByText('Club de EA vinculado',{exact:true}).waitFor();
  assert.equal(await p.getByRole('button',{name:'Cambiar club de EA',exact:true}).count(),0);
+ assert.equal(await p.getByRole('button',{name:'Desvincular club de EA',exact:true}).count(),0);
  assert.equal(f.requests.some(r=>r.endpoint==='link_club_ea'),false);
  }finally{await f.close();}
 });
@@ -1512,5 +1513,33 @@ test('captain explicitly confirms an EA club and the shared link is read back on
  await p.getByRole('button',{name:'Confirmar vinculación',exact:true}).click();await p.getByText('La vinculación está compartida con los miembros del club.',{exact:true}).waitFor();
  assert.equal(writes.length,1);assert.equal(writes[0].p_club_id,'00000000-0000-4000-8000-000000000903');assert.equal(writes[0].p_ea_club_id,'16306');
  await p.reload();await p.getByText('Club de EA vinculado',{exact:true}).waitFor();assert.equal(await p.getByRole('textbox',{name:'Nombre del club en EA',exact:true}).count(),0);assert.equal(writes.length,1);
+ }finally{await f.close();}
+});
+
+test('captain unlinks only after confirmation and returns to EA search without deleting the local club',async()=>{
+ const f=await fixture({clubRole:'admin'});let saved={ea_club_id:'16306',ea_name:'Wabi Sabi',platform:'common-gen5'};const writes=[];
+ try{const p=f.page;
+ await p.route('**/rest/v1/rpc/read_club_ea_link',route=>route.fulfill({json:saved}));
+ await p.route('**/rest/v1/rpc/unlink_club_ea',route=>{writes.push(route.request().postDataJSON());saved=null;return route.fulfill({json:true});});
+ await p.route('**/.netlify/functions/ea-clubs?*',route=>route.fulfill({json:{club:{id:'16306',name:'Wabi Sabi',platform:'common-gen5',regionCode:'SEU3',stadium:'Siempre Wabi'},teams:[],incomplete:false}}));
+ await p.goto(origin+'/competitions');await p.getByText('Región de EA: SEU3',{exact:true}).waitFor();
+ await p.getByRole('button',{name:'Desvincular club de EA',exact:true}).click();assert.equal(writes.length,0);await p.getByRole('button',{name:'Cancelar',exact:true}).click();assert.equal(writes.length,0);
+ await p.getByRole('button',{name:'Desvincular club de EA',exact:true}).click();await p.getByRole('button',{name:'Confirmar desvinculación',exact:true}).click();await p.getByRole('button',{name:'Buscar club en EA',exact:true}).waitFor();
+ assert.deepEqual(writes,[{p_club_id:'00000000-0000-4000-8000-000000000903',p_expected_ea_id:'16306'}]);
+ await p.reload();await p.getByRole('button',{name:'Buscar club en EA',exact:true}).waitFor();assert.equal(writes.length,1);
+ assert.equal(f.requests.some(r=>r.endpoint==='delete_club'),false);
+ }finally{await f.close();}
+});
+
+test('stale unlink confirmation keeps its original target and cannot silently unlink a replacement',async()=>{
+ const f=await fixture({clubRole:'admin'});let saved={ea_club_id:'16306',ea_name:'Wabi Sabi',platform:'common-gen5'};const writes=[];
+ try{const p=f.page;
+ await p.route('**/rest/v1/rpc/read_club_ea_link',route=>route.fulfill({json:saved}));
+ await p.route('**/rest/v1/rpc/unlink_club_ea',route=>{writes.push(route.request().postDataJSON());saved={ea_club_id:'999',ea_name:'Otro equipo',platform:'common-gen5'};return route.fulfill({status:400,json:{code:'P4201',message:'changed'}});});
+ await p.route('**/.netlify/functions/ea-clubs?*',route=>route.fulfill({json:{club:{id:saved.ea_club_id,name:saved.ea_name,platform:'common-gen5'},teams:[],incomplete:false}}));
+ await p.goto(origin+'/competitions');await p.getByRole('button',{name:'Desvincular club de EA',exact:true}).click();await p.getByRole('button',{name:'Confirmar desvinculación',exact:true}).click();
+ await p.getByText('La vinculación cambió. Cancela y comprueba el club vinculado antes de continuar.',{exact:true}).waitFor();
+ await p.getByRole('button',{name:'Confirmar desvinculación',exact:true}).click();assert.deepEqual(writes.map(w=>w.p_expected_ea_id),['16306','16306']);assert.equal(saved.ea_club_id,'999');
+ await p.getByRole('button',{name:'Cancelar',exact:true}).click();await p.getByText('Otro equipo',{exact:true}).waitFor();
  }finally{await f.close();}
 });

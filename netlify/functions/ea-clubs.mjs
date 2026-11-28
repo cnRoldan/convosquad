@@ -9,6 +9,21 @@ async function json(url, fetcher) {
   if (!response.ok) throw new Error('SOURCE_UNAVAILABLE');
   return response.json();
 }
+// The URL and crest-selection rule are published by EA's Clubs frontend.
+const CRESTS = 'https://eafc24.content.easports.com/fifa/fltOnlineAssets/24B23FDE-7835-41C2-87A2-F453DFDB2E82/2024/fcweb/crests/256x256/l';
+export function eaClubMetadata(info) {
+  const kit = info?.customKit;
+  const crestId = kit?.selectedKitType === '1' && kit.crestAssetId ? kit.crestAssetId : info?.teamId;
+  const regionNumber = Number(info?.regionId);
+  // EA also encodes region identifiers as ASCII (e.g. 5457237 -> SEU).
+  const code = Number.isInteger(regionNumber) && regionNumber > 0 && regionNumber <= 0xffffffff
+    ? [24, 16, 8, 0].map(shift => String.fromCharCode((regionNumber >>> shift) & 255)).join('').replace(/^\x00+/, '') : '';
+  return {
+    crestUrl: validId(crestId) ? `${CRESTS}${crestId}.png` : null,
+    regionCode: /^[A-Z0-9]{3,4}$/.test(code) ? code : null,
+    regionId: Number.isInteger(regionNumber) && regionNumber > 0 ? String(info.regionId) : null,
+  };
+}
 export async function searchEaClubs(query, fetcher = fetch) {
   query = query.trim();
   if (query.length < 3 || query.length > 60 || /[\u0000-\u001f]/.test(query)) throw new Error('INVALID_QUERY');
@@ -17,7 +32,7 @@ export async function searchEaClubs(query, fetcher = fetch) {
     if (!Array.isArray(rows)) throw new Error('SOURCE_UNAVAILABLE');
     return { source: 'ea', clubs: rows.filter(row => validId(row.clubId) && typeof (row.clubName ?? row.clubInfo?.name) === 'string').slice(0, 20).map(row => ({
       id: String(row.clubId), name: row.clubName ?? row.clubInfo.name, platform: 'common-gen5',
-      stadium: row.clubInfo?.customKit?.stadName ?? null,
+      stadium: row.clubInfo?.customKit?.stadName ?? null, ...eaClubMetadata(row.clubInfo),
     })) };
   } catch {
     const ranked = await json(`${VPG}rankings/teams/?query=${encodeURIComponent(query)}&limit=20&offset=0`, fetcher);
@@ -27,7 +42,7 @@ export async function searchEaClubs(query, fetcher = fetch) {
       try {
         const team = await json(`${VPG}teams/${candidate.slug}/`, fetcher);
         return validId(team.ea_club_id) && typeof team.ea_club_name === 'string' && team.ea_club_name.trim()
-          ? { id: String(team.ea_club_id), name: team.ea_club_name, platform: 'common-gen5', stadium: null } : null;
+          ? { id: String(team.ea_club_id), name: team.ea_club_name, platform: 'common-gen5', stadium: null, crestUrl: null, regionCode: null, regionId: null } : null;
       } catch { return null; }
     }));
     return { source: 'vpg', eaUnavailable: true, clubs: [...new Map(checked.filter(Boolean).map(club => [club.id, club])).values()] };
@@ -45,8 +60,12 @@ export async function discoverVpg(eaId, fetcher = fetch, fallbackName = null) {
     if (error.message === 'NOT_FOUND' || typeof fallbackName !== 'string' || !fallbackName.trim() || fallbackName.length > 100) throw error;
     club = { name: fallbackName.trim() }; source = 'vpg';
   }
-  const ranked = await json(`${VPG}rankings/teams/?query=${encodeURIComponent(club.name)}&limit=20&offset=0`, fetcher);
-  if (!Array.isArray(ranked.data)) throw new Error('SOURCE_UNAVAILABLE');
+  const identity = { id: String(eaId), name: club.name, platform: 'common-gen5', ...eaClubMetadata(club), stadium: club.customKit?.stadName ?? null };
+  let ranked;
+  try {
+    ranked = await json(`${VPG}rankings/teams/?query=${encodeURIComponent(club.name)}&limit=20&offset=0`, fetcher);
+    if (!Array.isArray(ranked.data)) throw new Error('SOURCE_UNAVAILABLE');
+  } catch { return { source, club: identity, teams: [], incomplete: true }; }
   const candidates = ranked.data.filter(team => validSlug(team.slug)).slice(0, 8);
   // A name match is only a search candidate. Confirm the EA identifier on the VPG team itself.
   const checks = await Promise.all(candidates.map(async candidate => {
@@ -57,7 +76,7 @@ export async function discoverVpg(eaId, fetcher = fetch, fallbackName = null) {
     } catch { return { unavailable: true }; }
   }));
   const teams = checks.filter(team => team && !team.unavailable);
-  return { source, club: { id: String(eaId), name: club.name, platform: 'common-gen5' }, teams,
+  return { source, club: identity, teams,
     incomplete: ranked.data.length >= 20 || candidates.length < ranked.data.length || checks.some(team => team?.unavailable) };
 }
 export default async function handler(request) {

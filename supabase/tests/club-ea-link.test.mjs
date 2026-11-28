@@ -40,3 +40,21 @@ test('invalid IDs and platforms fail; stale confirmations cannot replace a newer
   await assert.rejects(link(captain, '777', '16306'), e => e.code === 'P4201');
   assert.equal((await read(player)).rows[0].link.ea_club_id, '999');
 });
+
+test('unlink is captain-only, rejects stale confirmations and preserves the local club', async () => {
+  const unlink = (who, expected = '999') => asUser(db, who, tx => tx.query('select public.unlink_club_ea($1,$2) as removed', [club, expected]));
+  await assert.rejects(unlink(player), e => e.code === '42501');
+  await assert.rejects(unlink(outsider), e => e.code === '42501');
+  await assert.rejects(asUser(db, null, tx => tx.query('select public.unlink_club_ea($1,$2)', [club, '999']), 'anon'), e => e.code === '42501');
+  await assert.rejects(asUser(db, captain, tx => tx.query('delete from public.club_ea_links where club_id=$1', [club])), e => e.code === '42501');
+  await assert.rejects(unlink(captain, '16306'), e => e.code === 'P4201');
+  assert.equal((await read(player)).rows[0].link.ea_club_id, '999');
+  const before = (await db.query('select to_jsonb(c) as club from public.clubs c where id=$1', [club])).rows[0].club;
+  assert.equal((await unlink(captain)).rows[0].removed, true);
+  assert.equal((await read(player)).rows[0].link, null);
+  assert.deepEqual((await db.query('select to_jsonb(c) as club from public.clubs c where id=$1', [club])).rows[0].club, before);
+  assert.equal((await db.query('select count(*)::int as n from public.club_members where club_id=$1', [club])).rows[0].n, 2);
+  assert.equal((await unlink(captain)).rows[0].removed, false);
+  await link(captain, '16306');
+  assert.equal((await read(player)).rows[0].link.ea_club_id, '16306');
+});

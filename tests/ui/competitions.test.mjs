@@ -79,7 +79,31 @@ test('EA search requires explicit confirmation, discovers VPG and keeps cached d
     await page.getByText('No se pudo actualizar VPG. Inténtalo de nuevo.', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Ver clasificación: ZERO SILVER' }).waitFor();
     assert.equal(await page.getByText('Se muestran los últimos datos cargados; pueden estar desactualizados.', { exact: true }).count(), 1);
+    await page.getByRole('button', { name: 'Desvincular club de EA', exact: true }).click();
+    await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await page.getByRole('button', { name: 'Ver clasificación: ZERO SILVER' }).waitFor();
+    await page.getByRole('button', { name: 'Desvincular club de EA', exact: true }).click();
+    await page.getByRole('button', { name: 'Confirmar desvinculación', exact: true }).click();
+    await page.getByText('Vincula tu club de EA', { exact: true }).waitFor();
     await page.reload(); await page.getByText('Vincula tu club de EA', { exact: true }).waitFor();
     assert.equal(vpgCalls, 2, 'public demonstration does not persist a real club association');
+  } finally { await context.close(); }
+});
+
+test('EA search and confirmation show the game crest and exact region code when provided', async () => {
+  const context = await browser.newContext({ locale: 'es-ES', viewport: { width: 320, height: 700 } }); const page = await context.newPage();
+  const crestUrl = 'https://eafc24.content.easports.com/fifa/fltOnlineAssets/24B23FDE-7835-41C2-87A2-F453DFDB2E82/2024/fcweb/crests/256x256/l99160628.png';
+  await page.route('https://eafc24.content.easports.com/**', route => route.fulfill({ path: '/workspace/convosquad/assets/images/icon.png', contentType: 'image/png' }));
+  await page.route('**/.netlify/functions/ea-clubs?*', route => route.fulfill({ json: { source: 'ea', clubs: [{ id: '16306', name: 'Wabi Sabi', platform: 'common-gen5', stadium: 'Siempre Wabi', crestUrl, regionCode: 'SEU3', regionId: '1397052723' }] } }));
+  try {
+    await page.goto(origin + '/competitions-preview');
+    await page.getByRole('textbox', { name: 'Nombre del club en EA', exact: true }).fill('Wabi Sabi');
+    await page.getByRole('button', { name: 'Buscar club en EA', exact: true }).click();
+    await page.getByLabel('Escudo de Wabi Sabi en EA', { exact: true }).waitFor();
+    await page.getByText('Región de EA: SEU3', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Seleccionar este club', exact: true }).click();
+    assert.equal(await page.getByText('Región de EA: SEU3', { exact: true }).count(), 2);
+    assert.equal(await page.getByLabel('Escudo de Wabi Sabi en EA', { exact: true }).count(), 2);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   } finally { await context.close(); }
 });

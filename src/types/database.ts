@@ -2270,6 +2270,13 @@ export type Database = {
         };
         Returns: Database['public']['Tables']['call_up_trials']['Row'][];
       };
+      unlink_club_ea: {
+        Args: {
+          p_club_id: string;
+          p_expected_ea_id: string;
+        };
+        Returns: boolean;
+      };
       update_call_up: {
         Args: {
           p_call_up_id: string;

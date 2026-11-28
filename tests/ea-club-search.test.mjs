@@ -47,3 +47,23 @@ test('when EA is unavailable the fallback is explicitly labelled and uses only p
   assert.equal(discovery.source, 'vpg'); assert.deepEqual(discovery.teams.map(team => team.slug), ['correct']);
   await assert.rejects(discoverVpg('16306', fake), /SOURCE_UNAVAILABLE/);
 });
+
+test('EA metadata follows its crest-selection rule and preserves exact region codes', async () => {
+  const { eaClubMetadata } = await import('../netlify/functions/ea-clubs.mjs');
+  const customized = eaClubMetadata({ teamId: 260, regionId: 1397052723, customKit: { selectedKitType: '1', crestAssetId: '99160628' } });
+  assert.ok(customized.crestUrl.endsWith('/l99160628.png'));
+  assert.equal(customized.regionCode, 'SEU3');
+  assert.equal(customized.regionId, '1397052723');
+  assert.ok(eaClubMetadata({ teamId: 260, customKit: { selectedKitType: '0', crestAssetId: '99160628' } }).crestUrl.endsWith('/l260.png'));
+  assert.equal(eaClubMetadata({ teamId: '../unsafe', regionId: -1 }).crestUrl, null);
+  assert.equal(eaClubMetadata({ regionId: null }).regionCode, null);
+  assert.equal(eaClubMetadata({ regionId: 5457237 }).regionCode, 'SEU');
+});
+
+test('EA identity remains available if VPG discovery fails', async () => {
+  const result = await discoverVpg('16306', async url => url.includes('/clubs/info')
+    ? Response.json({ 16306: { name: 'Wabi Sabi', teamId: 260, regionId: 1397052723, customKit: { stadName: 'Siempre Wabi' } } })
+    : new Response('unavailable', { status: 503 }));
+  assert.equal(result.club.regionCode, 'SEU3'); assert.equal(result.club.stadium, 'Siempre Wabi');
+  assert.equal(result.incomplete, true); assert.deepEqual(result.teams, []);
+});

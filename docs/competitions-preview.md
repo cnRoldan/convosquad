@@ -48,3 +48,16 @@ Pruebas SQL cubren permisos, aislamiento entre clubes, validación, confirmacion
 ### Disponibilidad de EA en producción
 
 La búsqueda directa funciona desde el entorno de investigación, pero no respondió correctamente desde los servidores de producción en la comprobación del 28/11. Si falla EA, el buscador usa el índice público de equipos de VPG y conserva únicamente los que publican nombre e identificador EA. La respuesta y la interfaz identifican esta fuente alternativa y su cobertura limitada; nunca se presenta como una consulta directa actualizada a EA. La detección de VPG vuelve a comprobar el ID y nombre EA publicados en la ficha del proveedor. Un club sin presencia en VPG puede no aparecer mientras EA esté indisponible.
+
+## Desvinculación e identificación visual
+
+- Los capitanes pueden desvincular desde la ficha del club EA, incluso cuando la detección de VPG falla. Se pide una confirmación con nombre e ID del equipo concreto. Los jugadores no tienen ese control.
+- La nueva RPC `unlink_club_ea` usa el mismo bloqueo de club que la vinculación y comprueba el identificador confirmado. Una confirmación antigua no puede eliminar un equipo distinto vinculado entretanto. Si ya no hay vínculo, devuelve false de forma idempotente.
+- Se elimina exclusivamente `club_ea_links`: no se elimina el club local ni sus miembros, jugadores o convocatorias. Tras el éxito se invalida la lectura anterior y se vuelve al buscador; una consulta pendiente del equipo anterior se cancela al desmontar la vista.
+- Migración `20261128000400_unlink_club_ea.sql`; escritura directa y llamadas anónimas continúan prohibidas.
+- Cuando EA responde, los resultados y la confirmación muestran el escudo del juego usando la regla publicada por su frontend: `crestAssetId` cuando `selectedKitType='1'`, o `teamId` en el resto de casos. Solo se cargan imágenes del host y ruta de escudos EA previstos. Una carga fallida muestra estado no disponible.
+- `regionId` se conserva y, cuando corresponde, se decodifica como ASCII. EA devuelve `SEU3` para Wabi Sabi. Solo códigos exactos presentes en las traducciones oficiales antiguas (SEU, WEU, etc.) reciben un nombre traducido; SEU3 se muestra literalmente porque no se ha verificado una traducción actual. No se infiere un centro de datos ni latencia.
+- La alternativa VPG no publica el escudo del juego, estadio ni región EA en las consultas verificadas. Esos campos permanecen no disponibles; no se utiliza el logo de VPG ni el país del club como sustitutos.
+- Se mantienen los datos de identidad EA disponibles aunque falle la consulta posterior de competiciones VPG.
+
+Validación adicional: SQL para unlink, permisos, aislamiento y confirmaciones antiguas; navegador para cancelar/confirmar, lectura tras recargar, jugador sin botón, cambio concurrente e imagen/región durante búsqueda y confirmación.
