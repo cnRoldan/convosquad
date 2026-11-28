@@ -35,3 +35,7 @@ completar la petición. Después abre el formulario de valoraciones. Otra prueba
 conserva el indicador durante la primera carga; las regresiones de navegación y
 de elegibilidad de convocatorias también pasan. Cuatro pruebas de navegador,
 exportación web, TypeScript y lint correctos.
+
+## Vista previa de Competiciones (web)
+
+Cuarta pestaña con trofeo, jornada por fecha local, calendario, ligas descubiertas desde VPG (incluida VPG Zero), clasificación completa y ficha del rival. Vista pública `/competitions-preview` con datos guardados claramente identificados y opción de consultar un equipo de VPG en vivo mediante su enlace. Selección local por usuario/club; todavía no es una vinculación compartida ni una recogida histórica en servidor. Detalles y límites en `docs/competitions-preview.md`. Sin nuevos binarios de tienda.

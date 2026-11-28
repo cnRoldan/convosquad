@@ -1477,3 +1477,13 @@ test('home waits for the initial roster before showing the rating shortcut',asyn
  try{const p=f.page;await p.route('**/rest/v1/call_ups?*',async route=>{if(!new URL(route.request().url()).searchParams.has('ends_at'))return route.fallback();entered();await gate;return route.fulfill({json:[]});});await p.goto(origin+'/home');await waiting;await p.getByText('Cargando datos del vestuario…',{exact:true}).waitFor();assert.equal(await p.getByRole('button',{name:'Valorar rendimiento de jugadores',exact:true}).count(),0);release();await p.getByRole('button',{name:'Valorar rendimiento de jugadores',exact:true}).waitFor();
  }finally{release();await f.close();}
 });
+
+test('competitions is the fourth club tab and starts without an implicit WABI SABI link',async()=>{
+ const f=await fixture({clubRole:'admin'});
+ try{const p=f.page;await p.goto(origin+'/competitions');await p.getByRole('button',{name:'Consultar equipo',exact:true}).waitFor();
+ assert.equal(await p.getByText('No es una conexión a tu club.',{exact:false}).count(),0);
+ assert.equal(await p.getByRole('tab',{name:'Competiciones',exact:true}).count(),1);
+ assert.equal(await p.getByRole('button',{name:'Explorar ejemplo de WABI SABI',exact:true}).count(),1);
+ assert.equal(f.requests.some(r=>String(r.endpoint).includes('vpg')),false);
+ }finally{await f.close();}
+});
