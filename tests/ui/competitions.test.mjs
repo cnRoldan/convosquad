@@ -79,12 +79,7 @@ test('EA search requires explicit confirmation, discovers VPG and keeps cached d
     await page.getByText('No se pudo actualizar VPG. Inténtalo de nuevo.', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Ver clasificación: ZERO SILVER' }).waitFor();
     assert.equal(await page.getByText('Se muestran los últimos datos cargados; pueden estar desactualizados.', { exact: true }).count(), 1);
-    await page.getByRole('button', { name: 'Desvincular club de EA', exact: true }).click();
-    await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
-    await page.getByRole('button', { name: 'Ver clasificación: ZERO SILVER' }).waitFor();
-    await page.getByRole('button', { name: 'Desvincular club de EA', exact: true }).click();
-    await page.getByRole('button', { name: 'Confirmar desvinculación', exact: true }).click();
-    await page.getByText('Vincula tu club de EA', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Desvincular club de EA', exact: true }).count(), 0);
     await page.reload(); await page.getByText('Vincula tu club de EA', { exact: true }).waitFor();
     assert.equal(vpgCalls, 2, 'public demonstration does not persist a real club association');
   } finally { await context.close(); }

@@ -100,6 +100,8 @@ async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRos
     }
     const endpoint = url.pathname.split('/').at(-1); const body = req.postData() ? req.postDataJSON() : null;
     requests.push({ endpoint, body, ...(endpoint === 'logout' ? { scope: url.searchParams.get('scope') } : {}) });
+    if (endpoint === 'read_club_ea_link') return route.fulfill({json:null});
+    if (endpoint === 'read_club_activation') return route.fulfill({json:{activated:true,canCreateCallUps:true,trialEndsAt:null}});
     if (endpoint === 'join_requests') {
       const rows=url.searchParams.has('user_id')?joinRequests.filter(row=>row.user_id===userId):clubRole==='admin'?joinRequests.filter(row=>row.status==='pending'&&row.club_id===club.id):[];
       return route.fulfill({json:rows});
@@ -1522,7 +1524,8 @@ test('captain unlinks only after confirmation and returns to EA search without d
  await p.route('**/rest/v1/rpc/read_club_ea_link',route=>route.fulfill({json:saved}));
  await p.route('**/rest/v1/rpc/unlink_club_ea',route=>{writes.push(route.request().postDataJSON());saved=null;return route.fulfill({json:true});});
  await p.route('**/.netlify/functions/ea-clubs?*',route=>route.fulfill({json:{club:{id:'16306',name:'Wabi Sabi',platform:'common-gen5',regionCode:'SEU3',stadium:'Siempre Wabi'},teams:[],incomplete:false}}));
- await p.goto(origin+'/competitions');await p.getByText('Región de EA: Sur de Europa 3 (SEU3)',{exact:true}).waitFor();
+ await p.goto(origin+'/competitions');await p.getByText('Club de EA vinculado',{exact:true}).waitFor();assert.equal(await p.getByRole('button',{name:'Desvincular club de EA',exact:true}).count(),0);
+ await p.goto(origin+'/club-info');await p.getByText('Región de EA: Sur de Europa 3 (SEU3)',{exact:true}).waitFor();
  await p.getByRole('button',{name:'Desvincular club de EA',exact:true}).click();assert.equal(writes.length,0);await p.getByRole('button',{name:'Cancelar',exact:true}).click();assert.equal(writes.length,0);
  await p.getByRole('button',{name:'Desvincular club de EA',exact:true}).click();await p.getByRole('button',{name:'Confirmar desvinculación',exact:true}).click();await p.getByRole('button',{name:'Buscar club en EA',exact:true}).waitFor();
  assert.deepEqual(writes,[{p_club_id:'00000000-0000-4000-8000-000000000903',p_expected_ea_id:'16306'}]);
@@ -1537,7 +1540,7 @@ test('stale unlink confirmation keeps its original target and cannot silently un
  await p.route('**/rest/v1/rpc/read_club_ea_link',route=>route.fulfill({json:saved}));
  await p.route('**/rest/v1/rpc/unlink_club_ea',route=>{writes.push(route.request().postDataJSON());saved={ea_club_id:'999',ea_name:'Otro equipo',platform:'common-gen5'};return route.fulfill({status:400,json:{code:'P4201',message:'changed'}});});
  await p.route('**/.netlify/functions/ea-clubs?*',route=>route.fulfill({json:{club:{id:saved.ea_club_id,name:saved.ea_name,platform:'common-gen5'},teams:[],incomplete:false}}));
- await p.goto(origin+'/competitions');await p.getByRole('button',{name:'Desvincular club de EA',exact:true}).click();await p.getByRole('button',{name:'Confirmar desvinculación',exact:true}).click();
+ await p.goto(origin+'/club-info');await p.getByRole('button',{name:'Desvincular club de EA',exact:true}).click();await p.getByRole('button',{name:'Confirmar desvinculación',exact:true}).click();
  await p.getByText('La vinculación cambió. Cancela y comprueba el club vinculado antes de continuar.',{exact:true}).waitFor();
  await p.getByRole('button',{name:'Confirmar desvinculación',exact:true}).click();assert.deepEqual(writes.map(w=>w.p_expected_ea_id),['16306','16306']);assert.equal(saved.ea_club_id,'999');
  await p.getByRole('button',{name:'Cancelar',exact:true}).click();await p.getByText('Otro equipo',{exact:true}).waitFor();

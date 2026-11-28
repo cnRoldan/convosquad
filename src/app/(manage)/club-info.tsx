@@ -7,6 +7,7 @@ import { Body, Button, Card, DemoNotice, Field, Heading, Message, Screen } from 
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { useAuth } from '@/features/auth/auth-context';
 import { useClub } from '@/features/clubs/club-context';
+import { EaClubCompetitions } from '@/features/competitions/ea-link';
 import { CrestSettings } from '@/features/clubs/crest-settings';
 import { TimezonePicker } from '@/features/clubs/timezone-picker';
 import { beginClubPurchase, deleteClub, getClubSettings, readClubActivation, updateClub } from '@/features/clubs/service';
@@ -19,7 +20,7 @@ import type { Tables } from '@/types/database';
 export default function ClubInfoScreen() {
   useLanguage();
   const { session, isDemo } = useAuth();
-  const { activeClub } = useClub();
+  const { activeClub, currentMembership } = useClub();
   const clubId = activeClub?.id;
   const load = useCallback(() => getClubSettings(clubId!), [clubId]);
   const result = useResource(`club-info:${session?.user.id}:${clubId}`, load, Boolean(session && clubId) && !isDemo);
@@ -28,6 +29,9 @@ export default function ClubInfoScreen() {
     {isDemo ? <DemoNotice /> : null}
     {result.isLoading ? <Body>{t("Cargando información…")}</Body> : null}
     {result.error ? <><Message error>{result.error}</Message><Button secondary label={t("Reintentar")} onPress={result.reload} /></> : null}
+    {activeClub && currentMembership?.role === 'admin' ? <Card title={t('Vinculación con EA')}>
+      <EaClubCompetitions scope={`${isDemo ? 'demo' : session?.user.id}:${activeClub.id}:settings`} clubId={activeClub.id} clubName={activeClub.name} admin preview={isDemo} mode="settings" embedded />
+    </Card> : null}
     {result.data ? <ClubInfoForm key={`${session?.user.id}:${clubId}`} club={result.data} /> : null}
   </Screen>;
 }
@@ -44,7 +48,8 @@ function ClubInfoForm({ club }: { club: Tables<'clubs'> }) {
   const [deleting, setDeleting] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState(false);
-  const activation = useResource(`club-activation:${club.id}:${session?.user.id}`, () => readClubActivation(club.id), Boolean(session && !isDemo));
+  const loadActivation = useCallback(() => readClubActivation(club.id), [club.id]);
+  const activation = useResource(`club-activation:${club.id}:${session?.user.id}`, loadActivation, Boolean(session && !isDemo));
   const admin = currentMembership?.role === 'admin' && !isDemo;
   const owner = club.created_by === session?.user.id;
   async function activateClub() {

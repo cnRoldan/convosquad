@@ -151,7 +151,7 @@ export function CallUpScreen({ historicalRoute = false }: { historicalRoute?: bo
     } catch { setNotice('No se pudo abrir Tu 11. Inténtalo de nuevo.'); }
     finally { setOpeningLineup(false); }
   }
-  return <Screen compact headerShown={historical} footer={availabilityFooter} onRefresh={enabled ? refresh : undefined} refreshing={calls.isLoading || snapshots.isLoading || contacts.isLoading}>
+  return <Screen compact fill={!historical && !call && !calls.isLoading && !snapshots.isLoading && !calls.error && !snapshots.error} headerShown={historical} footer={availabilityFooter} onRefresh={enabled ? refresh : undefined} refreshing={calls.isLoading || snapshots.isLoading || contacts.isLoading}>
     <Stack.Screen options={{
       headerShown: historical,
       headerTitle: t('Convocatoria histórica'),
@@ -163,11 +163,6 @@ export function CallUpScreen({ historicalRoute = false }: { historicalRoute?: bo
         {!historical && admin ? <IconButton icon="history" label={t("Historial de convocatorias")} onPress={() => router.push('/call-up-history')} /> : null}
         {call ? <IconButton icon="info" label={t("Información de la convocatoria")} onPress={() => setShowInfo(true)} /> : null}
       </View>} />
-    {!historical && admin && !call && availableCalls?.length === 0 && !calls.isLoading && !snapshots.isLoading && !calls.error && !snapshots.error ? <View style={styles.toolbar}>
-      <Pressable accessibilityRole="button" accessibilityLabel={t("Crear convocatoria")} onPress={() => router.push('/create-call-up')} style={styles.create}>
-        <Text style={styles.createLabel}>{t("Crear convocatoria")}</Text>
-      </Pressable>
-    </View> : null}
     {!historical && availableCalls && availableCalls.length > 1 ? <Options value={callId ?? ''} options={availableCalls.map(row => ({ value: row.id, label: `${formatMatchDate(row.starts_at, row.timezone)} · ${t(callUpStatusLabel(row, clock))}` }))} onChange={value => { setSelection({ scope: selectionScope, id: value }); setResponseMessage(null); setNotice(''); }} /> : null}
     {calls.isLoading || snapshots.isLoading ? <Body>{t("Cargando convocatoria…")}</Body> : null}
     {calls.error || snapshots.error ? <><Message error>{calls.error ?? snapshots.error}</Message><Button label={t("Reintentar")} onPress={refresh} /></> : null}
@@ -191,15 +186,21 @@ export function CallUpScreen({ historicalRoute = false }: { historicalRoute?: bo
         aids={<AidsSection key={responseScope} callUpId={call.id} revision={aidsRevision} editable={!historical && admin && (call.status === 'open' || call.status === 'draft')} />} />}
       {isDemo ? <Body>{t("Convocatoria simulada · los cambios no se guardan.")}</Body> : null}
       <CallUpInfoDialog call={call} creator={snapshots.data?.creator ?? null} visible={showInfo} onClose={() => setShowInfo(false)} />
-    </> : !calls.isLoading && !snapshots.isLoading && !calls.error && !snapshots.error ? <Body>{t("No hay convocatorias accesibles en este club.")}</Body> : null}
+    </>  : !calls.isLoading && !snapshots.isLoading && !calls.error && !snapshots.error ? <View style={!historical ? styles.emptyState : undefined}>
+      {!historical && admin && availableCalls?.length === 0 ? <Pressable accessibilityRole="button" accessibilityLabel={t("Crear convocatoria")} onPress={() => router.push('/create-call-up')} style={styles.create}>
+        <Text style={styles.createLabel}>{t("Crear convocatoria")}</Text>
+      </Pressable> : null}
+      <Text style={styles.emptyMessage}>{t("No hay convocatorias accesibles en este club.")}</Text>
+    </View> : null}
   </Screen>;
 }
 
 const styles = StyleSheet.create({
-  toolbar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  emptyState: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 20, paddingVertical: 40 },
+  emptyMessage: { color: colors.muted, fontSize: 15, lineHeight: 23, textAlign: 'center' },
   headingActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  create: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center', borderRadius: 10, backgroundColor: colors.primary },
-  createLabel: { color: colors.background, fontWeight: '700', fontSize: 13 },
+  create: { width: '100%', maxWidth: 360, minHeight: 76, paddingHorizontal: 24, paddingVertical: 18, alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: colors.primary },
+  createLabel: { color: colors.background, fontWeight: '800', fontSize: 21, textAlign: 'center' },
   finishedNotice: { color: colors.muted, fontSize: 14, lineHeight: 20, fontWeight: '700', padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 12 },
   date: { color: colors.text, fontSize: 14, lineHeight: 20 },
 });

@@ -55,3 +55,7 @@ Las familias de región conocidas conservan el número y el código original en 
 ### Compatibilidad de la búsqueda EA con la petición del navegador
 
 Petición al servicio público EA con cabeceras compatibles verificadas a partir del curl del usuario. Resultados con escudos y metadatos de EA; se añaden partidos, victorias y mejor división disponibles en su clasificación histórica, conservando la alternativa VPG identificada para fallos posteriores.
+
+### Ubicación de la vinculación y estado vacío de Convocatoria
+
+La gestión EA se integra en Menú → Editar información, solo para capitanes. Competiciones ofrece el buscador cuando no hay vínculo y presenta el club vinculado en modo de consulta; la desvinculación y su modal se muestran exclusivamente en Editar información. El botón Crear convocatoria del estado vacío pasa a ocupar una posición centrada en el espacio disponible, con mayor tamaño, manteniendo la cabecera y los permisos existentes.

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Text } from 'react-native';
+import { type PropsWithChildren, useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Platform, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { EaIdentity, type EaMetadata } from './ea-identity';
@@ -13,15 +13,18 @@ import { CompetitionsScreen } from './screen';
 type EaClub = EaMetadata & { id: string; name: string; platform: string; stadium: string | null };
 type EaLink = { ea_club_id: string; ea_name: string; platform: string; linked_at?: string };
 type Discovery = { source?: string; club: EaMetadata & { id: string; name: string; platform: string }; teams: { slug: string; name: string; id: number }[]; incomplete: boolean };
-type Props = { scope: string; clubId?: string; clubName: string; admin: boolean; preview?: boolean };
+type Props = { scope: string; clubId?: string; clubName: string; admin: boolean; preview?: boolean; mode?: 'competitions' | 'settings'; embedded?: boolean };
 const base = Platform.OS === 'web' ? '' : 'https://convosquad.com';
 async function getEa<T>(query: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(`${base}/.netlify/functions/ea-clubs?${query}`, { signal: signal ?? AbortSignal.timeout(30000) });
   if (!response.ok) throw new Error('source-unavailable');
   return response.json();
 }
+function EaPage({ children, embedded }: PropsWithChildren<{ embedded: boolean }>) {
+  return embedded ? <View style={{ gap: 16 }}>{children}</View> : <Screen>{children}</Screen>;
+}
 export function EaClubCompetitions(props: Props) { return <EaClubContent key={props.scope} {...props} />; }
-function EaClubContent({ scope, clubId, clubName, admin, preview = false }: Props) {
+function EaClubContent({ scope, clubId, clubName, admin, preview = false, mode = 'competitions', embedded = false }: Props) {
   useLanguage();
   const [query, setQuery] = useState(clubName);
   const [results, setResults] = useState<{ query: string; clubs: EaClub[]; source?: string } | null>(null);
@@ -124,21 +127,21 @@ function EaClubContent({ scope, clubId, clubName, admin, preview = false }: Prop
   </ConfirmDialog>;
   function edit() { setEditing(true); setSelected(null); setResults(null); setError(''); }
   if (exampleMode) return <CompetitionsScreen scope={`${scope}:example`} clubName="WABI SABI" preview exampleMode onChangeEa={() => setExampleMode(false)} eaName="Wabi Sabi" />;
-  if (!preview && linkResource.isLoading && !link) return <Screen><Heading title={t('Competiciones')} /><ActivityIndicator color={colors.primary} /></Screen>;
-  if (!preview && linkResource.error) return <Screen><Heading title={t('Competiciones')} /><Body>{t('No se pudo cargar la vinculación del club.')}</Body><Button label="Reintentar" onPress={reloadLink} /></Screen>;
+  if (!preview && linkResource.isLoading && !link) return <EaPage embedded={embedded}><Heading title={t('Competiciones')} /><ActivityIndicator color={colors.primary} /></EaPage>;
+  if (!preview && linkResource.error) return <EaPage embedded={embedded}><Heading title={t('Competiciones')} /><Body>{t('No se pudo cargar la vinculación del club.')}</Body><Button label="Reintentar" onPress={reloadLink} /></EaPage>;
   if (link && !editing) {
     const current = discovery?.id === eaId ? discovery : null;
     const match = current?.value?.teams.length === 1 && !current.value.incomplete ? current.value.teams[0] : null;
-    if (match) return <><CompetitionsScreen scope={`${scope}:${eaId}`} clubName={clubName || link.ea_name} teamSlug={match.slug} preview={preview} eaName={link.ea_name} eaId={link.ea_club_id} eaMetadata={current?.value?.club} {...(current?.value?.source === 'vpg' ? { sourceNotice: 'EA no está disponible. El identificador de este club se ha comprobado en VPG.' } : {})} {...(admin || preview ? { onChangeEa: edit, onUnlinkEa: () => { setUnlinkTarget(link); setUnlinkError(''); } } : {})} />{unlinkDialog}</>;
-    return <Screen><Heading title={t('Competiciones')} subtitle={clubName || link.ea_name} />
+    if (mode === 'competitions' && match) return <><CompetitionsScreen scope={`${scope}:${eaId}`} clubName={clubName || link.ea_name} teamSlug={match.slug} preview={preview} eaName={link.ea_name} eaId={link.ea_club_id} eaMetadata={current?.value?.club} {...(current?.value?.source === 'vpg' ? { sourceNotice: 'EA no está disponible. El identificador de este club se ha comprobado en VPG.' } : {})} /></>;
+    return <EaPage embedded={embedded}>{embedded ? null : <Heading title={t(mode === 'settings' ? 'Editar información' : 'Competiciones')} subtitle={clubName || link.ea_name} />}
       <Card title={t('Club de EA vinculado')}><EaIdentity name={link.ea_name} id={link.ea_club_id} metadata={current?.value?.club} /><Body>{t(preview ? 'Esta demostración no modifica la vinculación de ningún club.' : 'La vinculación está compartida con los miembros del club.')}</Body></Card>
-      {!current || current.revision !== revision ? <><ActivityIndicator color={colors.primary} /><Body>{t('Buscando tus competiciones en VPG…')}</Body></> : current.error ? <Body>{t('EA está vinculado, pero no se pudo consultar VPG. Tu vinculación se conserva.')}</Body> : <Body>{t(current.value?.incomplete ? 'La búsqueda en VPG está incompleta. Prueba a actualizar.' : current.value?.teams.length ? 'Hay varios equipos de VPG asociados. Necesitamos revisar la coincidencia.' : 'Todavía no encontramos un equipo de VPG con este identificador de EA. Volveremos a comprobarlo al actualizar.')}</Body>}
-      {current && current.revision === revision ? <Button label="Actualizar" onPress={() => setRevision(value => value + 1)} /> : null}
-      {admin || preview ? <><Button secondary label="Cambiar club de EA" onPress={edit} /><Button secondary label="Desvincular club de EA" onPress={() => { setUnlinkTarget(link); setUnlinkError(''); }} /></> : null}
-      {unlinkDialog}
-    </Screen>;
+      {mode === 'settings' ? null : !current || current.revision !== revision ? <><ActivityIndicator color={colors.primary} /><Body>{t('Buscando tus competiciones en VPG…')}</Body></> : current.error ? <Body>{t('EA está vinculado, pero no se pudo consultar VPG. Tu vinculación se conserva.')}</Body> : <Body>{t(current.value?.incomplete ? 'La búsqueda en VPG está incompleta. Prueba a actualizar.' : current.value?.teams.length ? 'Hay varios equipos de VPG asociados. Necesitamos revisar la coincidencia.' : 'Todavía no encontramos un equipo de VPG con este identificador de EA. Volveremos a comprobarlo al actualizar.')}</Body>}
+      {mode !== 'settings' && current && current.revision === revision ? <Button label="Actualizar" onPress={() => setRevision(value => value + 1)} /> : null}
+      {mode === 'settings' && (admin || preview) ? <><Button secondary label="Cambiar club de EA" onPress={edit} /><Button secondary label="Desvincular club de EA" onPress={() => { setUnlinkTarget(link); setUnlinkError(''); }} /></> : null}
+      {mode === 'settings' ? unlinkDialog : null}
+    </EaPage>;
   }
-  return <Screen><Heading title={t('Vincula tu club de EA')} subtitle={t('Busca tu club para empezar a consultar sus competiciones.')} />
+  return <EaPage embedded={embedded}>{embedded ? <Text style={{ color: colors.text, fontSize: 20, fontWeight: '700' }}>{t('Vincula tu club de EA')}</Text> : <Heading title={t('Vincula tu club de EA')} subtitle={t('Busca tu club para empezar a consultar sus competiciones.')} />}
     {preview ? <Card title={t('VISTA PREVIA')}><Body>{t('Esta demostración no modifica la vinculación de ningún club.')}</Body></Card> : null}
     {!admin && !preview ? <Card><Body>{t('Un capitán debe vincular el club de EA. Después todos los miembros podrán ver las competiciones.')}</Body><Button secondary label="Actualizar" onPress={reloadLink} /></Card> : <>
       <Card><Body>{t('PS5 · Xbox Series X|S · PC')}</Body><Body>{t('No necesitas iniciar sesión en EA ni compartir tu contraseña.')}</Body>
@@ -153,5 +156,5 @@ function EaClubContent({ scope, clubId, clubName, admin, preview = false }: Prop
       {link ? <Button secondary label="Mantener vinculación actual" disabled={saving} onPress={() => { setEditing(false); setError(''); }} /> : null}
     </>}
     {preview ? <Button secondary label="Explorar ejemplo de WABI SABI" onPress={() => setExampleMode(true)} /> : null}
-  </Screen>;
+  </EaPage>;
 }
