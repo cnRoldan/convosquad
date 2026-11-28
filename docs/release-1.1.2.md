@@ -47,3 +47,7 @@ La pestaña Competiciones comienza con búsqueda de clubes en EA y confirmación
 ### Desvincular y reconocer el club EA
 
 Los capitanes pueden desvincular con confirmación sin eliminar el club local, plantilla ni convocatorias. Se protege el ID del equipo confirmado frente a cambios concurrentes. Búsqueda y confirmación muestran escudo del juego, estadio y código/región cuando EA los publica; los campos ausentes y los fallos de imagen se identifican expresamente. No se sustituye el escudo EA por el de VPG. Migración `20261128000400_unlink_club_ea.sql`.
+
+### Regiones de EA numeradas
+
+Las familias de región conocidas conservan el número y el código original en los seis idiomas: por ejemplo «Sur de Europa 3 (SEU3)». Los códigos sin equivalencia verificada se muestran literalmente. La muestra consultada y sus límites están en `docs/ea-club-regions.md`.

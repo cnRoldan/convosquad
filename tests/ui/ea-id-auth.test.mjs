@@ -1522,7 +1522,7 @@ test('captain unlinks only after confirmation and returns to EA search without d
  await p.route('**/rest/v1/rpc/read_club_ea_link',route=>route.fulfill({json:saved}));
  await p.route('**/rest/v1/rpc/unlink_club_ea',route=>{writes.push(route.request().postDataJSON());saved=null;return route.fulfill({json:true});});
  await p.route('**/.netlify/functions/ea-clubs?*',route=>route.fulfill({json:{club:{id:'16306',name:'Wabi Sabi',platform:'common-gen5',regionCode:'SEU3',stadium:'Siempre Wabi'},teams:[],incomplete:false}}));
- await p.goto(origin+'/competitions');await p.getByText('Región de EA: SEU3',{exact:true}).waitFor();
+ await p.goto(origin+'/competitions');await p.getByText('Región de EA: Sur de Europa 3 (SEU3)',{exact:true}).waitFor();
  await p.getByRole('button',{name:'Desvincular club de EA',exact:true}).click();assert.equal(writes.length,0);await p.getByRole('button',{name:'Cancelar',exact:true}).click();assert.equal(writes.length,0);
  await p.getByRole('button',{name:'Desvincular club de EA',exact:true}).click();await p.getByRole('button',{name:'Confirmar desvinculación',exact:true}).click();await p.getByRole('button',{name:'Buscar club en EA',exact:true}).waitFor();
  assert.deepEqual(writes,[{p_club_id:'00000000-0000-4000-8000-000000000903',p_expected_ea_id:'16306'}]);

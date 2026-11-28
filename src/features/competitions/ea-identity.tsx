@@ -3,21 +3,15 @@ import { Image, StyleSheet, Text, View } from 'react-native';
 import { Body } from '@/components/ui';
 import { t } from '@/features/i18n/runtime';
 import { colors } from '@/theme';
+import { formatEaRegion } from './regions';
 
 export type EaMetadata = { crestUrl?: string | null; stadium?: string | null; regionCode?: string | null; regionId?: string | null };
-// Only exact region codes in EA's published translations get a human-readable label.
-// New server codes such as SEU3 remain explicit rather than guessing their meaning.
-const regionNames: Record<string, string> = {
-  EUS: 'Costa este de Estados Unidos', WUS: 'Costa oeste de Estados Unidos', WEU: 'Europa occidental',
-  EEU: 'Europa oriental', NEU: 'Norte de Europa', SEU: 'Sur de Europa', BIS: 'Islas británicas',
-  SAM: 'Sudamérica', CAM: 'Centroamérica', ASA: 'Asia', AUS: 'Australia y Nueva Zelanda',
-};
 export function EaIdentity({ name, id, metadata }: { name: string; id: string; metadata?: EaMetadata | undefined }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const crest = metadata?.crestUrl;
   const trustedCrest = crest && /^https:\/\/eafc24\.content\.easports\.com\/fifa\/fltOnlineAssets\/[^?#]+\/fcweb\/crests\/256x256\/l[1-9][0-9]{0,19}\.png$/.test(crest);
   const code = metadata?.regionCode;
-  const region = code ? (regionNames[code] ? `${t(regionNames[code])} (${code})` : code) : metadata?.regionId;
+  const region = code ? formatEaRegion(code, t) : metadata?.regionId;
   return <View style={{ gap: 10 }}>
     <View style={styles.row}>
       {trustedCrest && crest !== failedUrl ? <Image accessibilityLabel={t('Escudo de {{name}} en EA', { name })} source={{ uri: crest }} style={styles.crest} resizeMode="contain" onError={() => setFailedUrl(crest)} /> : <View accessibilityLabel={t('Escudo de EA no disponible')} style={styles.placeholder}><Text style={{ color: colors.muted }}>—</Text></View>}
