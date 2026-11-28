@@ -61,3 +61,9 @@ La búsqueda directa funciona desde el entorno de investigación, pero no respon
 - Se mantienen los datos de identidad EA disponibles aunque falle la consulta posterior de competiciones VPG.
 
 Validación adicional: SQL para unlink, permisos, aislamiento y confirmaciones antiguas; navegador para cancelar/confirmar, lectura tras recargar, jugador sin botón, cambio concurrente e imagen/región durante búsqueda y confirmación.
+
+### Petición de búsqueda de EA compatible con su web
+
+El 28/11/2026 el usuario aportó la petición del navegador. Una prueba temporal y protegida en el backend comparó cabeceras: el agente por defecto y un agente propio de ConvoSquad provocaron un cierre de la conexión HTTP/2; el `User-Agent` compatible con el navegador aportado devolvió HTTP 200 y cinco clubes. No hicieron falta las cabeceras `sec-ch-ua`. Se retiró el diagnóstico temporal al terminar.
+
+El conector aplica las cabeceras compatibles únicamente al host EA, sin credenciales ni cookies. VPG mantiene su petición habitual y continúa como alternativa identificada si EA falla. La búsqueda incorpora además partidos, victorias y mejor división del resultado histórico de EA, cuando existen, para distinguir clubes homónimos. No son estadísticas del histórico propio de ConvoSquad.

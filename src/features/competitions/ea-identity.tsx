@@ -5,7 +5,7 @@ import { t } from '@/features/i18n/runtime';
 import { colors } from '@/theme';
 import { formatEaRegion } from './regions';
 
-export type EaMetadata = { crestUrl?: string | null; stadium?: string | null; regionCode?: string | null; regionId?: string | null };
+export type EaMetadata = { crestUrl?: string | null; stadium?: string | null; regionCode?: string | null; regionId?: string | null; gamesPlayed?: number | null; wins?: number | null; highestDivision?: number | null };
 export function EaIdentity({ name, id, metadata }: { name: string; id: string; metadata?: EaMetadata | undefined }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const crest = metadata?.crestUrl;
@@ -19,6 +19,8 @@ export function EaIdentity({ name, id, metadata }: { name: string; id: string; m
     </View>
     {!trustedCrest || crest === failedUrl ? <Text style={styles.muted}>{t('Escudo de EA no disponible')}</Text> : null}
     <Body>{region ? t('Región de EA: {{region}}', { region }) : t('Región de EA no disponible')}</Body>
+    {metadata?.gamesPlayed != null && metadata?.wins != null ? <Body>{t('Histórico de EA: {{games}} partidos · {{wins}} victorias', { games: metadata.gamesPlayed, wins: metadata.wins })}</Body> : null}
+    {metadata?.highestDivision != null && metadata.highestDivision > 0 ? <Body>{t('Mejor división en EA: {{division}}', { division: metadata.highestDivision })}</Body> : null}
     {metadata?.stadium ? <Body>{t('Estadio: {{name}}', { name: metadata.stadium })}</Body> : null}
   </View>;
 }

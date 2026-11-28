@@ -1168,5 +1168,7 @@
   "Sudamérica": "South America",
   "Centroamérica": "Central America",
   "Asia": "Asia",
-  "Australia y Nueva Zelanda": "Australia and New Zealand"
+  "Australia y Nueva Zelanda": "Australia and New Zealand",
+  "Histórico de EA: {{games}} partidos · {{wins}} victorias": "EA history: {{games}} matches · {{wins}} wins",
+  "Mejor división en EA: {{division}}": "Highest EA division: {{division}}"
 }

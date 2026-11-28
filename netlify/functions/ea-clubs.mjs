@@ -1,14 +1,22 @@
 const EA = 'https://proclubs.ea.com/api/fc/';
 const VPG = 'https://api.virtualprogaming.com/public/';
 const cache = new Map();
+// EA's public JSON service resets requests made with default server user agents.
+// A browser-compatible agent, verified against the request supplied from its website,
+// is sufficient; device hints and authentication are not required.
+const EA_HEADERS = {
+  Accept: 'application/json', 'Content-Type': 'application/json', Referer: 'https://www.ea.com/',
+  'User-Agent': 'Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36',
+};
 const validId = value => /^[1-9][0-9]{0,19}$/.test(String(value));
 const validSlug = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(value);
 const normalized = value => String(value).normalize('NFKC').replace(/\s+/g, '').toLowerCase();
 async function json(url, fetcher) {
-  const response = await fetcher(url, { signal: AbortSignal.timeout(12000), headers: { Accept: 'application/json' } });
+  const response = await fetcher(url, { signal: AbortSignal.timeout(12000), headers: url.startsWith(EA) ? EA_HEADERS : { Accept: 'application/json' } });
   if (!response.ok) throw new Error('SOURCE_UNAVAILABLE');
   return response.json();
 }
+const nonNegativeInteger = value => value !== null && value !== undefined && /^[0-9]+$/.test(String(value)) && Number.isSafeInteger(Number(value)) ? Number(value) : null;
 // The URL and crest-selection rule are published by EA's Clubs frontend.
 const CRESTS = 'https://eafc24.content.easports.com/fifa/fltOnlineAssets/24B23FDE-7835-41C2-87A2-F453DFDB2E82/2024/fcweb/crests/256x256/l';
 export function eaClubMetadata(info) {
@@ -33,6 +41,7 @@ export async function searchEaClubs(query, fetcher = fetch) {
     return { source: 'ea', clubs: rows.filter(row => validId(row.clubId) && typeof (row.clubName ?? row.clubInfo?.name) === 'string').slice(0, 20).map(row => ({
       id: String(row.clubId), name: row.clubName ?? row.clubInfo.name, platform: 'common-gen5',
       stadium: row.clubInfo?.customKit?.stadName ?? null, ...eaClubMetadata(row.clubInfo),
+      gamesPlayed: nonNegativeInteger(row.gamesPlayed), wins: nonNegativeInteger(row.wins), highestDivision: nonNegativeInteger(row.bestDivision),
     })) };
   } catch {
     const ranked = await json(`${VPG}rankings/teams/?query=${encodeURIComponent(query)}&limit=20&offset=0`, fetcher);

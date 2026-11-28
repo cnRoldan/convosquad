@@ -51,3 +51,7 @@ Los capitanes pueden desvincular con confirmación sin eliminar el club local, p
 ### Regiones de EA numeradas
 
 Las familias de región conocidas conservan el número y el código original en los seis idiomas: por ejemplo «Sur de Europa 3 (SEU3)». Los códigos sin equivalencia verificada se muestran literalmente. La muestra consultada y sus límites están en `docs/ea-club-regions.md`.
+
+### Compatibilidad de la búsqueda EA con la petición del navegador
+
+Petición al servicio público EA con cabeceras compatibles verificadas a partir del curl del usuario. Resultados con escudos y metadatos de EA; se añaden partidos, victorias y mejor división disponibles en su clasificación histórica, conservando la alternativa VPG identificada para fallos posteriores.
