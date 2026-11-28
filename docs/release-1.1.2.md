@@ -39,3 +39,7 @@ exportación web, TypeScript y lint correctos.
 ## Vista previa de Competiciones (web)
 
 Cuarta pestaña con trofeo, jornada por fecha local, calendario, ligas descubiertas desde VPG (incluida VPG Zero), clasificación completa y ficha del rival. Vista pública `/competitions-preview` con datos guardados claramente identificados y opción de consultar un equipo de VPG en vivo mediante su enlace. Selección local por usuario/club; todavía no es una vinculación compartida ni una recogida histórica en servidor. Detalles y límites en `docs/competitions-preview.md`. Sin nuevos binarios de tienda.
+
+### Vinculación inicial con EA
+
+La pestaña Competiciones comienza con búsqueda de clubes en EA y confirmación del capitán. Vinculación compartida guardada en servidor, con permisos para miembros/capitanes y protección contra cambios concurrentes. Localización automática de VPG por identificador EA confirmado; el ejemplo deja de abrirse por defecto. La vista pública permite probarlo sin modificar un club real. Migración `20261128000300_club_ea_link.sql`.

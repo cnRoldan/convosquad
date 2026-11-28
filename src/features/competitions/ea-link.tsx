@@ -1,0 +1,126 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Platform, Text } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { Body, Button, Card, Field, Heading, Screen } from '@/components/ui';
+import { useResource } from '@/hooks/use-resource';
+import { requireSupabase } from '@/lib/supabase';
+import { colors } from '@/theme';
+import { t, useLanguage } from '@/features/i18n/runtime';
+import { CompetitionsScreen } from './screen';
+
+type EaClub = { id: string; name: string; platform: string; stadium: string | null };
+type EaLink = { ea_club_id: string; ea_name: string; platform: string; linked_at?: string };
+type Discovery = { club: { id: string; name: string; platform: string }; teams: { slug: string; name: string; id: number }[]; incomplete: boolean };
+type Props = { scope: string; clubId?: string; clubName: string; admin: boolean; preview?: boolean };
+const base = Platform.OS === 'web' ? '' : 'https://convosquad.com';
+async function getEa<T>(query: string, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(`${base}/.netlify/functions/ea-clubs?${query}`, { signal: signal ?? AbortSignal.timeout(30000) });
+  if (!response.ok) throw new Error('source-unavailable');
+  return response.json();
+}
+export function EaClubCompetitions(props: Props) { return <EaClubContent key={props.scope} {...props} />; }
+function EaClubContent({ scope, clubId, clubName, admin, preview = false }: Props) {
+  useLanguage();
+  const [query, setQuery] = useState(clubName);
+  const [results, setResults] = useState<{ query: string; clubs: EaClub[] } | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [error, setError] = useState('');
+  const [selected, setSelected] = useState<EaClub | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [previewLink, setPreviewLink] = useState<EaLink | null>(null);
+  const [exampleMode, setExampleMode] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [discovery, setDiscovery] = useState<{ id: string; revision: number; value?: Discovery; error?: boolean } | null>(null);
+  const loadLink = useCallback(async () => {
+    if (!clubId) return null;
+    const { data, error } = await requireSupabase().rpc('read_club_ea_link', { p_club_id: clubId });
+    if (error) throw error;
+    return data as EaLink | null;
+  }, [clubId]);
+  const linkResource = useResource(`ea-link:${scope}`, loadLink, !preview && Boolean(clubId));
+  const reloadLink = linkResource.reload;
+  useFocusEffect(useCallback(() => { if (!preview) reloadLink(); }, [reloadLink, preview]));
+  const link = preview ? previewLink : linkResource.data;
+  const eaId = link?.ea_club_id;
+  useEffect(() => {
+    if (!eaId || editing) return;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30000);
+    let cancelled = false;
+    void getEa<Discovery>(`id=${encodeURIComponent(eaId)}`, controller.signal).then(value => {
+      if (!cancelled) setDiscovery({ id: eaId, revision, value });
+    }).catch(() => { if (!cancelled) setDiscovery({ id: eaId, revision, error: true }); }).finally(() => clearTimeout(timeout));
+    return () => { cancelled = true; clearTimeout(timeout); controller.abort(); };
+  }, [eaId, revision, editing]);
+  // Rediscover providers too: a team may register on VPG after linking its EA club.
+  useEffect(() => {
+    if (!eaId || editing) return;
+    const timer = setInterval(() => setRevision(value => value + 1), 300000);
+    return () => clearInterval(timer);
+  }, [eaId, editing]);
+  const searchControllerRef = useRef<AbortController | null>(null);
+  useEffect(() => () => searchControllerRef.current?.abort(), [searchControllerRef]);
+  async function search() {
+    searchControllerRef.current?.abort();
+    if (query.trim().length < 3 || query.trim().length > 60) { setError('Escribe entre 3 y 60 caracteres del nombre del club.'); return; }
+    const controller = new AbortController(); searchControllerRef.current = controller;
+    const timeout = setTimeout(() => controller.abort(), 20000);
+    setSearching(true); setError(''); setResults(null); setSelected(null);
+    try {
+      const data = await getEa<{ clubs: EaClub[] }>(`q=${encodeURIComponent(query.trim())}`, controller.signal);
+      if (searchControllerRef.current === controller && !controller.signal.aborted) setResults({ query: query.trim(), clubs: data.clubs });
+    } catch { if (searchControllerRef.current === controller) setError('No se pudo consultar EA. Inténtalo de nuevo.'); }
+    finally { clearTimeout(timeout); if (searchControllerRef.current === controller) setSearching(false); }
+  }
+  async function confirm() {
+    if (!selected || saving || (!preview && (!admin || !clubId))) return;
+    setSaving(true); setError('');
+    try {
+      if (preview) setPreviewLink({ ea_club_id: selected.id, ea_name: selected.name, platform: selected.platform });
+      else {
+        const { error } = await requireSupabase().rpc('link_club_ea', {
+          p_club_id: clubId!, p_ea_club_id: selected.id, p_ea_name: selected.name, p_platform: selected.platform,
+          ...(link ? { p_expected_ea_id: link.ea_club_id } : {}),
+        });
+        if (error) throw error;
+        reloadLink();
+      }
+      setEditing(false); setSelected(null); setDiscovery(null); setRevision(value => value + 1);
+    } catch (cause) {
+      if (typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'P4201') { setSelected(null); reloadLink(); }
+      setError(typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'P4201'
+        ? 'Otro capitán cambió la vinculación. Actualiza antes de continuar.' : 'No se pudo vincular el club. Inténtalo de nuevo.');
+    } finally { setSaving(false); }
+  }
+  function edit() { setEditing(true); setSelected(null); setResults(null); setError(''); }
+  if (exampleMode) return <CompetitionsScreen scope={`${scope}:example`} clubName="WABI SABI" preview exampleMode onChangeEa={() => setExampleMode(false)} eaName="Wabi Sabi" />;
+  if (!preview && linkResource.isLoading && !link) return <Screen><Heading title={t('Competiciones')} /><ActivityIndicator color={colors.primary} /></Screen>;
+  if (!preview && linkResource.error) return <Screen><Heading title={t('Competiciones')} /><Body>{t('No se pudo cargar la vinculación del club.')}</Body><Button label="Reintentar" onPress={reloadLink} /></Screen>;
+  if (link && !editing) {
+    const current = discovery?.id === eaId ? discovery : null;
+    const match = current?.value?.teams.length === 1 && !current.value.incomplete ? current.value.teams[0] : null;
+    if (match) return <CompetitionsScreen scope={`${scope}:${eaId}`} clubName={clubName || link.ea_name} teamSlug={match.slug} preview={preview} eaName={link.ea_name} {...(admin || preview ? { onChangeEa: edit } : {})} />;
+    return <Screen><Heading title={t('Competiciones')} subtitle={clubName || link.ea_name} />
+      <Card title={t('Club de EA vinculado')}><Body>{link.ea_name} · ID {eaId}</Body><Body>{t(preview ? 'Esta demostración no modifica la vinculación de ningún club.' : 'La vinculación está compartida con los miembros del club.')}</Body></Card>
+      {!current || current.revision !== revision ? <><ActivityIndicator color={colors.primary} /><Body>{t('Buscando tus competiciones en VPG…')}</Body></> : current.error ? <Body>{t('EA está vinculado, pero no se pudo consultar VPG. Tu vinculación se conserva.')}</Body> : <Body>{t(current.value?.incomplete ? 'La búsqueda en VPG está incompleta. Prueba a actualizar.' : current.value?.teams.length ? 'Hay varios equipos de VPG asociados. Necesitamos revisar la coincidencia.' : 'Todavía no encontramos un equipo de VPG con este identificador de EA. Volveremos a comprobarlo al actualizar.')}</Body>}
+      {current && current.revision === revision ? <Button label="Actualizar" onPress={() => setRevision(value => value + 1)} /> : null}
+      {admin || preview ? <Button secondary label="Cambiar club de EA" onPress={edit} /> : null}
+    </Screen>;
+  }
+  return <Screen><Heading title={t('Vincula tu club de EA')} subtitle={t('Busca tu club para empezar a consultar sus competiciones.')} />
+    {preview ? <Card title={t('VISTA PREVIA')}><Body>{t('Esta demostración no modifica la vinculación de ningún club.')}</Body></Card> : null}
+    {!admin && !preview ? <Card><Body>{t('Un capitán debe vincular el club de EA. Después todos los miembros podrán ver las competiciones.')}</Body><Button secondary label="Actualizar" onPress={reloadLink} /></Card> : <>
+      <Card><Body>{t('PS5 · Xbox Series X|S · PC')}</Body><Body>{t('No necesitas iniciar sesión en EA ni compartir tu contraseña.')}</Body>
+        <Field label={t('Nombre del club en EA')} value={query} editable={!saving} onChangeText={value => { searchControllerRef.current?.abort(); searchControllerRef.current = null; setSearching(false); setQuery(value); setResults(null); setSelected(null); setError(''); }} autoCapitalize="none" onSubmitEditing={() => { void search(); }} />
+        <Button label={searching ? 'Buscando en EA…' : 'Buscar club en EA'} disabled={searching || saving} onPress={() => { void search(); }} />
+      </Card>
+      {error ? <Text accessibilityRole="alert" style={{ color: colors.danger }}>{t(error)}</Text> : null}
+      {results && !results.clubs.length ? <Body>{t('No se encontraron clubes. Prueba el nombre tal como aparece en EA, incluidos los espacios.')}</Body> : null}
+      {results?.clubs.map(club => <Card key={club.id} title={club.name}><Body>ID {club.id} · {t('PS5 · Xbox Series X|S · PC')}</Body>{club.stadium ? <Body>{t('Estadio: {{name}}', { name: club.stadium })}</Body> : null}<Button secondary label={selected?.id === club.id ? 'Club seleccionado' : 'Seleccionar este club'} disabled={saving} onPress={() => setSelected(club)} /></Card>)}
+      {selected ? <Card title={t('Confirmar vinculación')}><Body>{t('¿Vincular {{name}} (ID {{id}}) con tu club de ConvoSquad?', { name: selected.name, id: selected.id })}</Body><Body>{t(preview ? 'Esta demostración no modifica la vinculación de ningún club.' : 'La vinculación estará disponible para todos los miembros del club.')}</Body><Button label={saving ? 'Guardando…' : 'Confirmar vinculación'} disabled={saving} onPress={() => { void confirm(); }} /><Button secondary label="Cancelar" disabled={saving} onPress={() => setSelected(null)} /></Card> : null}
+      {link ? <Button secondary label="Mantener vinculación actual" disabled={saving} onPress={() => { setEditing(false); setError(''); }} /> : null}
+    </>}
+    {preview ? <Button secondary label="Explorar ejemplo de WABI SABI" onPress={() => setExampleMode(true)} /> : null}
+  </Screen>;
+}

@@ -1,13 +1,12 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Body, Button, Card, Field, Heading, Screen } from '@/components/ui';
+import { Body, Button, Card, Heading, Screen } from '@/components/ui';
 import { NavigationIcon } from '@/components/navigation-icon';
 import { colors } from '@/theme';
 import { intlLocale, t, useLanguage } from '@/features/i18n/runtime';
 import example from './example.json';
-import { fixturesForPeriod, parseTeamLink } from './model';
+import { fixturesForPeriod } from './model';
 import type { Competition, CompetitionData, Fixture, Period, Standing } from './model';
 
 const sample = example as CompetitionData;
@@ -58,20 +57,15 @@ function Standings({ competition, teamSlug, rivalSlug, onRival }: { competition:
 }
 
 const subscribeHydration = () => () => undefined;
-type ScreenProps = { scope: string; clubName: string; preview?: boolean };
+type ScreenProps = { scope: string; clubName: string; preview?: boolean; teamSlug?: string; exampleMode?: boolean; eaName?: string; onChangeEa?: () => void };
 export function CompetitionsScreen(props: ScreenProps) {
   const hydrated = useSyncExternalStore(subscribeHydration, () => true, () => false);
   // Local dates and times must be rendered on the device, not frozen into the static web export.
   if (!hydrated) return <Screen><ActivityIndicator color={colors.primary} /></Screen>;
   return <CompetitionsContent key={props.scope} {...props} />;
 }
-function CompetitionsContent({ scope, clubName, preview = false }: ScreenProps) {
+function CompetitionsContent({ scope, clubName, preview = false, teamSlug, exampleMode = false, eaName, onChangeEa }: ScreenProps) {
   useLanguage();
-  const [saved, setSaved] = useState<{ scope: string; slug: string | null } | null>(null);
-  const [exampleMode, setExampleMode] = useState(preview);
-  const [input, setInput] = useState('');
-  const [inputError, setInputError] = useState('');
-  const [showSettings, setShowSettings] = useState(false);
   const [state, setState] = useState<{ slug: string; data?: CompetitionData; error?: string; revision: number } | null>(null);
   const [reload, setReload] = useState(0);
   const [period, setPeriod] = useState<Period>('today');
@@ -79,12 +73,7 @@ function CompetitionsContent({ scope, clubName, preview = false }: ScreenProps) 
   const [leagueKey, setLeagueKey] = useState<string | null>(null);
   const [leagueTab, setLeagueTab] = useState<'table' | 'matches'>('table');
   const [rival, setRival] = useState<{ name: string; slug: string; leagueKey: string | null } | null>(null);
-  const slug = saved?.scope === scope ? saved.slug : null;
-  useEffect(() => {
-    let mounted = true;
-    AsyncStorage.getItem(`convosquad:vpg-preview:${scope}`).then(value => { if (mounted) { const valid = value && /^[a-zA-Z0-9_-]{1,100}$/.test(value) ? value : null; setSaved({ scope, slug: valid }); if (valid) setExampleMode(false); } }).catch(() => { if (mounted) setSaved({ scope, slug: null }); });
-    return () => { mounted = false; };
-  }, [scope, preview]);
+  const slug = teamSlug ?? null;
   useEffect(() => {
     if (!slug || exampleMode) return;
     const controller = new AbortController();
@@ -119,26 +108,16 @@ function CompetitionsContent({ scope, clubName, preview = false }: ScreenProps) 
     setRival({ name: ownHome ? match.away : match.home, slug: ownHome ? match.awaySlug : match.homeSlug,
       leagueKey: match.leagueSlug ? `${match.leagueSlug}:${match.season}` : null });
   }
-  async function selectTeam() {
-    const next = parseTeamLink(input);
-    if (!next) { setInputError('Pega el enlace del equipo, por ejemplo https://virtualprogaming.com/team/wabisabi-eclub'); return; }
-    try { await AsyncStorage.setItem(`convosquad:vpg-preview:${scope}`, next); }
-    catch { setInputError('No se pudo guardar la selección en este dispositivo.'); return; }
-    setSaved({ scope, slug: next }); setExampleMode(false); setShowSettings(false); setInputError(''); setLeagueKey(null); setRival(null); setReload(n => n + 1);
-  }
   const now = new Date();
   const dayMatches = data ? fixturesForPeriod(data.matches, period, now) : [];
   const nextMatch = data?.matches.filter(item => item.status === 'scheduled' && Date.parse(item.date) >= now.getTime()).sort((a, b) => Date.parse(a.date) - Date.parse(b.date))[0];
   const back = () => { if (rival) setRival(null); else setLeagueKey(null); };
   return <Screen key={`${leagueKey ?? 'home'}:${rival?.slug ?? ''}`} footer={preview ? <View style={styles.previewNav}>{(['house', 'shirt', 'user-round-check', 'trophy'] as const).map((name, index) => <View key={name} style={styles.previewNavItem}><NavigationIcon name={name} color={index === 3 ? colors.primary : colors.muted} /><Text style={{ color: index === 3 ? colors.primary : colors.muted, fontSize: 10 }}>{t(['Inicio', 'Plantilla', 'Convocatoria', 'Competiciones'][index]!)}</Text></View>)}</View> : undefined} onRefresh={() => setReload(n => n + 1)} refreshing={loading}>
     <View style={styles.row}><View style={{ flex: 1 }}><Heading title={t(rival ? 'El rival' : competition ? competition.name : 'Competiciones')} subtitle={data?.team.name ?? clubName} /></View><NavigationIcon name="trophy" color={colors.primary} /></View>
-    <View style={styles.notice}><Text style={styles.eyebrow}>{t('VISTA PREVIA')}</Text><Text style={styles.muted}>{t(exampleMode ? 'Ejemplo con datos de VPG guardados el 28/11/2026. No es una conexión a tu club.' : 'Primera versión web. La selección se guarda solo para ti en este dispositivo.')}</Text></View>
+    {preview ? <View style={styles.notice}><Text style={styles.eyebrow}>{t('VISTA PREVIA')}</Text><Text style={styles.muted}>{t(exampleMode ? 'Ejemplo con datos de VPG guardados el 28/11/2026. No es una conexión a tu club.' : 'Esta demostración no modifica la vinculación de ningún club.')}</Text></View> : null}
+    {eaName ? <Card title={t('Club de EA vinculado')}><Body>{eaName}</Body>{onChangeEa ? <Button secondary label="Cambiar club de EA" onPress={onChangeEa} /> : null}</Card> : null}
     {(competition || rival) ? <Button label="Volver" secondary onPress={back} /> : null}
-    {!competition && !rival ? <>
-      <View style={styles.row}><View style={{ flex: 1 }}><Text style={styles.muted}>{data ? t('Datos de VPG · {{date}}', { date: new Date(data.fetchedAt).toLocaleString(intlLocale()) }) : t('Consulta las ligas y partidos de tu equipo.')}</Text></View>{loading ? <ActivityIndicator color={colors.primary} /> : <Pressable accessibilityRole="button" onPress={() => { if (exampleMode) { setInput('https://virtualprogaming.com/team/wabisabi-eclub'); setShowSettings(true); } else setReload(n => n + 1); }} style={styles.smallButton}><Text style={styles.link}>{t('Actualizar')}</Text></Pressable>}</View>
-      <Button secondary label={showSettings ? 'Cerrar selección' : 'Seleccionar equipo de VPG'} onPress={() => setShowSettings(value => !value)} />
-      {showSettings || (!data && !slug) ? <Card title={t('Equipo de Virtual Pro Gaming')}><Body>{t('Pega el enlace de tu equipo en VPG. Sus competiciones se descubren desde el calendario.')}</Body><Field label={t('Enlace del equipo en VPG')} value={input} onChangeText={setInput} autoCapitalize="none" placeholder="https://virtualprogaming.com/team/…" />{inputError ? <Text accessibilityRole="alert" style={styles.error}>{t(inputError)}</Text> : null}<Button label="Consultar equipo" onPress={() => { void selectTeam(); }} /><Button secondary label="Explorar ejemplo de WABI SABI" onPress={() => { setExampleMode(true); setShowSettings(false); }} /></Card> : null}
-    </> : null}
+    {!competition && !rival ? <View style={styles.row}><View style={{ flex: 1 }}><Text style={styles.muted}>{data ? t('Datos de VPG · {{date}}', { date: new Date(data.fetchedAt).toLocaleString(intlLocale()) }) : t('Consulta las ligas y partidos de tu equipo.')}</Text></View>{loading ? <ActivityIndicator color={colors.primary} /> : <Button secondary label="Actualizar" disabled={exampleMode} onPress={() => setReload(n => n + 1)} />}</View> : null}
     {!exampleMode && live?.error ? <Card><Text accessibilityRole="alert" style={styles.error}>{t(live.error)}</Text>{data ? <Body>{t('Se muestran los últimos datos cargados; pueden estar desactualizados.')}</Body> : null}<Button label="Reintentar" onPress={() => setReload(n => n + 1)} /></Card> : null}
     {data && data.limited ? <Body>{t('VPG devuelve una ventana limitada de partidos. Esta vista puede no incluir todas las competiciones históricas.')}</Body> : null}
     {data && rival ? <>

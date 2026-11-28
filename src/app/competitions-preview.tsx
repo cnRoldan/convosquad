@@ -1,4 +1,4 @@
-import { CompetitionsScreen } from '@/features/competitions/screen';
+import { EaClubCompetitions } from '@/features/competitions/ea-link';
 export default function CompetitionsPreview() {
-  return <CompetitionsScreen scope="public-preview" clubName="WABI SABI" preview />;
+  return <EaClubCompetitions scope="public-preview" clubName="" admin preview />;
 }

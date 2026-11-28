@@ -449,6 +449,39 @@ export type Database = {
           { foreignKeyName: 'club_directory_club_id_fkey'; columns: ["club_id"]; isOneToOne: true; referencedRelation: 'clubs'; referencedColumns: ["id"]; },
         ];
       };
+      club_ea_links: {
+        Row: {
+          club_id: string;
+          ea_club_id: string;
+          ea_name: string;
+          platform: string;
+          linked_by: string | null;
+          linked_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          club_id: string;
+          ea_club_id: string;
+          ea_name: string;
+          platform: string;
+          linked_by?: string | null;
+          linked_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          club_id?: string;
+          ea_club_id?: string;
+          ea_name?: string;
+          platform?: string;
+          linked_by?: string | null;
+          linked_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: 'club_ea_links_club_id_fkey'; columns: ["club_id"]; isOneToOne: true; referencedRelation: 'clubs'; referencedColumns: ["id"]; },
+          { foreignKeyName: 'club_ea_links_linked_by_fkey'; columns: ["linked_by"]; isOneToOne: false; referencedRelation: 'users'; referencedColumns: ["id"]; },
+        ];
+      };
       club_feature_entitlements: {
         Row: {
           club_id: string;
@@ -1718,6 +1751,16 @@ export type Database = {
         };
         Returns: { player_id: string; category: string; appearances: number }[];
       };
+      link_club_ea: {
+        Args: {
+          p_club_id: string;
+          p_ea_club_id: string;
+          p_ea_name: string;
+          p_platform: string;
+          p_expected_ea_id?: string;
+        };
+        Returns: Json;
+      };
       link_player_account: {
         Args: {
           p_player_id: string;
@@ -1837,6 +1880,12 @@ export type Database = {
         Returns: { call_up_player_id: string; average_score: number; rating_count: number }[];
       };
       read_club_activation: {
+        Args: {
+          p_club_id: string;
+        };
+        Returns: Json;
+      };
+      read_club_ea_link: {
         Args: {
           p_club_id: string;
         };

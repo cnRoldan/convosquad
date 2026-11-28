@@ -1478,12 +1478,39 @@ test('home waits for the initial roster before showing the rating shortcut',asyn
  }finally{release();await f.close();}
 });
 
-test('competitions is the fourth club tab and starts without an implicit WABI SABI link',async()=>{
+test('competitions is the fourth club tab and starts with EA search, not a VPG link field',async()=>{
  const f=await fixture({clubRole:'admin'});
- try{const p=f.page;await p.goto(origin+'/competitions');await p.getByRole('button',{name:'Consultar equipo',exact:true}).waitFor();
- assert.equal(await p.getByText('No es una conexión a tu club.',{exact:false}).count(),0);
+ try{const p=f.page;await p.route('**/rest/v1/rpc/read_club_ea_link',route=>route.fulfill({json:null}));await p.goto(origin+'/competitions');await p.getByRole('button',{name:'Buscar club en EA',exact:true}).waitFor();
  assert.equal(await p.getByRole('tab',{name:'Competiciones',exact:true}).count(),1);
- assert.equal(await p.getByRole('button',{name:'Explorar ejemplo de WABI SABI',exact:true}).count(),1);
- assert.equal(f.requests.some(r=>String(r.endpoint).includes('vpg')),false);
+ assert.equal(await p.getByRole('textbox',{name:'Nombre del club en EA',exact:true}).count(),1);
+ assert.equal(await p.getByRole('button',{name:'Consultar equipo',exact:true}).count(),0);
+ }finally{await f.close();}
+});
+
+test('only captains can link EA; players read the club association without relinking it',async()=>{
+ const f=await fixture({clubRole:'player'});
+ let saved=null;
+ try{const p=f.page;await p.route('**/rest/v1/rpc/read_club_ea_link',route=>route.fulfill({json:saved}));
+ await p.route('**/.netlify/functions/ea-clubs?*',route=>route.fulfill({json:{club:{id:'16306',name:'Wabi Sabi',platform:'common-gen5'},teams:[],incomplete:false}}));
+ await p.goto(origin+'/competitions');await p.getByText('Un capitán debe vincular el club de EA. Después todos los miembros podrán ver las competiciones.',{exact:true}).waitFor();
+ assert.equal(await p.getByRole('button',{name:'Buscar club en EA',exact:true}).count(),0);
+ saved={ea_club_id:'16306',ea_name:'Wabi Sabi',platform:'common-gen5'};
+ await p.getByRole('button',{name:'Actualizar',exact:true}).click();await p.getByText('Club de EA vinculado',{exact:true}).waitFor();
+ assert.equal(await p.getByRole('button',{name:'Cambiar club de EA',exact:true}).count(),0);
+ assert.equal(f.requests.some(r=>r.endpoint==='link_club_ea'),false);
+ }finally{await f.close();}
+});
+
+test('captain explicitly confirms an EA club and the shared link is read back on reload',async()=>{
+ const f=await fixture({clubRole:'admin'});let saved=null;const writes=[];
+ try{const p=f.page;
+ await p.route('**/rest/v1/rpc/read_club_ea_link',route=>route.fulfill({json:saved}));
+ await p.route('**/rest/v1/rpc/link_club_ea',route=>{const body=route.request().postDataJSON();writes.push(body);saved={ea_club_id:body.p_ea_club_id,ea_name:body.p_ea_name,platform:body.p_platform};return route.fulfill({json:saved});});
+ await p.route('**/.netlify/functions/ea-clubs?*',route=>{const url=new URL(route.request().url());return route.fulfill({json:url.searchParams.has('q')?{clubs:[{id:'16306',name:'Wabi Sabi',platform:'common-gen5',stadium:'Siempre Wabi'}]}:{club:{id:'16306',name:'Wabi Sabi',platform:'common-gen5'},teams:[],incomplete:false}});});
+ await p.goto(origin+'/competitions');await p.getByRole('textbox',{name:'Nombre del club en EA',exact:true}).fill('Wabi Sabi');
+ await p.getByRole('button',{name:'Buscar club en EA',exact:true}).click();await p.getByRole('button',{name:'Seleccionar este club',exact:true}).click();assert.equal(writes.length,0);
+ await p.getByRole('button',{name:'Confirmar vinculación',exact:true}).click();await p.getByText('La vinculación está compartida con los miembros del club.',{exact:true}).waitFor();
+ assert.equal(writes.length,1);assert.equal(writes[0].p_club_id,'00000000-0000-4000-8000-000000000903');assert.equal(writes[0].p_ea_club_id,'16306');
+ await p.reload();await p.getByText('Club de EA vinculado',{exact:true}).waitFor();assert.equal(await p.getByRole('textbox',{name:'Nombre del club en EA',exact:true}).count(),0);assert.equal(writes.length,1);
  }finally{await f.close();}
 });

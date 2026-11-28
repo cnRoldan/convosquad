@@ -24,7 +24,9 @@ test('mobile preview shows matchday, full standings and opponent without page ov
   const context = await browser.newContext({ locale: 'es-ES', viewport: { width: 390, height: 844 }, timezoneId: 'Europe/Madrid' });
   const page = await context.newPage(); const errors = []; page.on('pageerror', error => errors.push(error.message));
   try {
+    await page.clock.install({ time: new Date('2026-11-28T12:00:00Z') });
     await page.goto(origin + '/competitions-preview');
+    await page.getByRole('button', { name: 'Explorar ejemplo de WABI SABI', exact: true }).click();
     await page.getByText('Jornada de hoy', { exact: true }).waitFor();
     await page.getByText('Próximo partido', { exact: true }).waitFor();
     assert.equal(await page.getByText('No hay partidos en este período', { exact: true }).count(), 1);
@@ -46,26 +48,37 @@ test('mobile preview shows matchday, full standings and opponent without page ov
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });
-test('live selection is explicit, survives reload and keeps cached data on an upstream error', async () => {
+test('EA search requires explicit confirmation, discovers VPG and keeps cached data on an upstream error', async () => {
   const context = await browser.newContext({ locale: 'es-ES', viewport: { width: 390, height: 844 } }); const page = await context.newPage();
-  let failure = false, calls = 0;
-  await page.route('**/.netlify/functions/vpg?*', route => { calls++; return route.fulfill(failure ? { status: 502, json: { error: 'VPG_UNAVAILABLE' } } : { json: sample }); });
+  let failure = false, vpgCalls = 0;
+  await page.route('**/.netlify/functions/ea-clubs?*', route => {
+    const url = new URL(route.request().url());
+    return route.fulfill({ json: url.searchParams.has('q') ? { clubs: [
+      { id: '16306', name: 'Wabi Sabi', platform: 'common-gen5', stadium: 'Siempre Wabi' },
+      { id: '55', name: 'Wabi Sabi FC', platform: 'common-gen5', stadium: 'Otro estadio' },
+    ] } : { club: { id: '16306', name: 'Wabi Sabi', platform: 'common-gen5' }, teams: [{ slug: 'wabisabi-eclub', id: 36786, name: 'WABI SABI' }], incomplete: false } });
+  });
+  await page.route('**/.netlify/functions/vpg?*', route => { vpgCalls++; return route.fulfill(failure ? { status: 502, json: { error: 'VPG_UNAVAILABLE' } } : { json: sample }); });
   try {
     await page.goto(origin + '/competitions-preview');
-    await page.getByRole('button', { name: 'Seleccionar equipo de VPG', exact: true }).click();
-    const input = page.getByRole('textbox');
-    await input.fill('https://evil.test/team/wabi'); await page.getByRole('button', { name: 'Consultar equipo', exact: true }).click();
-    await page.getByRole('alert').waitFor(); assert.equal(calls, 0);
-    await input.fill('https://virtualprogaming.com/team/wabisabi-eclub'); await page.getByRole('button', { name: 'Consultar equipo', exact: true }).click();
-    await page.getByText('Primera versión web. La selección se guarda solo para ti en este dispositivo.', { exact: true }).waitFor();
+    await page.getByText('Vincula tu club de EA', { exact: true }).waitFor();
+    assert.equal(vpgCalls, 0);
+    await page.getByRole('textbox', { name: 'Nombre del club en EA' }).fill('Wabi Sabi');
+    await page.getByRole('button', { name: 'Buscar club en EA', exact: true }).click();
+    await page.getByText('Estadio: Siempre Wabi', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Seleccionar este club', exact: true }).count(), 2);
+    await page.getByRole('button', { name: 'Seleccionar este club', exact: true }).first().click();
+    assert.equal(vpgCalls, 0, 'selecting a result does not confirm the link');
+    await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    assert.equal(vpgCalls, 0);
+    await page.getByRole('button', { name: 'Seleccionar este club', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Confirmar vinculación', exact: true }).click();
     await page.getByRole('tab', { name: 'Ligas', exact: true }).click(); await page.getByRole('button', { name: 'Ver clasificación: ZERO SILVER' }).waitFor();
     failure = true; await page.getByRole('button', { name: 'Actualizar', exact: true }).click();
     await page.getByText('No se pudo actualizar VPG. Inténtalo de nuevo.', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Ver clasificación: ZERO SILVER' }).waitFor();
     assert.equal(await page.getByText('Se muestran los últimos datos cargados; pueden estar desactualizados.', { exact: true }).count(), 1);
-    failure = false; await page.reload();
-    await page.getByText('Primera versión web. La selección se guarda solo para ti en este dispositivo.', { exact: true }).waitFor();
-    await page.getByRole('tab', { name: 'Ligas', exact: true }).click();
-    await page.getByRole('button', { name: 'Ver clasificación: ZERO SILVER' }).waitFor();
+    await page.reload(); await page.getByText('Vincula tu club de EA', { exact: true }).waitFor();
+    assert.equal(vpgCalls, 2, 'public demonstration does not persist a real club association');
   } finally { await context.close(); }
 });

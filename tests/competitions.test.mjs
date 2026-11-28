@@ -1,13 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadVpg } from '../netlify/functions/vpg.mjs';
-import { fixturesForPeriod, parseTeamLink } from '../src/features/competitions/model.ts';
+import { fixturesForPeriod } from '../src/features/competitions/model.ts';
 
-test('VPG team links reject foreign hosts, non HTTPS and ambiguous paths', () => {
-  assert.equal(parseTeamLink('https://virtualprogaming.com/team/wabisabi-eclub'), 'wabisabi-eclub');
-  assert.equal(parseTeamLink(' https://www.virtualprogaming.com/team/TEAM-SIGNAL/ '), 'TEAM-SIGNAL');
-  for (const link of ['https://virtualprogaming.com.evil.test/team/abc', 'http://virtualprogaming.com/team/abc', 'https://evil.test/team/abc', 'https://virtualprogaming.com/league/abc', 'https://virtualprogaming.com/team/../abc', 'wabisabi-eclub']) assert.equal(parseTeamLink(link), null);
-});
 test('local day and rolling week include completed matches and use half-open calendar boundaries', () => {
   const now = new Date(2026, 10, 28, 22);
   const fixture = (id, day, hour) => ({ id, date: new Date(2026, 10, day, hour).toISOString(), status: 'complete' });

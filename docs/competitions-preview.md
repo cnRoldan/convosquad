@@ -4,16 +4,18 @@ Implementada el 28 de noviembre de 2026. No requiere una migración de base de d
 
 ## Acceso y comportamiento
 
-- `/competitions`: cuarta pestaña del club, trofeo, accesible a jugadores y capitanes.
-- `/competitions-preview`: vista pública para revisar la propuesta sin iniciar sesión. Empieza con una copia real de datos públicos de WABI SABI consultados el 28/11/2026; se identifica expresamente como ejemplo sin conexión al club local.
-- Seleccionar un enlace `https://virtualprogaming.com/team/<slug>` consulta VPG en vivo. La selección se guarda únicamente en este dispositivo, por usuario y club (la vista pública tiene su propio ámbito). No modifica la vinculación del club de otros usuarios.
-- La selección no se hace por coincidencia de nombres. No se atribuyen los datos de WABI SABI a otros clubes automáticamente.
-- Jornada: Hoy, siete días desde hoy y calendario completo consultado. Si hoy no hay partidos, muestra el siguiente encuentro. Fechas/horas en la zona local del dispositivo; su renderizado espera a la hidratación web para evitar discrepancias con el servidor.
-- Ligas: se descubren las combinaciones competición/temporada presentes en el calendario VPG del equipo. Incluye VPG y VPG Zero sin conectores por comunidad; una tercera liga aparece cuando VPG publica partidos de ella y se actualiza la vista.
-- Clasificación completa: equipo, posición, PJ, V, E, D, GF, GC, DG y puntos. La columna del equipo permanece fija y los datos se desplazan horizontalmente. La fila del club se resalta. Orden y posiciones corresponden al orden publicado por VPG; no se recalculan desempates.
-- Rival: posición, puntos, partidos y enfrentamientos con el club en el calendario consultado. No presenta esos enfrentamientos como sus últimos resultados globales. Enlaces a la fuente original.
-- Actualización manual y cada cinco minutos mientras está montada la pantalla de datos en vivo. Fallos conservan la copia cargada con aviso de desactualización. Se muestra la fecha de consulta de origen.
-- Textos en español, inglés, alemán, francés, italiano y portugués de Portugal.
+- `/competitions`: cuarta pestaña del club, con trofeo. Si no está vinculado, los capitanes ven un buscador de clubes de EA (PS5 / Xbox Series X|S / PC, grupo `common-gen5`). Los jugadores ven que un capitán debe vincularlo.
+- La búsqueda muestra resultados separados por ID y, cuando EA lo publica, el estadio. Seleccionar un resultado no guarda nada: requiere confirmación explícita. No se solicitan credenciales de EA.
+- La vinculación se guarda en `club_ea_links`, compartida entre miembros. RLS y RPC restringen lectura a miembros activos y cambios a capitanes. Las confirmaciones antiguas se rechazan si otro capitán cambió la vinculación.
+- `/competitions-preview`: vista pública para probar el mismo buscador y confirmación sin iniciar sesión. La selección es solo una demostración en memoria; no escribe vínculos reales. El ejemplo guardado de WABI SABI se abre únicamente mediante un botón explícito.
+- Los antiguos enlaces VPG guardados localmente no se convierten en una vinculación EA sin confirmación.
+- Una vez vinculado EA, se buscan candidatos VPG por nombre y se verifican contra el identificador y nombre EA publicados en la ficha VPG. Solo una coincidencia única y una búsqueda completa abren automáticamente el equipo. Nombres parecidos o varios candidatos no se vinculan a ciegas. Equipos renombrados que ya no se encuentren por nombre pueden requerir una revisión posterior.
+- La búsqueda VPG se repite al actualizar y cada cinco minutos con la pantalla montada. Dentro del equipo se descubren las combinaciones liga/temporada del calendario: VPG normal, VPG Zero y nuevas ligas publicadas allí.
+- Jornada: Hoy, siete días desde hoy y calendario consultado. Si no hay partidos, muestra el siguiente. Horas locales al dispositivo.
+- Clasificación completa, equipos fijos al desplazar estadísticas horizontalmente y fila del club resaltada. Se conserva el orden de VPG; no se recalculan desempates.
+- Rival: posición, puntos, partidos y enfrentamientos con nuestro club en el calendario consultado; no se presentan como sus últimos resultados globales.
+- Fallos de actualización conservan datos cargados con aviso; un error de VPG no elimina la vinculación EA. No hay recogida histórica en servidor todavía.
+- Textos en los seis idiomas de la app.
 
 ## Conector
 
@@ -25,12 +27,20 @@ Caché de proceso acotada a 40 equipos, dos minutos, más caché HTTP corta. Tim
 
 ## Pendiente para una integración completa
 
-Vinculación confirmada y compartida del club con permisos del capitán; búsqueda guiada por nombre/ID EA; almacenamiento y tareas de sincronización en servidor; histórico, detección explícita de altas de competición y revisión de participaciones activas; asociación con partidos EA y estadísticas de jugadores; convocatorias asociadas a encuentros. VPL/AFJ no se integra en esta fase.
+Almacenamiento de partidos y tareas de sincronización en servidor; histórico, detección explícita de altas de competición y revisión de participaciones activas; asociación con partidos EA y estadísticas de jugadores; convocatorias asociadas a encuentros. VPL/AFJ no se integra en esta fase.
 
 No se han generado ni enviado binarios a las tiendas. El código queda acumulado para 1.1.2, con publicación web para revisión.
 
 ## Validación
 
-- Pruebas del conector: separación de temporadas, nueva competición en siguiente consulta, deduplicación, ceros programados sin resultado, fallo parcial, validación de enlaces y filtros de fecha local.
+- Pruebas del conector: separación de temporadas, nueva competición en siguiente consulta, deduplicación, ceros programados sin resultado, fallo parcial, búsqueda EA, comprobación de identificadores VPG y filtros de fecha local.
 - Navegador: vista móvil, navegación a clasificación y rival, 320 px sin desbordamiento de página, selección explícita, persistencia, error con datos conservados y acceso a la cuarta pestaña del club.
 - TypeScript, ESLint, suite de pruebas unitarias y exportación web.
+
+## Vinculación EA y migración
+
+`netlify/functions/ea-clubs.mjs` consulta el buscador público observado en la web EA y resuelve candidatos VPG mediante su clasificación/buscador de equipos. Utiliza proveedores fijos, límites de candidatos, caché acotada, timeout y errores genéricos. No modifica ninguno de los proveedores.
+
+Migración `20261128000300_club_ea_link.sql`: tabla con club, ID y nombre EA, plataforma, autor y fechas; lectura solo para miembros; RPC de escritura exclusiva de capitanes; bloqueo de club para serializar confirmaciones y rechazo de una selección basada en una vinculación obsoleta. Conservar `linked_at` al confirmar el mismo equipo no implica que ya se esté capturando histórico. El capitán declara cuál es su equipo; esta vinculación no certifica propiedad de una cuenta EA.
+
+Pruebas SQL cubren permisos, aislamiento entre clubes, validación, confirmaciones obsoletas y conservación de fecha. Navegador cubre búsqueda inicial, resultados homónimos, cancelar/confirmar, persistencia compartida leída del servidor y vista de jugadores sin permisos de cambio.
