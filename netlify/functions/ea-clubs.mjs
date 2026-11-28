@@ -12,18 +12,39 @@ async function json(url, fetcher) {
 export async function searchEaClubs(query, fetcher = fetch) {
   query = query.trim();
   if (query.length < 3 || query.length > 60 || /[\u0000-\u001f]/.test(query)) throw new Error('INVALID_QUERY');
-  const rows = await json(`${EA}allTimeLeaderboard/search?platform=common-gen5&clubName=${encodeURIComponent(query)}`, fetcher);
-  if (!Array.isArray(rows)) throw new Error('SOURCE_UNAVAILABLE');
-  return { clubs: rows.filter(row => validId(row.clubId) && typeof (row.clubName ?? row.clubInfo?.name) === 'string').slice(0, 20).map(row => ({
-    id: String(row.clubId), name: row.clubName ?? row.clubInfo.name, platform: 'common-gen5',
-    stadium: row.clubInfo?.customKit?.stadName ?? null,
-  })) };
+  try {
+    const rows = await json(`${EA}allTimeLeaderboard/search?platform=common-gen5&clubName=${encodeURIComponent(query)}`, fetcher);
+    if (!Array.isArray(rows)) throw new Error('SOURCE_UNAVAILABLE');
+    return { source: 'ea', clubs: rows.filter(row => validId(row.clubId) && typeof (row.clubName ?? row.clubInfo?.name) === 'string').slice(0, 20).map(row => ({
+      id: String(row.clubId), name: row.clubName ?? row.clubInfo.name, platform: 'common-gen5',
+      stadium: row.clubInfo?.customKit?.stadName ?? null,
+    })) };
+  } catch {
+    const ranked = await json(`${VPG}rankings/teams/?query=${encodeURIComponent(query)}&limit=20&offset=0`, fetcher);
+    if (!Array.isArray(ranked.data)) throw new Error('SOURCE_UNAVAILABLE');
+    const candidates = ranked.data.filter(team => validSlug(team.slug)).slice(0, 8);
+    const checked = await Promise.all(candidates.map(async candidate => {
+      try {
+        const team = await json(`${VPG}teams/${candidate.slug}/`, fetcher);
+        return validId(team.ea_club_id) && typeof team.ea_club_name === 'string' && team.ea_club_name.trim()
+          ? { id: String(team.ea_club_id), name: team.ea_club_name, platform: 'common-gen5', stadium: null } : null;
+      } catch { return null; }
+    }));
+    return { source: 'vpg', eaUnavailable: true, clubs: [...new Map(checked.filter(Boolean).map(club => [club.id, club])).values()] };
+  }
 }
-export async function discoverVpg(eaId, fetcher = fetch) {
+
+export async function discoverVpg(eaId, fetcher = fetch, fallbackName = null) {
   if (!validId(eaId)) throw new Error('INVALID_ID');
-  const info = await json(`${EA}clubs/info?platform=common-gen5&clubIds=${encodeURIComponent(eaId)}`, fetcher);
-  const club = info[eaId];
-  if (!club || typeof club.name !== 'string') throw new Error('NOT_FOUND');
+  let club, source = 'ea';
+  try {
+    const info = await json(`${EA}clubs/info?platform=common-gen5&clubIds=${encodeURIComponent(eaId)}`, fetcher);
+    club = info[eaId];
+    if (!club || typeof club.name !== 'string') throw new Error('NOT_FOUND');
+  } catch (error) {
+    if (error.message === 'NOT_FOUND' || typeof fallbackName !== 'string' || !fallbackName.trim() || fallbackName.length > 100) throw error;
+    club = { name: fallbackName.trim() }; source = 'vpg';
+  }
   const ranked = await json(`${VPG}rankings/teams/?query=${encodeURIComponent(club.name)}&limit=20&offset=0`, fetcher);
   if (!Array.isArray(ranked.data)) throw new Error('SOURCE_UNAVAILABLE');
   const candidates = ranked.data.filter(team => validSlug(team.slug)).slice(0, 8);
@@ -36,7 +57,7 @@ export async function discoverVpg(eaId, fetcher = fetch) {
     } catch { return { unavailable: true }; }
   }));
   const teams = checks.filter(team => team && !team.unavailable);
-  return { club: { id: String(eaId), name: club.name, platform: 'common-gen5' }, teams,
+  return { source, club: { id: String(eaId), name: club.name, platform: 'common-gen5' }, teams,
     incomplete: ranked.data.length >= 20 || candidates.length < ranked.data.length || checks.some(team => team?.unavailable) };
 }
 export default async function handler(request) {
@@ -44,12 +65,14 @@ export default async function handler(request) {
   const params = new URL(request.url).searchParams;
   const id = params.get('id');
   const query = params.get('q') ?? '';
+  const name = params.get('name');
+  if (name !== null && (!name.trim() || name.length > 100 || /[\u0000-\u001f]/.test(name))) return Response.json({ error: 'INVALID_QUERY' }, { status: 400 });
   if (id ? !validId(id) : query.trim().length < 3 || query.trim().length > 60 || /[\u0000-\u001f]/.test(query)) return Response.json({ error: 'INVALID_QUERY' }, { status: 400 });
-  const key = id ? `id:${id}` : `query:${query.trim().toLowerCase()}`;
+  const key = id ? `id:${id}:${name ?? ''}` : `query:${query.trim().toLowerCase()}`;
   try {
     let entry = cache.get(key);
     if (!entry || Date.now() - entry.time > 120000) {
-      entry = { time: Date.now(), data: id ? await discoverVpg(id) : await searchEaClubs(query) };
+      entry = { time: Date.now(), data: id ? await discoverVpg(id, fetch, name) : await searchEaClubs(query) };
       if (cache.size >= 50) cache.delete(cache.keys().next().value);
       cache.set(key, entry);
     }

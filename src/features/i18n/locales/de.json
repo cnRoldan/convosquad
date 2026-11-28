@@ -1144,5 +1144,9 @@
   "Hay varios equipos de VPG asociados. Necesitamos revisar la coincidencia.": "Mehrere VPG-Teams sind zugeordnet. Die Übereinstimmung muss geprüft werden.",
   "Todavía no encontramos un equipo de VPG con este identificador de EA. Volveremos a comprobarlo al actualizar.": "Noch kein VPG-Team mit dieser EA-ID gefunden. Beim Aktualisieren wird erneut geprüft.",
   "La búsqueda en VPG está incompleta. Prueba a actualizar.": "Die VPG-Suche ist unvollständig. Versuche zu aktualisieren.",
-  "PS5 · Xbox Series X|S · PC": "PS5 · Xbox Series X|S · PC"
+  "PS5 · Xbox Series X|S · PC": "PS5 · Xbox Series X|S · PC",
+  "Consulta directa de EA no disponible": "Direkte EA-Abfrage nicht verfügbar",
+  "Mostramos clubes publicados por VPG con identificador de EA. Otros clubes pueden no aparecer.": "Es werden von VPG veröffentlichte Clubs mit EA-ID angezeigt. Andere Clubs fehlen möglicherweise.",
+  "EA no está disponible. El identificador de este club se ha comprobado en VPG.": "EA ist nicht verfügbar. Die Kennung dieses Clubs wurde auf VPG geprüft.",
+  "No se encontraron clubes en la alternativa de VPG. Puedes volver a intentarlo más tarde.": "Über die VPG-Alternative wurden keine Clubs gefunden. Versuche es später erneut."
 }

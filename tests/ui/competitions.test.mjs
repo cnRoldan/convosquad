@@ -53,7 +53,7 @@ test('EA search requires explicit confirmation, discovers VPG and keeps cached d
   let failure = false, vpgCalls = 0;
   await page.route('**/.netlify/functions/ea-clubs?*', route => {
     const url = new URL(route.request().url());
-    return route.fulfill({ json: url.searchParams.has('q') ? { clubs: [
+    return route.fulfill({ json: url.searchParams.has('q') ? { source: 'vpg', eaUnavailable: true, clubs: [
       { id: '16306', name: 'Wabi Sabi', platform: 'common-gen5', stadium: 'Siempre Wabi' },
       { id: '55', name: 'Wabi Sabi FC', platform: 'common-gen5', stadium: 'Otro estadio' },
     ] } : { club: { id: '16306', name: 'Wabi Sabi', platform: 'common-gen5' }, teams: [{ slug: 'wabisabi-eclub', id: 36786, name: 'WABI SABI' }], incomplete: false } });
@@ -66,6 +66,7 @@ test('EA search requires explicit confirmation, discovers VPG and keeps cached d
     await page.getByRole('textbox', { name: 'Nombre del club en EA' }).fill('Wabi Sabi');
     await page.getByRole('button', { name: 'Buscar club en EA', exact: true }).click();
     await page.getByText('Estadio: Siempre Wabi', { exact: true }).waitFor();
+    await page.getByText('Consulta directa de EA no disponible', { exact: true }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Seleccionar este club', exact: true }).count(), 2);
     await page.getByRole('button', { name: 'Seleccionar este club', exact: true }).first().click();
     assert.equal(vpgCalls, 0, 'selecting a result does not confirm the link');

@@ -33,3 +33,17 @@ test('partial provider failures are identified and do not invent a matching club
   assert.deepEqual((await discoverVpg('16306', fake)).teams, []);
   assert.equal((await discoverVpg('16306', fake)).incomplete, true);
 });
+
+test('when EA is unavailable the fallback is explicitly labelled and uses only published EA identities', async () => {
+  const fake = async url => {
+    if (url.startsWith('https://proclubs.ea.com/')) return new Response('blocked upstream', { status: 403 });
+    if (url.includes('/rankings/')) return Response.json({ data: [{ slug: 'correct' }, { slug: 'no-ea-id' }] });
+    return Response.json(url.includes('/correct/') ? { id: 1, name: 'WABI SABI', ea_club_id: 16306, ea_club_name: 'Wabi Sabi' } : { id: 2, name: 'Another club', ea_club_id: null });
+  };
+  const search = await searchEaClubs('Wabi', fake);
+  assert.equal(search.source, 'vpg'); assert.equal(search.eaUnavailable, true);
+  assert.deepEqual(search.clubs.map(club => club.id), ['16306']);
+  const discovery = await discoverVpg('16306', fake, 'Wabi Sabi');
+  assert.equal(discovery.source, 'vpg'); assert.deepEqual(discovery.teams.map(team => team.slug), ['correct']);
+  await assert.rejects(discoverVpg('16306', fake), /SOURCE_UNAVAILABLE/);
+});

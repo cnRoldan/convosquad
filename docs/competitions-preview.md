@@ -44,3 +44,7 @@ No se han generado ni enviado binarios a las tiendas. El código queda acumulado
 Migración `20261128000300_club_ea_link.sql`: tabla con club, ID y nombre EA, plataforma, autor y fechas; lectura solo para miembros; RPC de escritura exclusiva de capitanes; bloqueo de club para serializar confirmaciones y rechazo de una selección basada en una vinculación obsoleta. Conservar `linked_at` al confirmar el mismo equipo no implica que ya se esté capturando histórico. El capitán declara cuál es su equipo; esta vinculación no certifica propiedad de una cuenta EA.
 
 Pruebas SQL cubren permisos, aislamiento entre clubes, validación, confirmaciones obsoletas y conservación de fecha. Navegador cubre búsqueda inicial, resultados homónimos, cancelar/confirmar, persistencia compartida leída del servidor y vista de jugadores sin permisos de cambio.
+
+### Disponibilidad de EA en producción
+
+La búsqueda directa funciona desde el entorno de investigación, pero no respondió correctamente desde los servidores de producción en la comprobación del 28/11. Si falla EA, el buscador usa el índice público de equipos de VPG y conserva únicamente los que publican nombre e identificador EA. La respuesta y la interfaz identifican esta fuente alternativa y su cobertura limitada; nunca se presenta como una consulta directa actualizada a EA. La detección de VPG vuelve a comprobar el ID y nombre EA publicados en la ficha del proveedor. Un club sin presencia en VPG puede no aparecer mientras EA esté indisponible.
