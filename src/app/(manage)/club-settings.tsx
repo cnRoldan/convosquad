@@ -1,7 +1,7 @@
 import { t, useLanguage } from '@/features/i18n/runtime';
 import { useCallback, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
-import { Body, Button, Card, DemoNotice, Heading, Message, Screen } from '@/components/ui';
+import { Text, View } from 'react-native';
+import { Body, Button, Card, DemoNotice, Heading, Message, Options, Screen } from '@/components/ui';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { useAuth } from '@/features/auth/auth-context';
 import { useClub } from '@/features/clubs/club-context';
@@ -53,11 +53,11 @@ function ClubSettingsContent() {
     {message ? <Message>{message}</Message> : null}
     {data ? <>
       <Body>{t("Los capitanes pueden gestionar la plantilla, las convocatorias y los avisos. Solo el creador puede eliminar el club.")}</Body>
-      <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-        <CaptainFilter label={t('Todos')} selected={filter === 'all'} onPress={() => setFilter('all')} />
-        <CaptainFilter label={t('Capitanes actuales')} selected={filter === 'captains'} onPress={() => setFilter('captains')} />
-        <CaptainFilter label={t('No capitanes')} selected={filter === 'players'} onPress={() => setFilter('players')} />
-      </View>
+      <Options value={filter} onChange={setFilter} options={[
+        { value: 'all', label: 'Todos' },
+        { value: 'captains', label: 'Capitanes actuales' },
+        { value: 'players', label: 'No capitanes' },
+      ]} />
       {!data.premium ? <Body>{t('Prémium permite añadir capitanes ilimitados.')}</Body> : null}
       {data.accounts.filter(account => filter === 'all' || (filter === 'captains' ? account.role === 'admin' : account.role !== 'admin')).map(account => {
           const player = data.players.find(row => row.user_id === account.user_id);
@@ -82,10 +82,4 @@ function CaptainQuota({ count, premium }: { count: number; premium: boolean }) {
   return <View accessibilityLabel={premium ? `${count} capitanes, plazas ilimitadas` : `${count} de 2 capitanes`} style={{ minHeight: 34, paddingHorizontal: 10, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}>
     <Text style={{ color: colors.primary, fontWeight: '900' }}>{count}/{premium ? '∞' : '2'}</Text>
   </View>;
-}
-
-function CaptainFilter({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
-  return <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress} style={{ minHeight: 38, paddingHorizontal: 12, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: selected ? colors.primary : colors.surface, borderWidth: 1, borderColor: selected ? colors.primary : colors.border }}>
-    <Text style={{ color: selected ? colors.background : colors.text, fontWeight: '800' }}>{label}</Text>
-  </Pressable>;
 }

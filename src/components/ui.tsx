@@ -1,23 +1,27 @@
 import { t, useLanguage } from '@/features/i18n/runtime';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { PropsWithChildren, ReactNode } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { TextInputProps } from 'react-native';
 import { useSegments } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors } from '@/theme';
 import { SessionIdentity } from './session-identity';
+import { useWebPullToRefresh } from './use-web-pull-to-refresh';
 
-export function Screen({ children, compact = false, wide = false, footer, onRefresh, refreshing = false, scrollEnabled = true, headerShown, fill = false }: PropsWithChildren<{ compact?: boolean; wide?: boolean; footer?: ReactNode; onRefresh?: (() => void) | undefined; refreshing?: boolean; scrollEnabled?: boolean; headerShown?: boolean; fill?: boolean }>) {
+export function Screen({ children, compact = false, wide = false, footer, onRefresh, refreshing = false, scrollEnabled = true, headerShown, fill = false, webPullToRefresh = false }: PropsWithChildren<{ compact?: boolean; wide?: boolean; footer?: ReactNode; onRefresh?: (() => void) | undefined; refreshing?: boolean; scrollEnabled?: boolean; headerShown?: boolean; fill?: boolean; webPullToRefresh?: boolean }>) {
   useLanguage();
   const segments = useSegments();
   const hasHeader = headerShown ?? segments.some(segment => segment === '(account)' || segment === '(manage)' || segment === 'lineup');
   const [footerHeight, setFooterHeight] = useState(0);
+  const scroll = useRef<ScrollView>(null);
+  useWebPullToRefresh(scroll, webPullToRefresh && scrollEnabled ? onRefresh : undefined, refreshing);
   return (
     <SafeAreaView style={styles.safe} edges={hasHeader ? ['left', 'right'] : ['top', 'left', 'right']}>
       <SessionIdentity compact={compact} />
-      <ScrollView scrollEnabled={scrollEnabled} alwaysBounceVertical={onRefresh ? true : undefined} refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} /> : undefined} style={{ flex: 1 }} contentContainerStyle={[styles.content, fill && { flexGrow: 1 }, compact && styles.compactContent, wide && { maxWidth: 1200 }, footer ? { paddingBottom: footerHeight + 24 } : undefined]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustContentInsets={false} contentInsetAdjustmentBehavior="never" automaticallyAdjustKeyboardInsets>
+      <ScrollView ref={scroll} scrollEnabled={scrollEnabled} alwaysBounceVertical={onRefresh ? true : undefined} refreshControl={onRefresh && Platform.OS !== 'web' ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} /> : undefined} style={{ flex: 1 }} contentContainerStyle={[styles.content, fill && { flexGrow: 1 }, compact && styles.compactContent, wide && { maxWidth: 1200 }, footer ? { paddingBottom: footerHeight + 24 } : undefined]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustContentInsets={false} contentInsetAdjustmentBehavior="never" automaticallyAdjustKeyboardInsets>
+        {Platform.OS === 'web' && webPullToRefresh && refreshing ? <ActivityIndicator color={colors.primary} /> : null}
         {children}
       </ScrollView>
       {footer ? <View pointerEvents="box-none" style={{ position: 'absolute', bottom: 0, left: 0, right: 0 }} onLayout={event => setFooterHeight(Math.ceil(event.nativeEvent.layout.height))}>{footer}</View> : null}
@@ -54,7 +58,7 @@ export function Card({ title, action, children }: PropsWithChildren<{ title?: st
   );
 }
 
-export function Button({ label, onPress, secondary = false, disabled = false, badge, floatingBadge = false, accessibilityLabel }: {
+export function Button({ label, onPress, secondary = false, disabled = false, badge, floatingBadge = false, accessibilityLabel, expanded }: {
   label: string;
   onPress: () => void;
   secondary?: boolean;
@@ -62,13 +66,14 @@ export function Button({ label, onPress, secondary = false, disabled = false, ba
   badge?: number;
   floatingBadge?: boolean;
   accessibilityLabel?: string;
+  expanded?: boolean | undefined;
 }) {
   useLanguage();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled, expanded }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
@@ -130,15 +135,16 @@ export const styles = StyleSheet.create({
   input: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 14, padding: 16, color: colors.text, fontSize: 16, minHeight: 52 },
 });
 
-export function Options<T extends string>({ options, value, onChange, disabled = false }: {
+export function Options<T extends string>({ options, value, onChange, disabled = false, asTabs = false }: {
   options: readonly { value: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
   disabled?: boolean;
+  asTabs?: boolean;
 }) {
   useLanguage();
-  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-    {options.map((option) => <Pressable key={option.value} accessibilityRole="button"
+  return <View accessibilityRole={asTabs ? 'tablist' : undefined} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+    {options.map((option) => <Pressable key={option.value} accessibilityRole={asTabs ? 'tab' : 'button'} aria-selected={asTabs ? value === option.value : undefined}
       disabled={disabled} accessibilityState={{ selected: value === option.value, disabled }} onPress={() => onChange(option.value)}
       style={{ minHeight: 44, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: value === option.value ? colors.primary : colors.border, backgroundColor: colors.surface }}>
       <Text style={{ color: value === option.value ? colors.primary : colors.text, fontWeight: '600' }}>{t(option.label)}</Text>

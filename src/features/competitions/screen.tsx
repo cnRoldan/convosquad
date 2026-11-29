@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { Body, Button, Card, Heading, Screen } from '@/components/ui';
+import { Body, Button, Card, Heading, Options, Screen, styles as uiStyles } from '@/components/ui';
+import { IconButton } from '@/components/icon-button';
 import { NavigationIcon } from '@/components/navigation-icon';
 import { colors } from '@/theme';
 import { intlLocale, t, useLanguage } from '@/features/i18n/runtime';
@@ -17,10 +18,10 @@ function formatDate(value: string, time = false) {
   return new Intl.DateTimeFormat(intlLocale(), time ? { hour: '2-digit', minute: '2-digit' } : { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(value));
 }
 function Tabs<T extends string>({ items, value, select }: { items: { key: T; label: string }[]; value: T; select: (key: T) => void }) {
-  return <View accessibilityRole="tablist" style={styles.tabs}>{items.map(item => <Pressable key={item.key} accessibilityRole="tab" aria-selected={value === item.key} accessibilityState={{ selected: value === item.key }} onPress={() => select(item.key)} style={[styles.tab, value === item.key && styles.selectedTab]}><Text style={[styles.tabText, value === item.key && { color: colors.background }]}>{t(item.label)}</Text></Pressable>)}</View>;
+  return <Options asTabs options={items.map(item => ({ value: item.key, label: item.label }))} value={value} onChange={select} />;
 }
 function FixtureCard({ match, onAction, actionLabel = "Ver rival" }: { match: Fixture; onAction?: () => void; actionLabel?: string }) {
-  return <View style={styles.fixture}>
+  return <Card>
     <View style={styles.row}><Text style={[styles.eyebrow, { flex: 1 }]}>{match.league ?? match.tournament ?? 'VPG'}</Text>{match.round != null ? <Text style={styles.pill}>{t('Jornada {{n}}', { n: match.round })}</Text> : null}</View>
     <Text style={styles.muted}>{formatDate(match.date)} · {t('Tu hora local')}</Text>
     <View style={styles.matchup}>
@@ -28,8 +29,8 @@ function FixtureCard({ match, onAction, actionLabel = "Ver rival" }: { match: Fi
       <View style={{ alignItems: 'center' }}><Text style={styles.score}>{match.status === 'complete' ? `${match.homeScore ?? '–'} – ${match.awayScore ?? '–'}` : formatDate(match.date, true)}</Text><Text style={styles.muted}>{t(match.status === 'complete' ? 'Finalizado' : 'Programado')}</Text></View>
       <View style={styles.team}><TeamBadge name={match.away} logoUrl={match.awayLogoUrl} size={42} /><Text style={styles.teamName}>{match.away}</Text></View>
     </View>
-    {onAction ? <Pressable accessibilityRole="button" onPress={onAction} style={styles.cardLink}><Text style={styles.link}>{t(actionLabel)} →</Text></Pressable> : null}
-  </View>;
+    {onAction ? <Button secondary label={actionLabel} onPress={onAction} /> : null}
+  </Card>;
 }
 function Standings({ competition, teamSlug, ownLogo, onRival }: { competition: Competition; teamSlug: string; ownLogo?: string | null | undefined; onRival: (row: Standing) => void }) {
   const compact = useWindowDimensions().width < 370;
@@ -76,14 +77,14 @@ function Standings({ competition, teamSlug, ownLogo, onRival }: { competition: C
 }
 
 const subscribeHydration = () => () => undefined;
-type ScreenProps = { scope: string; clubName: string; preview?: boolean; teamSlug?: string | undefined; exampleMode?: boolean; historyClubId?: string; eaName?: string; eaId?: string; eaMetadata?: EaMetadata | undefined; sourceNotice?: string; discoveryNotice?: string | undefined; discovering?: boolean; onDiscover?: () => void; onChangeEa?: () => void };
+type ScreenProps = { scope: string; clubName: string; preview?: boolean; teamSlug?: string | undefined; exampleMode?: boolean; historyClubId?: string; eaName?: string; eaId?: string; eaMetadata?: EaMetadata | undefined; sourceNotice?: string; discoveryNotice?: string | undefined; discoveryCanRetry?: boolean; discovering?: boolean; onDiscover?: () => void; onChangeEa?: () => void };
 export function CompetitionsScreen(props: ScreenProps) {
   const hydrated = useSyncExternalStore(subscribeHydration, () => true, () => false);
   // Local dates and times must be rendered on the device, not frozen into the static web export.
   if (!hydrated) return <Screen><ActivityIndicator color={colors.primary} /></Screen>;
   return <CompetitionsContent key={props.scope} {...props} />;
 }
-function CompetitionsContent({ scope, clubName, preview = false, teamSlug, exampleMode = false, historyClubId, eaName, eaId, eaMetadata, sourceNotice, discoveryNotice, discovering = false, onDiscover, onChangeEa }: ScreenProps) {
+function CompetitionsContent({ scope, clubName, preview = false, teamSlug, exampleMode = false, historyClubId, eaName, eaId, eaMetadata, sourceNotice, discoveryNotice, discoveryCanRetry = false, discovering = false, onDiscover, onChangeEa }: ScreenProps) {
   useLanguage();
   const [state, setState] = useState<{ slug: string; data?: CompetitionData; error?: string; revision: number } | null>(null);
   const [reload, setReload] = useState(0);
@@ -123,7 +124,7 @@ function CompetitionsContent({ scope, clubName, preview = false, teamSlug, examp
   const rivalLeague = data?.competitions.find(item => item.key === rival?.leagueKey);
   const rivalRow = rivalLeague?.table.find(row => row.slug === rival?.slug);
   const loading = discovering || (!exampleMode && Boolean(slug) && (!live || live.revision !== reload));
-  function refresh() { onDiscover?.(); setReload(n => n + 1); }
+  function refresh() { if (!loading) { onDiscover?.(); setReload(n => n + 1); } }
   function showRival(match: Fixture) {
     const ownHome = match.homeSlug === data?.team.slug;
     setRival({ name: ownHome ? match.away : match.home, slug: ownHome ? match.awaySlug : match.homeSlug,
@@ -138,11 +139,11 @@ function CompetitionsContent({ scope, clubName, preview = false, teamSlug, examp
     setLeagueKey(key); setLeagueTab('table'); setRival(null);
   }
   const back = () => { if (rival) setRival(null); else setLeagueKey(null); };
-  return <Screen key={`${leagueKey ?? 'home'}:${rival?.slug ?? ''}`} footer={preview ? <View style={styles.previewNav}>{(['house', 'shirt', 'user-round-check', 'trophy'] as const).map((name, index) => <View key={name} style={styles.previewNavItem}><NavigationIcon name={name} color={index === 3 ? colors.primary : colors.muted} /><Text style={{ color: index === 3 ? colors.primary : colors.muted, fontSize: 10 }}>{t(['Inicio', 'Plantilla', 'Convocatoria', 'Competiciones'][index]!)}</Text></View>)}</View> : undefined} onRefresh={refresh} refreshing={loading}>
-    <View style={styles.row}><View style={{ flex: 1 }}><Heading title={t(rival ? 'El rival' : competition ? competition.name : 'Competiciones')} subtitle={data?.team.name ?? clubName} /></View><NavigationIcon name="trophy" color={colors.primary} /></View>
-    {preview ? <View style={styles.notice}><Text style={styles.eyebrow}>{t('VISTA PREVIA')}</Text><Text style={styles.muted}>{t(exampleMode ? 'Ejemplo con datos de VPG guardados el 28/11/2026. No es una conexión a tu club.' : 'Esta demostración no modifica la vinculación de ningún club.')}</Text></View> : null}
-    {(competition || rival) ? <Pressable accessibilityRole="button" accessibilityLabel={t('Volver')} onPress={back} style={styles.inlineAction}><Text style={styles.link}>‹ {t('Volver')}</Text></Pressable> : null}
-    {discoveryNotice ? <Card><Body>{t(discoveryNotice)}</Body>{!discovering ? <Button secondary label="Reintentar" onPress={refresh} /> : null}</Card> : null}
+  return <Screen key={`${leagueKey ?? 'home'}:${rival?.slug ?? ''}`} footer={preview ? <View style={styles.previewNav}>{(['house', 'shirt', 'user-round-check', 'trophy'] as const).map((name, index) => <View key={name} style={styles.previewNavItem}><NavigationIcon name={name} color={index === 3 ? colors.primary : colors.muted} /><Text style={{ color: index === 3 ? colors.primary : colors.muted, fontSize: 10 }}>{t(['Inicio', 'Plantilla', 'Convocatoria', 'Competiciones'][index]!)}</Text></View>)}</View> : undefined} onRefresh={!exampleMode ? refresh : undefined} refreshing={loading} webPullToRefresh={!exampleMode}>
+    <Heading title={t(rival ? 'El rival' : competition ? competition.name : 'Competiciones')} subtitle={data?.team.name ?? clubName}
+      action={competition || rival ? <IconButton icon="back" label={t('Volver')} onPress={back} /> : undefined} />
+    {preview ? <Card title={t('VISTA PREVIA')}><Body>{t(exampleMode ? 'Ejemplo con datos de VPG guardados el 28/11/2026. No es una conexión a tu club.' : 'Esta demostración no modifica la vinculación de ningún club.')}</Body></Card> : null}
+    {discoveryNotice ? <Card><Body>{t(discoveryNotice)}</Body>{discoveryCanRetry && !loading ? <Button secondary label="Reintentar" onPress={refresh} /> : null}</Card> : null}
     {!exampleMode && live?.error ? <Card><Text accessibilityRole="alert" style={styles.error}>{t(live.error)}</Text>{data ? <Body>{t('Se muestran los últimos datos cargados; pueden estar desactualizados.')}</Body> : null}<Button label="Reintentar" onPress={() => setReload(n => n + 1)} /></Card> : null}
     {data && rival ? <>
       <Card><View style={styles.row}><TeamBadge name={rival.name} logoUrl={rival.logoUrl ?? rivalRow?.logoUrl} size={48} /><Text style={[styles.rivalName, { flex: 1 }]}>{rival.name}</Text></View><Body>{rivalLeague?.name ?? 'VPG'}</Body>
@@ -163,33 +164,32 @@ function CompetitionsContent({ scope, clubName, preview = false, teamSlug, examp
       <Tabs items={[{ key: 'day', label: 'Jornada' }, { key: 'leagues', label: 'Ligas' }]} value={section} select={setSection} />
       {section === 'day' ? <>
         <Tabs items={periods} value={period} select={setPeriod} />
-        <Text accessibilityRole="header" style={styles.sectionTitle}>{t(period === 'today' ? 'Jornada de hoy' : period === 'week' ? 'Esta semana' : 'Calendario')}</Text>
+        <Text accessibilityRole="header" style={uiStyles.cardTitle}>{t(period === 'today' ? 'Jornada de hoy' : period === 'week' ? 'Esta semana' : 'Calendario')}</Text>
         {data && !dayMatches.length && !(period === 'today' && nextMatch) ? <Body>{t('No hay partidos en este período')}</Body> : null}
         {dayMatches.map(match => <FixtureCard key={match.id} match={match} onAction={() => showRival(match)} />)}
         {!dayMatches.length && nextMatch && period === 'today' ? <><Text accessibilityRole="header" style={styles.nextHeading}>{t('Próximo partido')}</Text><FixtureCard match={nextMatch} onAction={() => showRival(nextMatch)} /></> : null}
       </> : <>
-        <Text style={styles.sectionTitle}>{t('Ligas de tu club')}</Text><Body>{t('Competiciones encontradas en los partidos publicados por VPG. Se vuelven a consultar al actualizar.')}</Body>
+        <Text style={uiStyles.cardTitle}>{t('Ligas de tu club')}</Text><Body>{t('Competiciones encontradas en los partidos publicados por VPG. Se vuelven a consultar al actualizar.')}</Body>
         {data && !data.competitions.length ? <Body>{t('No se encontraron ligas en el calendario consultado.')}</Body> : null}
-        {data?.competitions.map(item => { const own = item.table.find(row => row.slug === data.team.slug); return <Pressable accessibilityRole="button" accessibilityLabel={`${t('Ver clasificación')}: ${item.name}`} key={item.key} onPress={() => { setLeagueKey(item.key); setLeagueTab('table'); }} style={styles.fixture}><Text style={styles.eyebrow}>{item.community}</Text><View style={styles.row}><View style={{ flex: 1 }}><Text style={styles.rivalName}>{item.name}</Text><Text style={styles.muted}>{t('Temporada {{n}}', { n: item.season ?? '—' })}</Text></View><Text style={styles.link}>→</Text></View>{own ? <Text style={styles.link}>{t('{{rank}}.º puesto · {{points}} puntos', { rank: own.rank, points: own.points })}</Text> : <Text style={styles.muted}>{t('Ver clasificación')}</Text>}</Pressable>; })}
+        {data?.competitions.map(item => {
+          const own = item.table.find(row => row.slug === data.team.slug);
+          return <Card key={item.key} title={item.name}>
+            <Body>{item.community} · {t('Temporada {{n}}', { n: item.season ?? '—' })}</Body>
+            {own ? <Text style={styles.link}>{t('{{rank}}.º puesto · {{points}} puntos', { rank: own.rank, points: own.points })}</Text> : null}
+            <Button secondary label="Ver clasificación" accessibilityLabel={`${t('Ver clasificación')}: ${item.name}`} onPress={() => { setLeagueKey(item.key); setLeagueTab('table'); }} />
+          </Card>;
+        })}
       </>}
-      <View style={styles.metaRow}>
-        <Text style={[styles.muted, { flex: 1 }]}>{data ? t('Datos de VPG · {{date}}', { date: new Date(data.fetchedAt).toLocaleString(intlLocale()) }) : t('Consulta las ligas y partidos de tu equipo.')}</Text>
-        {loading ? <ActivityIndicator color={colors.primary} /> : !exampleMode ? <Pressable accessibilityRole="button" onPress={refresh} style={styles.inlineAction}><Text style={styles.link}>{t('Actualizar')}</Text></Pressable> : null}
-      </View>
-      {eaName ? <View style={styles.linked}>
-        <Pressable accessibilityRole="button" aria-expanded={showEaDetails} accessibilityState={{ expanded: showEaDetails }} onPress={() => setShowEaDetails(value => !value)} style={styles.inlineAction}>
-          <View style={styles.row}><Text style={styles.link}>{t('Club de EA vinculado')}</Text>
-            <Text style={[styles.muted, { flex: 1 }]} numberOfLines={1}>{eaName} {showEaDetails ? '⌃' : '⌄'}</Text>
-            {eaId && !showEaDetails ? <Text style={styles.muted}>ID {eaId}</Text> : null}
-          </View>
-        </Pressable>
-        {showEaDetails ? <>
+      <Text style={styles.muted}>{data ? t('Datos de VPG · {{date}}', { date: new Date(data.fetchedAt).toLocaleString(intlLocale()) }) : t('Consulta las ligas y partidos de tu equipo.')}</Text>
+      {eaName ? <Card>
+        <Button secondary label="Club de EA vinculado" expanded={showEaDetails} onPress={() => setShowEaDetails(value => !value)} />
+        {!showEaDetails ? <View style={styles.row}><Text style={[styles.muted, { flex: 1 }]}>{eaName}</Text>{eaId ? <Text style={styles.muted}>ID {eaId}</Text> : null}</View> : <>
           {eaId ? <EaIdentity name={eaName} id={eaId} metadata={eaMetadata} /> : null}
           {!preview ? <Body>{t('La vinculación está compartida con los miembros del club.')}</Body> : null}
           {sourceNotice ? <Body>{t(sourceNotice)}</Body> : null}
           {onChangeEa ? <Button secondary label="Cambiar club de EA" onPress={onChangeEa} /> : null}
-        </> : null}
-      </View> : null}
+        </>}
+      </Card> : null}
       {historyClubId ? <Button secondary label="Histórico del club" onPress={() => router.push('/club-history')} /> : null}
       {!preview ? <Button secondary label="Consultar convocatoria" onPress={() => router.push('/call-up')} /> : null}
     </>}
@@ -200,19 +200,14 @@ function CompetitionsContent({ scope, clubName, preview = false, teamSlug, examp
 }
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  tabs: { flexDirection: 'row', padding: 4, borderWidth: 1, borderColor: colors.border, borderRadius: 14, gap: 3, backgroundColor: colors.surface },
-  tab: { flex: 1, minHeight: 42, justifyContent: 'center', alignItems: 'center', borderRadius: 10, paddingHorizontal: 3 },
-  selectedTab: { backgroundColor: colors.primary }, tabText: { color: colors.text, fontSize: 13, fontWeight: '700', textAlign: 'center' },
-  notice: { padding: 9, gap: 2, borderRadius: 12, borderWidth: 1, borderColor: colors.border },
   eyebrow: { color: colors.primary, fontSize: 11, letterSpacing: 1, fontWeight: '700' },
   muted: { color: colors.muted, fontSize: 12, lineHeight: 19 }, link: { color: colors.primary, fontWeight: '700' },
-  error: { color: colors.danger, fontSize: 14 }, smallButton: { padding: 10 },
-  fixture: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 20, padding: 13, gap: 10 },
+  error: { color: colors.danger, fontSize: 14 },
   pill: { color: colors.muted, fontSize: 11, padding: 5, borderRadius: 6, backgroundColor: colors.background },
   matchup: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6, paddingVertical: 8 },
   team: { flex: 1, alignItems: 'center', gap: 10 }, teamName: { fontSize: 12, fontWeight: '800', color: colors.text, textAlign: 'center' },
-  score: { color: colors.text, fontSize: 24, fontWeight: '800' }, cardLink: { borderTopWidth: 1, borderColor: colors.border, paddingTop: 12, minHeight: 38 },
-  sectionTitle: { color: colors.text, fontSize: 22, fontWeight: '800', marginTop: 8 }, rivalName: { color: colors.text, fontSize: 20, fontWeight: '800' },
+  score: { color: colors.text, fontSize: 24, fontWeight: '800' },
+  rivalName: { color: colors.text, fontSize: 20, fontWeight: '800' },
   metrics: { flexDirection: 'row', gap: 8 }, metric: { flex: 1, alignItems: 'center', padding: 12, borderRadius: 12, backgroundColor: colors.background }, metricValue: { color: colors.text, fontSize: 24, fontWeight: '800' },
   table: { flexDirection: 'row', borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: colors.border },
   tableHeader: { backgroundColor: colors.surface, height: 44, justifyContent: 'center', paddingHorizontal: 8 },
@@ -223,9 +218,7 @@ const styles = StyleSheet.create({
   rank: { width: 17, color: colors.muted, fontSize: 11 }, points: { width: 29, textAlign: 'right', fontSize: 12 },
   ownLabel: { color: colors.primary, fontSize: 10, fontWeight: '700' },
   nextHeading: { color: colors.muted, fontSize: 15, fontWeight: '700' },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderTopWidth: 1, borderColor: colors.border },
-  linked: { gap: 6, borderTopWidth: 1, borderColor: colors.border, paddingBottom: 4 },
-  inlineAction: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 2 }, cell: { width: 45, textAlign: 'center', color: colors.text, fontSize: 12 },
+  cell: { width: 45, textAlign: 'center', color: colors.text, fontSize: 12 },
   ownRow: { backgroundColor: '#243C24' },
   previewNav: { flexDirection: 'row', paddingVertical: 16, borderTopWidth: 1, borderColor: colors.border, marginTop: 10 }, previewNavItem: { flex: 1, alignItems: 'center', gap: 5 },
 });

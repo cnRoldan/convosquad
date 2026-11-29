@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
+import { swipeTouch } from './touch-gestures.mjs';
 let browser, server, origin;
 const sample = JSON.parse(readFileSync('src/features/competitions/example.json', 'utf8'));
 before(async () => {
@@ -31,7 +32,7 @@ test('mobile preview shows matchday, full standings and opponent without page ov
     await page.getByText('Próximo partido', { exact: true }).waitFor();
     assert.equal(await page.getByText('No hay partidos en este período', { exact: true }).count(), 0);
     await page.getByRole('tab', { name: 'Esta semana', exact: true }).click();
-    assert.ok(await page.getByRole('button', { name: 'Ver rival →' }).count() >= 2);
+    assert.ok(await page.getByRole('button', { name: 'Ver rival' }).count() >= 2);
     mkdirSync('/workspace/shared/competitions-preview', { recursive: true });
     await page.screenshot({ path: '/workspace/shared/competitions-preview/jornada.png' });
     await page.getByRole('tab', { name: 'Ligas', exact: true }).click();
@@ -45,15 +46,15 @@ test('mobile preview shows matchday, full standings and opponent without page ov
     await page.getByRole('button', { name: 'Ver equipo: R10 ESPORTS', exact: true }).click();
     await page.getByText('El rival', { exact: true }).waitFor();
     await page.getByText('Partidos contra nuestro club', { exact: true }).waitFor();
-    assert.equal(await page.getByRole('button', { name: 'Ver rival →' }).count(), 0);
-    await page.getByRole('button', { name: 'Ver competición →', exact: true }).first().click();
+    assert.equal(await page.getByRole('button', { name: 'Ver rival' }).count(), 0);
+    await page.getByRole('button', { name: 'Ver competición', exact: true }).first().click();
     await page.getByRole('tab', { name: 'Clasificación', exact: true }).waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });
 test('EA search requires explicit confirmation, discovers VPG and keeps cached data on an upstream error', async () => {
-  const context = await browser.newContext({ locale: 'es-ES', viewport: { width: 390, height: 844 } }); const page = await context.newPage();
+  const context = await browser.newContext({ locale: 'es-ES', viewport: { width: 390, height: 844 }, hasTouch: true }); const page = await context.newPage();
   let failure = false, vpgCalls = 0;
   await page.route('**/.netlify/functions/ea-clubs?*', route => {
     const url = new URL(route.request().url());
@@ -79,13 +80,31 @@ test('EA search requires explicit confirmation, discovers VPG and keeps cached d
     await page.getByRole('button', { name: 'Seleccionar este club', exact: true }).first().click();
     await page.getByRole('button', { name: 'Confirmar vinculación', exact: true }).click();
     await page.getByRole('tab', { name: 'Ligas', exact: true }).click(); await page.getByRole('button', { name: 'Ver clasificación: ZERO SILVER' }).waitFor();
-    failure = true; await page.getByRole('button', { name: 'Actualizar', exact: true }).click();
+    assert.equal(await page.getByRole('button', { name: 'Actualizar', exact: true }).count(), 0);
+    await swipeTouch(page, { dx: 142, dy: 15 });
+    assert.equal(vpgCalls, 1, 'horizontal gestures do not reload competitions');
+    const scroller = page.getByRole('heading', { name: 'Competiciones', exact: true });
+    const scrollTop = (top) => scroller.evaluate((element, value) => {
+      let parent = element.parentElement;
+      while (parent && getComputedStyle(parent).overflowY !== 'auto') parent = parent.parentElement;
+      if (!parent) throw new Error('No vertical scroller');
+      parent.scrollTop = value;
+      return parent.scrollTop;
+    }, top);
+    assert.ok(await scrollTop(420) > 0);
+    await swipeTouch(page);
+    assert.equal(vpgCalls, 1, 'pulling inside a scrolled list does not refresh it');
+    assert.equal(await scrollTop(0), 0);
+    failure = true; await swipeTouch(page);
     await page.getByText('No se pudo actualizar VPG. Inténtalo de nuevo.', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Ver clasificación: ZERO SILVER' }).waitFor();
     assert.equal(await page.getByText('Se muestran los últimos datos cargados; pueden estar desactualizados.', { exact: true }).count(), 1);
     assert.equal(await page.getByRole('button', { name: 'Desvincular club de EA', exact: true }).count(), 0);
+    failure = false;
+    await page.getByRole('button', { name: 'Reintentar', exact: true }).click();
+    await page.getByText('No se pudo actualizar VPG. Inténtalo de nuevo.', { exact: true }).waitFor({ state: 'hidden' });
     await page.reload(); await page.getByText('Vincula tu club de EA', { exact: true }).waitFor();
-    assert.equal(vpgCalls, 2, 'public demonstration does not persist a real club association');
+    assert.equal(vpgCalls, 3, 'public demonstration does not persist a real club association');
   } finally { await context.close(); }
 });
 

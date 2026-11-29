@@ -22,8 +22,8 @@ async function getEa<T>(query: string, signal?: AbortSignal): Promise<T> {
   if (!response.ok) throw new Error('source-unavailable');
   return response.json();
 }
-function EaPage({ children, embedded }: PropsWithChildren<{ embedded: boolean }>) {
-  return embedded ? <View style={{ gap: 16 }}>{children}</View> : <Screen>{children}</Screen>;
+function EaPage({ children, embedded, onRefresh, refreshing }: PropsWithChildren<{ embedded: boolean; onRefresh?: (() => void) | undefined; refreshing?: boolean | undefined }>) {
+  return embedded ? <View style={{ gap: 16 }}>{children}</View> : <Screen onRefresh={onRefresh} refreshing={refreshing ?? false} webPullToRefresh={Boolean(onRefresh)}>{children}</Screen>;
 }
 export function EaClubCompetitions(props: Props) { return <EaClubContent key={props.scope} {...props} />; }
 function EaClubContent({ scope, clubId, clubName, admin, preview = false, mode = 'competitions', embedded = false }: Props) {
@@ -147,7 +147,7 @@ function EaClubContent({ scope, clubId, clubName, admin, preview = false, mode =
         : !match ? 'Todavía no encontramos un equipo de VPG con este identificador de EA. Volveremos a comprobarlo al actualizar.' : undefined;
       return <CompetitionsScreen scope={`${scope}:${eaId}`} clubName={clubName || link.ea_name} teamSlug={match?.slug} preview={preview}
         {...(!preview && clubId ? { historyClubId: clubId } : {})} eaName={link.ea_name} eaId={link.ea_club_id} eaMetadata={current?.value?.club}
-        discoveryNotice={discoveryNotice} discovering={discovering} onDiscover={() => setRevision(value => value + 1)}
+        discoveryNotice={discoveryNotice} discoveryCanRetry={Boolean(current?.error || current?.value?.incomplete)} discovering={discovering} onDiscover={() => setRevision(value => value + 1)}
         {...(current?.value?.source === 'vpg' ? { sourceNotice: 'EA no está disponible. El identificador de este club se ha comprobado en VPG.' } : {})} />;
     }
     return <EaPage embedded={embedded}>{embedded ? null : <Heading title={t(mode === 'settings' ? 'Editar información' : 'Competiciones')} subtitle={clubName || link.ea_name} />}
@@ -165,9 +165,9 @@ function EaClubContent({ scope, clubId, clubName, admin, preview = false, mode =
         {error ? <Text accessibilityRole="alert" style={{ color: colors.danger }}>{t(error)}</Text> : null}
       </ConfirmDialog> : null}
   </EaPage>;
-  return <EaPage embedded={embedded}>{embedded ? null : <Heading title={t('Vincula tu club de EA')} subtitle={t('Busca tu club para empezar a consultar sus competiciones.')} />}
+  return <EaPage embedded={embedded} onRefresh={!preview && !admin && mode === 'competitions' ? reloadLink : undefined} refreshing={linkResource.isLoading}>{embedded ? null : <Heading title={t('Vincula tu club de EA')} subtitle={t('Busca tu club para empezar a consultar sus competiciones.')} />}
     {preview ? <Card title={t('VISTA PREVIA')}><Body>{t('Esta demostración no modifica la vinculación de ningún club.')}</Body></Card> : null}
-    {!admin && !preview ? <Card><Body>{t('Un capitán debe vincular el club de EA. Después todos los miembros podrán ver las competiciones.')}</Body><Button secondary label="Actualizar" onPress={reloadLink} /></Card> : <>
+    {!admin && !preview ? <Card><Body>{t('Un capitán debe vincular el club de EA. Después todos los miembros podrán ver las competiciones.')}</Body></Card> : <>
       <Card><Body>{t('PS5 · Xbox Series X|S · PC')}</Body><Body>{t('No necesitas iniciar sesión en EA ni compartir tu contraseña.')}</Body>
         <Field label={t('Nombre del club en EA')} value={query} editable={!saving} onChangeText={value => { searchControllerRef.current?.abort(); searchControllerRef.current = null; setSearching(false); setQuery(value); setResults(null); setSelected(null); setError(''); }} autoCapitalize="none" onSubmitEditing={() => { void search(); }} />
         <Button label={searching ? 'Buscando en EA…' : 'Buscar club en EA'} disabled={searching || saving} onPress={() => { void search(); }} />

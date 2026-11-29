@@ -6,6 +6,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
+import { swipeTouch } from './touch-gestures.mjs';
 
 let browser, server, origin;
 before(async () => {
@@ -24,8 +25,8 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await new Promise(resolve => server?.close(resolve)); });
 
-async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRoster = false, logoutFailure = false, deletionBlocked = false, deletionRace = false, confirmed = true, available = true, clubRole = null, creator = false, wrongPassword = false, failCrestUploadOnce = false, rosterTrials = false, failTrialContacts = false, failTrialPromotion = false, performance = false, ratingFuture = false, ratingAgeHours = 1, multipleRatingCalls = false, ratingConflict = false, ratingsVisibility = 'captains', seedRatings = false, pendingJoinRequests = false, ratingAvailability = ['available', 'available'], ratingStarters = [0,1], ratingPublished = true, browserLanguage = 'es-ES', profileLanguage = null, renameAccount = false, renameError = null, inactiveLinkedPlayer = false, staleUnlinkOnce = false } = {}) {
-  const context = await browser.newContext({ locale: browserLanguage, viewport: { width: 390, height: 844 } });
+async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRoster = false, logoutFailure = false, deletionBlocked = false, deletionRace = false, confirmed = true, available = true, clubRole = null, creator = false, wrongPassword = false, failCrestUploadOnce = false, rosterTrials = false, failTrialContacts = false, failTrialPromotion = false, performance = false, ratingFuture = false, ratingAgeHours = 1, multipleRatingCalls = false, ratingConflict = false, ratingsVisibility = 'captains', seedRatings = false, pendingJoinRequests = false, ratingAvailability = ['available', 'available'], ratingStarters = [0,1], ratingPublished = true, browserLanguage = 'es-ES', profileLanguage = null, renameAccount = false, renameError = null, inactiveLinkedPlayer = false, staleUnlinkOnce = false, hasTouch = false } = {}) {
+  const context = await browser.newContext({ locale: browserLanguage, viewport: { width: 390, height: 844 }, hasTouch });
   const userId = '00000000-0000-4000-8000-000000000901';
   const candidateId = '00000000-0000-4000-8000-000000000902';
   const club = { id: '00000000-0000-4000-8000-000000000903', name: 'Club de prueba', timezone: 'UTC', ratings_visibility: ratingsVisibility, created_by: creator ? userId : '00000000-0000-4000-8000-000000000904', reminder_minutes: null };
@@ -252,6 +253,7 @@ async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRos
       if (endpoint === 'call_up_players') return route.fulfill({json:performance ? ratingPlayers : []});
       if (['call_up_trials','call_up_aids'].includes(endpoint)) return route.fulfill({json:[]});
       if (['call_up_trial_notes','call_up_contacts'].includes(endpoint)) { assert.equal(clubRole,'admin'); return route.fulfill({json:[]}); }
+      if (endpoint === 'read_club_premium') return route.fulfill({ json: false });
       if (endpoint === 'set_club_member') {
         const account = accounts.find(row => row.user_id === body.p_user_id);
         account.role = body.p_role;
@@ -342,9 +344,13 @@ test('capitán designa un jugador registrado, sin avisos globales ni eliminació
     assert.equal(await f.page.getByRole('button', { name: 'Designar capitán a SinFicha', exact: true }).count(), 0);
     assert.equal(await f.page.getByRole('button', { name: 'Eliminar club', exact: true }).count(), 0);
     assert.equal(await f.page.getByRole('button', { name: 'Guardar avisos', exact: true }).count(), 0);
+    await f.page.getByRole('button', { name: 'Capitanes actuales', exact: true }).click();
+    assert.equal(await f.page.getByRole('button', { name: 'Designar capitán a Candidate', exact: true }).count(), 0);
+    await f.page.getByRole('button', { name: 'No capitanes', exact: true }).click();
     await f.page.getByRole('button', { name: 'Designar capitán a Candidate', exact: true }).click();
     assert.equal(f.requests.some(r => r.endpoint === 'set_club_member'), false);
     await f.page.getByRole('button', { name: 'Confirmar', exact: true }).click();
+    await f.page.getByRole('button', { name: 'Capitanes actuales', exact: true }).click();
     await f.page.getByRole('button', { name: 'Quitar capitanía a Candidate', exact: true }).waitFor();
     assert.equal(f.requests.find(r => r.endpoint === 'set_club_member').body.p_role, 'admin');
   } finally { await f.close(); }
@@ -1519,14 +1525,15 @@ test('competitions is the fourth club tab and starts with EA search, not a VPG l
 });
 
 test('only captains can link EA; players read the club association without relinking it',async()=>{
- const f=await fixture({clubRole:'player'});
+ const f=await fixture({clubRole:'player',hasTouch:true});
  let saved=null;
  try{const p=f.page;await p.route('**/rest/v1/rpc/read_club_ea_link',route=>route.fulfill({json:saved}));
  await p.route('**/.netlify/functions/ea-clubs?*',route=>route.fulfill({json:{club:{id:'16306',name:'Wabi Sabi',platform:'common-gen5'},teams:[],incomplete:false}}));
  await p.goto(origin+'/competitions');await p.getByText('Un capitán debe vincular el club de EA. Después todos los miembros podrán ver las competiciones.',{exact:true}).waitFor();
  assert.equal(await p.getByRole('button',{name:'Buscar club en EA',exact:true}).count(),0);
  saved={ea_club_id:'16306',ea_name:'Wabi Sabi',platform:'common-gen5'};
- await p.getByRole('button',{name:'Actualizar',exact:true}).click();await p.getByText('Club de EA vinculado',{exact:true}).waitFor();
+ assert.equal(await p.getByRole('button',{name:'Actualizar',exact:true}).count(),0);
+ await swipeTouch(p);await p.getByText('Club de EA vinculado',{exact:true}).waitFor();
  assert.equal(await p.getByRole('button',{name:'Cambiar club de EA',exact:true}).count(),0);
  assert.equal(await p.getByRole('button',{name:'Desvincular club de EA',exact:true}).count(),0);
  assert.equal(f.requests.some(r=>r.endpoint==='link_club_ea'),false);
@@ -1657,7 +1664,7 @@ test('cuenta vinculada: la ficha inactiva sigue inactiva y una confirmación obs
 });
 
 test('linking from club settings opens the competitions dashboard with the saved EA ID even while VPG is unavailable', async () => {
-  const f = await fixture({ clubRole: 'admin' });
+  const f = await fixture({ clubRole: 'admin', hasTouch: true });
   let saved = null, unavailable = true, release;
   const pending = new Promise(resolve => { release = resolve; });
   const writes = [];
@@ -1710,7 +1717,8 @@ test('linking from club settings opens the competitions dashboard with the saved
     release();
     await p.getByRole('button', { name: 'Ver clasificación: CUARTA DIVISION B', exact: true }).waitFor();
     unavailable = true;
-    await p.getByRole('button', { name: 'Actualizar', exact: true }).click();
+    assert.equal(await p.getByRole('button', { name: 'Actualizar', exact: true }).count(), 0);
+    await swipeTouch(p);
     await p.getByText('EA está vinculado, pero no se pudo consultar VPG. Tu vinculación se conserva.', { exact: true }).filter({ visible: true }).waitFor();
     await p.getByRole('button', { name: 'Ver clasificación: CUARTA DIVISION B', exact: true }).click();
     await p.getByText('Desliza las estadísticas para ver todas las columnas.', { exact: true }).filter({ visible: true }).waitFor();

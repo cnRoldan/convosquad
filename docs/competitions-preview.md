@@ -85,3 +85,5 @@ En Jornada → Hoy se muestran, por hora local y en orden cronológico, todos lo
 En la clasificación, el nombre, el escudo y los puntos quedan fijos al deslizar el resto de métricas; «Tu club» identifica la fila sin depender del color. En los enfrentamientos del rival, «Ver competición» abre esa liga y no se muestra si el calendario no trae una liga accesible.
 
 Los escudos usan los identificadores publicados por VPG en el equipo, los partidos y la clasificación, con el mismo destino HTTPS de imágenes de su web. Se reutilizan por slug exacto sin añadir peticiones a la API de competiciones. Si falta el identificador o no carga la imagen, se conservan las iniciales.
+
+La pantalla utiliza las tarjetas, botones secundarios, filtros y botón de vuelta compartidos con Plantilla, Convocatoria y el Histórico del club. Se actualiza al deslizar hacia abajo desde arriba en móvil (también en la web táctil); mantiene su actualización periódica automática y solo ofrece «Reintentar» ante fallos de carga.
