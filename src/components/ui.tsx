@@ -29,12 +29,13 @@ export function Screen({ children, compact = false, wide = false, footer, onRefr
   );
 }
 
-export function Heading({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
+export function Heading({ title, subtitle, leading, action }: { title: string; subtitle?: string; leading?: ReactNode; action?: ReactNode }) {
   useLanguage();
   return (
     <View style={styles.heading}>
       <Text style={styles.eyebrow}>{t("CONVOSQUAD · CLUBES PRO")}</Text>
-      {action ? <View style={styles.titleRow}>
+      {leading || action ? <View style={styles.titleRow}>
+        {leading}
         <Text accessibilityRole="header" style={[styles.title, styles.titleWithAction]}>{title}</Text>
         {action}
       </View> : <Text accessibilityRole="header" style={styles.title}>{title}</Text>}

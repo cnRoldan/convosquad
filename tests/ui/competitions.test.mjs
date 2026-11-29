@@ -42,13 +42,37 @@ test('mobile preview shows matchday, full standings and opponent without page ov
     assert.equal(await page.getByText('Tu club', { exact: true }).count(), 1);
     await page.setViewportSize({ width: 320, height: 700 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    const back = page.getByRole('button', { name: 'Volver', exact: true });
+    const assertBack = async heading => {
+      const title = page.getByRole('heading', {name: heading, exact: true});
+      await title.waitFor();
+      const button = await back.evaluate(element => {
+        const style = getComputedStyle(element); const bounds = element.getBoundingClientRect();
+        return { right: bounds.right, width: bounds.width, height: bounds.height, border: style.borderTopWidth, background: style.backgroundColor };
+      });
+      assert.equal(button.border, '0px');
+      assert.equal(button.background, 'rgba(0, 0, 0, 0)');
+      assert.ok(button.width >= 44 && button.height >= 44);
+      assert.ok(button.right <= (await title.boundingBox()).x);
+    };
+    await assertBack('CUARTA DIVISION B');
     await page.screenshot({ path: '/workspace/shared/competitions-preview/clasificacion.png' });
     await page.getByRole('button', { name: 'Ver equipo: R10 ESPORTS', exact: true }).click();
-    await page.getByText('El rival', { exact: true }).waitFor();
+    await assertBack('El rival');
     await page.getByText('Partidos contra nuestro club', { exact: true }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Ver rival' }).count(), 0);
     await page.getByRole('button', { name: 'Ver competición', exact: true }).first().click();
     await page.getByRole('tab', { name: 'Clasificación', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Ver equipo: R10 ESPORTS', exact: true }).click();
+    await assertBack('El rival');
+    await back.click();
+    await assertBack('CUARTA DIVISION B');
+    await back.click();
+    await page.getByRole('button', { name: 'Ver clasificación: ZERO SILVER', exact: true }).click();
+    await assertBack('ZERO SILVER');
+    await back.click();
+    await page.getByRole('tab', { name: 'Ligas', exact: true }).waitFor();
+    assert.equal(await back.count(), 0);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
