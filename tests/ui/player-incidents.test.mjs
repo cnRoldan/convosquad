@@ -82,6 +82,9 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204 });
     if (endpoint === 'record_account_activity') {state.activityWrites++;result=null;}
     else if (endpoint === 'list_roster_notification_status') { assert.equal(role,'admin'); result=roster.map(p=>({player_id:p.id,status:notificationStatus,checked_at:notificationStatus==='unknown'?null:new Date(now).toISOString(),vote_notifications:true})); }
+    else if (endpoint === 'read_club_ea_link') result=null;
+    else if (endpoint === 'read_club_tournament_record') result={vpgHonours:[]};
+    else if (endpoint === 'read_club_dashboard_records') result={leaders:{},goalkeepers:[],callRank:[]};
     else if (endpoint === 'list_roster_helpers') result=rosterHelpers;
     else if (endpoint === 'remove_roster_helper') {
       assert.equal(role,'admin');state.helperRemovals.push(body.p_guest_id);const i=rosterHelpers.findIndex(h=>h.id===body.p_guest_id);if(i>=0)rosterHelpers.splice(i,1);result=null;
@@ -201,6 +204,7 @@ for (const entry of ['/home','/call-up']) test(`historical call-up returns throu
   const f=await fixture({route:entry});
   try {
     const {page}=f;
+    if (entry==='/home') await page.getByRole('button',{name:'Abrir menú del club',exact:true}).click();
     await page.getByRole('button',{name:'Historial de convocatorias',exact:true}).click();
     await page.waitForURL('**/call-up-history');
     const consult=page.getByRole('button',{name:/Consultar convocatoria del/});

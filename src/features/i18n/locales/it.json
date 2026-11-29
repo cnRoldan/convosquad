@@ -1252,5 +1252,21 @@
   "Estadísticas": "Statistiche",
   "Abrir menú del club": "Apri il menu del club",
   "Cerrar menú del club": "Chiudi il menu del club",
-  "Menú del club": "Menu del club"
+  "Menú del club": "Menu del club",
+  "Gestionar vinculación de EA": "Gestisci il collegamento EA",
+  "Hitos y récords": "Traguardi e record",
+  "Máximo goleador": "Capocannoniere",
+  "Máximo asistente": "Miglior assistman",
+  "Más convocatorias": "Più convocazioni",
+  "Más porterías a cero": "Più partite senza subire gol",
+  "Porterías a cero": "Partite senza subire gol",
+  "No se pudieron cargar los récords del club.": "Non è stato possibile caricare i record del club.",
+  "Los récords aparecerán cuando haya partidos de EA guardados o convocatorias finalizadas con alineación publicada.": "I record appariranno quando saranno salvate partite EA o completate convocazioni con formazione pubblicata.",
+  "Archivo de EA desde {{date}}": "Archivio EA dal {{date}}",
+  "Cobertura parcial": "Copertura parziale",
+  "Las convocatorias cuentan titulares y suplentes de alineaciones publicadas.": "Le convocazioni contano titolari e riserve delle formazioni pubblicate.",
+  "Título verificado de VPG": "Titolo VPG verificato",
+  "Ver estadísticas": "Vedi statistiche",
+  "Solo se cuentan las porterías a cero que EA acredita a un portero.": "Contano solo le partite senza subire gol accreditate da EA a un portiere.",
+  "Todavía no hay registros verificables de porteros.": "Non ci sono ancora dati verificabili sui portieri."
 }

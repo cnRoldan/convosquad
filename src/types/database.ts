@@ -1900,6 +1900,12 @@ export type Database = {
         };
         Returns: Json;
       };
+      read_club_dashboard_records: {
+        Args: {
+          p_club_id: string;
+        };
+        Returns: Json;
+      };
       read_club_ea_link: {
         Args: {
           p_club_id: string;

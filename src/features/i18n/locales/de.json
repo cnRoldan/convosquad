@@ -1252,5 +1252,21 @@
   "Estadísticas": "Statistiken",
   "Abrir menú del club": "Vereinsmenü öffnen",
   "Cerrar menú del club": "Vereinsmenü schließen",
-  "Menú del club": "Vereinsmenü"
+  "Menú del club": "Vereinsmenü",
+  "Gestionar vinculación de EA": "EA-Verknüpfung verwalten",
+  "Hitos y récords": "Meilensteine und Rekorde",
+  "Máximo goleador": "Bester Torschütze",
+  "Máximo asistente": "Meiste Vorlagen",
+  "Más convocatorias": "Meiste Nominierungen",
+  "Más porterías a cero": "Meiste Spiele ohne Gegentor",
+  "Porterías a cero": "Spiele ohne Gegentor",
+  "No se pudieron cargar los récords del club.": "Die Vereinsrekorde konnten nicht geladen werden.",
+  "Los récords aparecerán cuando haya partidos de EA guardados o convocatorias finalizadas con alineación publicada.": "Rekorde erscheinen mit gespeicherten EA-Spielen oder abgeschlossenen Nominierungen mit veröffentlichter Aufstellung.",
+  "Archivo de EA desde {{date}}": "EA-Archiv seit {{date}}",
+  "Cobertura parcial": "Teilweise Abdeckung",
+  "Las convocatorias cuentan titulares y suplentes de alineaciones publicadas.": "Gezählt werden Startelf und Ersatzspieler veröffentlichter Aufstellungen.",
+  "Título verificado de VPG": "Bestätigter VPG-Titel",
+  "Ver estadísticas": "Statistiken ansehen",
+  "Solo se cuentan las porterías a cero que EA acredita a un portero.": "Es zählen nur die vom EA einem Torwart gutgeschriebenen Spiele ohne Gegentor.",
+  "Todavía no hay registros verificables de porteros.": "Noch keine belegten Torwartdaten."
 }

@@ -203,7 +203,7 @@ function CompetitionsContent({ scope, clubName, preview = false, teamSlug, examp
         })}
       </>}
       <Text style={styles.muted}>{data ? t('Datos de VPG · {{date}}', { date: new Date(data.fetchedAt).toLocaleString(intlLocale()) }) : t('Consulta las ligas y partidos de tu equipo.')}</Text>
-      {eaName ? <Card>
+      {preview && eaName ? <Card>
         <Button secondary label="Club de EA vinculado" expanded={showEaDetails} onPress={() => setShowEaDetails(value => !value)} />
         {!showEaDetails ? <View style={styles.row}><Text style={[styles.muted, { flex: 1 }]}>{eaName}</Text>{eaId ? <Text style={styles.muted}>ID {eaId}</Text> : null}</View> : <>
           {eaId ? <EaIdentity name={eaName} id={eaId} metadata={eaMetadata} /> : null}

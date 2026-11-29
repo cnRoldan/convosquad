@@ -104,6 +104,7 @@ async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRos
     const endpoint = url.pathname.split('/').at(-1); const body = req.postData() ? req.postDataJSON() : null;
     requests.push({ endpoint, body, ...(endpoint === 'logout' ? { scope: url.searchParams.get('scope') } : {}) });
     if (endpoint === 'read_club_ea_link') return route.fulfill({json:null});
+    if (endpoint === 'read_club_dashboard_records') return route.fulfill({json:{since:null,leaders:{},goalkeepers:[],callRank:[]}});
     if (endpoint === 'read_club_tournament_record') return route.fulfill({json:{titles:0,tournamentCount:0,tournaments:[]}});
     if (endpoint === 'read_player_linked_account') {
       assert.equal(clubRole,'admin');
@@ -1534,7 +1535,8 @@ test('only captains can link EA; players read the club association without relin
  assert.equal(await p.getByRole('button',{name:'Buscar club en EA',exact:true}).count(),0);
  saved={ea_club_id:'16306',ea_name:'Wabi Sabi',platform:'common-gen5'};
  assert.equal(await p.getByRole('button',{name:'Actualizar',exact:true}).count(),0);
- await swipeTouch(p);await p.getByText('Club de EA vinculado',{exact:true}).waitFor();
+ await swipeTouch(p);await p.getByText('Todavía no encontramos un equipo de VPG con este identificador de EA. Volveremos a comprobarlo al actualizar.',{exact:true}).waitFor();
+ await p.getByRole('tab',{name:'Inicio',exact:true}).click();await p.getByText('Club de EA vinculado',{exact:true}).waitFor();
  assert.equal(await p.getByRole('button',{name:'Cambiar club de EA',exact:true}).count(),0);
  assert.equal(await p.getByRole('button',{name:'Desvincular club de EA',exact:true}).count(),0);
  assert.equal(f.requests.some(r=>r.endpoint==='link_club_ea'),false);
@@ -1549,7 +1551,7 @@ test('captain explicitly confirms an EA club and the shared link is read back on
  await p.route('**/.netlify/functions/ea-clubs?*',route=>{const url=new URL(route.request().url());return route.fulfill({json:url.searchParams.has('q')?{clubs:[{id:'16306',name:'Wabi Sabi',platform:'common-gen5',stadium:'Siempre Wabi'}]}:{club:{id:'16306',name:'Wabi Sabi',platform:'common-gen5'},teams:[],incomplete:false}});});
  await p.goto(origin+'/competitions');await p.getByRole('textbox',{name:'Nombre del club en EA',exact:true}).fill('Wabi Sabi');
  await p.getByRole('button',{name:'Buscar club en EA',exact:true}).click();await p.getByRole('button',{name:'Seleccionar este club',exact:true}).click();assert.equal(writes.length,0);
- await p.getByRole('button',{name:'Confirmar vinculación',exact:true}).click();await p.getByRole('button',{name:/Club de EA vinculado/}).click();await p.getByText('La vinculación está compartida con los miembros del club.',{exact:true}).waitFor();
+ await p.getByRole('button',{name:'Confirmar vinculación',exact:true}).click();await p.getByRole('tab',{name:'Inicio',exact:true}).click();await p.getByText('ID 16306',{exact:true}).waitFor();
  assert.equal(writes.length,1);assert.equal(writes[0].p_club_id,'00000000-0000-4000-8000-000000000903');assert.equal(writes[0].p_ea_club_id,'16306');
  await p.reload();await p.getByText('Club de EA vinculado',{exact:true}).waitFor();assert.equal(await p.getByRole('textbox',{name:'Nombre del club en EA',exact:true}).count(),0);assert.equal(writes.length,1);
  }finally{await f.close();}
@@ -1561,7 +1563,7 @@ test('captain unlinks only after confirmation and returns to EA search without d
  await p.route('**/rest/v1/rpc/read_club_ea_link',route=>route.fulfill({json:saved}));
  await p.route('**/rest/v1/rpc/unlink_club_ea',route=>{writes.push(route.request().postDataJSON());saved=null;return route.fulfill({json:true});});
  await p.route('**/.netlify/functions/ea-clubs?*',route=>route.fulfill({json:{club:{id:'16306',name:'Wabi Sabi',platform:'common-gen5',regionCode:'SEU3',stadium:'Siempre Wabi'},teams:[],incomplete:false}}));
- await p.goto(origin+'/competitions');await p.getByText('Club de EA vinculado',{exact:true}).waitFor();assert.equal(await p.getByRole('button',{name:'Desvincular club de EA',exact:true}).count(),0);
+ await p.goto(origin+'/competitions');await p.getByRole('tab',{name:'Jornada',exact:true}).waitFor();assert.equal(await p.getByRole('button',{name:'Desvincular club de EA',exact:true}).count(),0);
  await p.goto(origin+'/club-info');await p.getByText('Región de EA: Sur de Europa 3 (SEU3)',{exact:true}).waitFor();
  await p.getByRole('button',{name:'Desvincular club de EA',exact:true}).click();assert.equal(writes.length,0);await p.getByRole('button',{name:'Cancelar',exact:true}).click();assert.equal(writes.length,0);
  await p.getByRole('button',{name:'Desvincular club de EA',exact:true}).click();await p.getByRole('button',{name:'Confirmar desvinculación',exact:true}).click();await p.getByRole('button',{name:'Buscar club en EA',exact:true}).waitFor();
@@ -1699,12 +1701,10 @@ test('linking from club settings opens the competitions dashboard with the saved
     assert.ok(rect.y >= 0 && rect.y + rect.height <= 844, 'confirmation is visible without scrolling the results');
     await confirmButton.click();
     await p.waitForURL('**/competitions');
-    await p.getByText('Club de EA vinculado', { exact: true }).filter({ visible: true }).waitFor();
-    await p.getByText('ID 16306', { exact: true }).filter({ visible: true }).waitFor();
+    await p.getByRole('tab', {name:'Jornada',exact:true}).waitFor();
     assert.equal(writes.length, 1);
     assert.equal(writes[0].p_ea_club_id, '16306');
     await p.getByText('EA está vinculado, pero no se pudo consultar VPG. Tu vinculación se conserva.', { exact: true }).filter({ visible: true }).waitFor();
-    await p.getByText('ID 16306', { exact: true }).filter({ visible: true }).waitFor();
     assert.equal(await p.getByRole('tab', { name: 'Jornada', exact: true }).count(), 1);
     assert.equal(await p.getByRole('tab', { name: 'Ligas', exact: true }).count(), 1);
     assert.equal(await p.getByRole('button', { name: 'Histórico del club', exact: true }).count(), 1);
@@ -1883,4 +1883,41 @@ test('club drawer keeps captain tools and private request reads out of the membe
     await drawer.getByRole('button',{name:'Cerrar menú del club',exact:true}).click();
     await drawer.waitFor({state:'hidden'});
   } finally { await f.close(); }
+});
+
+test('Inicio preserves the next call-up, moves the EA link, shows scoped records and links to details', async () => {
+  const f=await fixture({clubRole:'player',performance:true,ratingFuture:true});
+  const {page}=f;
+  try {
+    await page.setViewportSize({width:320,height:700});
+    await page.route('**/rest/v1/rpc/read_club_ea_link', r=>r.fulfill({json:{ea_club_id:'16306',ea_name:'EA Equipo de prueba',platform:'common-gen5'}}));
+    await page.route('**/rest/v1/rpc/read_club_dashboard_records', r=>{
+      assert.equal(r.request().postDataJSON().p_club_id,'00000000-0000-4000-8000-000000000903');
+      return r.fulfill({json:{eaClubId:'16306',since:'2026-11-29T01:47:00Z',coverageWarning:false,leaders:{
+        goals:{value:7,names:['Goleador A','Goleador B']},assists:{value:3,names:['Asistente']},calls:{value:11,names:['Capitán local']},cleanSheets:{value:2,names:['Portera']}
+      },goalkeepers:[{player_id:'13',name:'Portera',clean_sheets:2,keeper_matches:3}],callRank:[{id:'local',name:'Capitán local',value:11}]}});
+    });
+    await page.route('**/rest/v1/rpc/read_club_tournament_record',r=>r.fulfill({json:{vpgHonours:[{name:'Quinta División D',season:11}]}}));
+    await page.route('**/rest/v1/rpc/read_ea_club_history',r=>r.fulfill({json:{eaClubId:'16306',totalMatches:4,players:[],callUps:[],matches:[],sources:[]}}));
+    await page.route('**/.netlify/functions/ea-clubs?*',r=>r.fulfill({json:{club:{id:'16306',name:'EA Equipo de prueba'},teams:[],incomplete:false}}));
+    await page.goto(origin+'/home');
+    await page.getByText('Próxima convocatoria',{exact:true}).waitFor();
+    await page.getByText('Club de EA vinculado',{exact:true}).waitFor();
+    await page.getByText('ID 16306',{exact:true}).waitFor();
+    await page.getByText('Goleador A · Goleador B',{exact:true}).waitFor();
+    await page.getByText('Máximo asistente · Asistencias: 3',{exact:true}).waitFor();
+    await page.getByText('Más convocatorias · Convocatorias: 11',{exact:true}).waitFor();
+    await page.getByText('Más porterías a cero · Porterías a cero: 2',{exact:true}).waitFor();
+    await page.getByText('Quinta División D',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Gestionar vinculación de EA',exact:true}).count(),0);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    await page.getByRole('button',{name:'Ver estadísticas',exact:true}).click();
+    await page.getByRole('tab',{name:'Jugadores',exact:true}).click();
+    await page.getByText('Solo se cuentan las porterías a cero que EA acredita a un portero.',{exact:true}).waitFor();
+    await page.getByRole('tab',{name:'Convocatorias',exact:true}).click();
+    await page.getByText('Convocatorias: 11',{exact:true}).waitFor();
+    await page.goto(origin+'/competitions');
+    await page.getByRole('tab',{name:'Jornada',exact:true}).waitFor();
+    assert.equal(await page.getByText('Club de EA vinculado',{exact:true}).filter({visible:true}).count(),0);
+  } finally {await f.close();}
 });

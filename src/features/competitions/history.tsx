@@ -9,6 +9,7 @@ import { useResource } from '@/hooks/use-resource';
 import { requireSupabase } from '@/lib/supabase';
 import { colors } from '@/theme';
 import { ClubTournamentRecord } from './tournament-record';
+import { ClubRecordDetails } from './dashboard';
 type Player = { player_id: string; name: string; goals: number | null; assists: number | null; matches: number; mvp: number; rating: number | null };
 type CallRank = { player_id: string; name: string | null; calls: number; starts: number; bench: number };
 type Match = { id: string; type: string; at: string; club: { score?: string; goals?: string }; opponents: { score?: string; goals?: string; details?: { name?: string } }[] };
@@ -59,7 +60,9 @@ export function ClubHistoryScreen() {
         {!ranked.length ? <Body>{t('Los primeros jugadores aparecerán cuando se registren nuevos partidos desde la vinculación.')}</Body> : null}
         {ranked.slice(0, 50).map((player, index) => <View key={player.player_id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, borderColor: colors.border, paddingVertical: 12 }}><Text style={{ color: colors.muted, width: 24 }}>{index + 1}</Text><View style={{ flex: 1 }}><Text style={{ color: colors.text, fontWeight: '700' }}>{player.name}</Text><Text style={{ color: colors.muted, fontSize: 12 }}>{t('{{n}} registros de partido', { n: player.matches })}</Text></View><Text style={{ color: colors.primary, fontSize: 23, fontWeight: '800' }}>{player[metric as keyof Player] ?? '—'}</Text></View>)}
       </Card> : null}
-      {!stats || section === 'calls' ? <Card title={t('Convocados en ConvoSquad')}><Body>{t('Según los once y suplentes de alineaciones publicadas en convocatorias finalizadas. Son registros distintos de los partidos de EA.')}</Body>
+      {stats && section === 'players' && clubId ? <ClubRecordDetails clubId={clubId} kind="goalkeepers" /> : null}
+      {stats && section === 'calls' && clubId ? <ClubRecordDetails clubId={clubId} kind="calls" /> : null}
+      {!stats ? <Card title={t('Convocados en ConvoSquad')}><Body>{t('Según los once y suplentes de alineaciones publicadas en convocatorias finalizadas. Son registros distintos de los partidos de EA.')}</Body>
         {!data.callUps.length ? <Body>{t('Todavía no hay convocatorias finalizadas con alineación publicada en este período.')}</Body> : null}
         {data.callUps.slice(0, 50).map(player => <View key={player.player_id} style={{ gap: 5, paddingVertical: 8 }}><Text style={{ color: colors.text, fontWeight: '700' }}>{player.name ?? t('Jugador retirado')}</Text><Body>{t('{{calls}} convocatorias · {{starts}} como titular · {{bench}} como suplente', player)}</Body></View>)}
       </Card> : null}

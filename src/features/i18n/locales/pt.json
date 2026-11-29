@@ -1252,5 +1252,21 @@
   "Estadísticas": "Estatísticas",
   "Abrir menú del club": "Abrir menu do clube",
   "Cerrar menú del club": "Fechar menu do clube",
-  "Menú del club": "Menu do clube"
+  "Menú del club": "Menu do clube",
+  "Gestionar vinculación de EA": "Gerir ligação à EA",
+  "Hitos y récords": "Marcos e recordes",
+  "Máximo goleador": "Melhor marcador",
+  "Máximo asistente": "Mais assistências",
+  "Más convocatorias": "Mais convocatórias",
+  "Más porterías a cero": "Mais jogos sem sofrer golos",
+  "Porterías a cero": "Jogos sem sofrer golos",
+  "No se pudieron cargar los récords del club.": "Não foi possível carregar os recordes do clube.",
+  "Los récords aparecerán cuando haya partidos de EA guardados o convocatorias finalizadas con alineación publicada.": "Os recordes surgirão quando houver jogos da EA guardados ou convocatórias terminadas com um alinhamento publicado.",
+  "Archivo de EA desde {{date}}": "Arquivo da EA desde {{date}}",
+  "Cobertura parcial": "Cobertura parcial",
+  "Las convocatorias cuentan titulares y suplentes de alineaciones publicadas.": "As convocatórias contam titulares e suplentes dos alinhamentos publicados.",
+  "Título verificado de VPG": "Título VPG verificado",
+  "Ver estadísticas": "Ver estatísticas",
+  "Solo se cuentan las porterías a cero que EA acredita a un portero.": "Só contam os jogos sem sofrer golos creditados pela EA a um guarda-redes.",
+  "Todavía no hay registros verificables de porteros.": "Ainda não há registos verificáveis de guarda-redes."
 }

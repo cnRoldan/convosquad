@@ -89,6 +89,9 @@ async function fixture({ width = 390, role = 'player', empty = false, status = '
     if(endpoint === 'list_player_link_requests') return route.fulfill({json:[]});
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204 });
     if (request.method() !== 'GET') {
+      if (endpoint === 'read_club_ea_link') return route.fulfill({json:null});
+      if (endpoint === 'read_club_tournament_record') return route.fulfill({json:{vpgHonours:[]}});
+      if (endpoint === 'read_club_dashboard_records') return route.fulfill({json:{leaders:{},goalkeepers:[],callRank:[]}});
       if (endpoint === 'list_roster_helpers') return route.fulfill({json:[]});
       if (endpoint === 'list_roster_notification_status') return route.fulfill({json:[]});
       if (endpoint === 'list_rating_call_ups') return route.fulfill({json: []});

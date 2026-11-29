@@ -18,6 +18,7 @@ import { colors } from '@/theme';
 import { MyPlayerNotice } from '@/features/players/my-player-notice';
 import { listRatingCalls } from '@/features/ratings/service';
 import { useResource } from '@/hooks/use-resource';
+import { DashboardClubLink, DashboardClubRecords } from '@/features/competitions/dashboard';
 
 export default function HomeScreen() {
   useLanguage();
@@ -82,6 +83,7 @@ export default function HomeScreen() {
         </> : null}
       </Card>
       {admin && !hasCurrentCallUp && !rosterPending && !rosterError ? <Button secondary label={t("Crear convocatoria")} onPress={() => router.push('/create-call-up')} /> : null}
+      {clubId && !isDemo ? <><DashboardClubLink clubId={clubId} admin={admin} /><DashboardClubRecords clubId={clubId} /></> : null}
       {currentMembership?.role === 'player' && !isDemo ? <Button secondary label={t("Abandonar club")} disabled={leaving} onPress={() => { setLeaveError(''); setConfirmingLeave(true); }} /> : null}
       {leaveError ? <Body>{leaveError}</Body> : null}
       {isDemo ? <Button secondary label={t("Cambiar de club")} onPress={() => router.replace('/clubs')} /> : null}

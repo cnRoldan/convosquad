@@ -1252,5 +1252,21 @@
   "Estadísticas": "Statistics",
   "Abrir menú del club": "Open club menu",
   "Cerrar menú del club": "Close club menu",
-  "Menú del club": "Club menu"
+  "Menú del club": "Club menu",
+  "Gestionar vinculación de EA": "Manage EA link",
+  "Hitos y récords": "Milestones and records",
+  "Máximo goleador": "Top scorer",
+  "Máximo asistente": "Most assists",
+  "Más convocatorias": "Most call-ups",
+  "Más porterías a cero": "Most clean sheets",
+  "Porterías a cero": "Clean sheets",
+  "No se pudieron cargar los récords del club.": "Could not load club records.",
+  "Los récords aparecerán cuando haya partidos de EA guardados o convocatorias finalizadas con alineación publicada.": "Records will appear once EA matches are saved or completed call-ups have a published lineup.",
+  "Archivo de EA desde {{date}}": "EA archive since {{date}}",
+  "Cobertura parcial": "Partial coverage",
+  "Las convocatorias cuentan titulares y suplentes de alineaciones publicadas.": "Call-ups count starters and substitutes in published lineups.",
+  "Título verificado de VPG": "Verified VPG title",
+  "Ver estadísticas": "View statistics",
+  "Solo se cuentan las porterías a cero que EA acredita a un portero.": "Only clean sheets credited by EA to a goalkeeper count.",
+  "Todavía no hay registros verificables de porteros.": "No verified goalkeeper records yet."
 }

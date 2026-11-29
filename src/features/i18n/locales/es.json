@@ -1252,5 +1252,21 @@
   "Estadísticas": "Estadísticas",
   "Abrir menú del club": "Abrir menú del club",
   "Cerrar menú del club": "Cerrar menú del club",
-  "Menú del club": "Menú del club"
+  "Menú del club": "Menú del club",
+  "Gestionar vinculación de EA": "Gestionar vinculación de EA",
+  "Hitos y récords": "Hitos y récords",
+  "Máximo goleador": "Máximo goleador",
+  "Máximo asistente": "Máximo asistente",
+  "Más convocatorias": "Más convocatorias",
+  "Más porterías a cero": "Más porterías a cero",
+  "Porterías a cero": "Porterías a cero",
+  "No se pudieron cargar los récords del club.": "No se pudieron cargar los récords del club.",
+  "Los récords aparecerán cuando haya partidos de EA guardados o convocatorias finalizadas con alineación publicada.": "Los récords aparecerán cuando haya partidos de EA guardados o convocatorias finalizadas con alineación publicada.",
+  "Archivo de EA desde {{date}}": "Archivo de EA desde {{date}}",
+  "Cobertura parcial": "Cobertura parcial",
+  "Las convocatorias cuentan titulares y suplentes de alineaciones publicadas.": "Las convocatorias cuentan titulares y suplentes de alineaciones publicadas.",
+  "Título verificado de VPG": "Título verificado de VPG",
+  "Ver estadísticas": "Ver estadísticas",
+  "Solo se cuentan las porterías a cero que EA acredita a un portero.": "Solo se cuentan las porterías a cero que EA acredita a un portero.",
+  "Todavía no hay registros verificables de porteros.": "Todavía no hay registros verificables de porteros."
 }
