@@ -33,3 +33,14 @@ El piloto está estructurado en `supabase/tests/fixtures/wabi-sabi-fc27-tourname
 La sección **Jugadores en torneos** agrega goles y asistencias únicamente de los partidos oficialmente enlazados al archivo de EA. Requiere participación observada y agrupa por ID numérico, plataforma y edición, no por nombre visible. Distingue métricas ausentes de ceros y muestra cuántos resultados tienen cobertura de jugadores. Es un desglose del club, no el global de carrera ni una cifra adicional que deba sumarse a la clasificación histórica. Unir jugadores entre clubes y conservar su carrera exige una identidad EA verificada; no se deduce a partir de apariciones en TransferPlay.
 
 Prueba local: `node --test supabase/tests/official-tournament-pilot.test.mjs supabase/tests/club-tournament-record.test.mjs`. El piloto no se aplica con las migraciones. No hay carga real hasta que se confirme explícitamente la asociación del perfil, ni enlaces de partido inferidos a partir del calendario. Wabi Sabi vinculó EA el 29/11, por lo que los torneos del piloto son anteriores al inicio del archivo. No se simula una cobertura que no existe.
+
+## Publicación del piloto confirmado
+
+El propietario confirmó el 29/11/2026 que el perfil público `wabi-sabi-1` corresponde al club actual de FC 27. Se verificó de solo lectura que hay una única vinculación activa de EA 16306 / common-gen5 y que pertenece a Wabi Sabi. Esto confirma la identidad del club para el piloto, no la correspondencia individual entre los partidos antiguos y el archivo de EA.
+
+Cuando se autorice publicar la web:
+
+1. Verificar el estado de `main` y aplicar primero la migración de Palmarés en Supabase. No incluir migraciones de Crónica. La base de datos no contiene datos del piloto al aplicar la migración.
+2. Generar el SQL con `node scripts/render-wabi-sabi-pilot.mjs`. Revisar y ejecutar la salida en modo de solo ensayo (termina en `ROLLBACK`). Debe localizar una sola vinculación activa y devolver 5 torneos, 3 títulos, 21 partidos y 43–17 en goles. El ensayo no deja filas.
+3. Solo después del ensayo satisfactorio, generar y ejecutar la salida con `node scripts/render-wabi-sabi-pilot.mjs --apply-confirmed-wabi-sabi-16306`. Guarda únicamente el lote de Wabi Sabi. Si el vínculo de EA ha cambiado o es ambiguo, rechaza la carga. Al repetirlo no duplica partidos ni borra enlaces revisados.
+4. Desplegar la web y verificar con una cuenta miembro el Palmarés y los marcadores, el acceso denegado fuera del club y que los partidos antiguos no han alterado el histórico ni las estadísticas individuales de EA. Este despliegue no cambia la beta iOS programada.

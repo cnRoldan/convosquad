@@ -33,3 +33,39 @@ test('Wabi Sabi pilot dry-runs and imports idempotently without inferring EA mat
     assert.equal(new Set(repeat.map(match=>match.sourceUrl)).size,2);
   } finally { await db.close(); }
 });
+
+test('operator SQL rolls back by default and can apply only to the unique confirmed Wabi Sabi link', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  const file=fileURLToPath(new URL('../../scripts/render-wabi-sabi-pilot.mjs',import.meta.url));
+  const render=(args=[])=>execFileSync(process.execPath,[file,...args],{encoding:'utf8'});
+  const dry=render(), apply=render(['--apply-confirmed-wabi-sabi-16306']);
+  assert.match(dry,/rollback;\s*$/);
+  assert.match(apply,/commit;\s*$/);
+  const db=await createTestDatabase();
+  const counts=async()=> (await db.query(`select
+    (select count(*)::int from private.club_tournament_entries) as tournaments,
+    (select count(*)::int from private.club_tournament_results) as matches,
+    (select count(*)::int from private.club_tournament_results where ea_archive_id is not null) as linked`)).rows[0];
+  const clubWithId=async (name,id)=>(await db.query(
+    "insert into public.clubs(name,created_by,trial_ends_at) values($1,$2,now()+interval '7 days') returning id",[name,id])).rows[0].id;
+  const attach=(id,ea)=>db.query(`insert into public.club_ea_links(club_id,ea_club_id,platform,ea_name) values($1,$2,'common-gen5','Test EA')`,[id,ea]);
+  const user='aa290000-0000-4000-8000-000000000078';
+  const rival='aa290000-0000-4000-8000-000000000079';
+  try {
+    await db.query('insert into auth.users(id,raw_user_meta_data) values($1,$2),($3,$4)',[user,{username:'PilotSql'},rival,{username:'PilotRival'}]);
+    const target=await clubWithId('Wabi Sabi',user), other=await clubWithId('Other club',rival);
+    await attach(target,'16306');
+    await attach(other,'16306');
+    await assert.rejects(db.exec(apply),/Expected exactly the confirmed Wabi Sabi EA link/);
+    await db.exec('rollback');
+    assert.deepEqual(await counts(),{tournaments:0,matches:0,linked:0});
+    await db.query("update public.club_ea_links set ea_club_id='999' where club_id=$1",[other]);
+    await db.exec(dry);
+    assert.deepEqual(await counts(),{tournaments:0,matches:0,linked:0});
+    await db.exec(apply);
+    await db.exec(apply);
+    assert.deepEqual(await counts(),{tournaments:5,matches:21,linked:0});
+    assert.equal((await db.query('select count(*)::int as n from private.club_tournament_entries where club_id=$1',[other])).rows[0].n,0);
+  } finally { await db.close(); }
+});
