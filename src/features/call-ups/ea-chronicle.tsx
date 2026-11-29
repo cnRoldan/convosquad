@@ -3,6 +3,9 @@ import { Linking } from 'react-native';
 import { Body, Button, Card, Field, Message } from '@/components/ui';
 import { intlLocale, t, useLanguage } from '@/features/i18n/runtime';
 
+const shareLimit = 3000;
+const coverageNotice = 'Solo se incluyen partidos confirmados. Los marcadores registrados por EA pueden incluir resultados administrativos.';
+
 const modes = { leagueMatch: 'Liga de EA', friendlyMatch: 'Amistoso de EA', playoffMatch: 'Playoff de EA' } as const;
 export type ChronicleGroup = {
   mode: keyof typeof modes; eaClubId: string; platform: string; matchCount: number;
@@ -24,10 +27,18 @@ function groupLines(g: ChronicleGroup, multipleClubs: boolean, number: Intl.Numb
     }));
     if (g.previousCallUps >= 3 && g.previousScored && g.previousGoalsFor !== null && g.previousGoalsAgainst !== null) {
       const average = (total: number, games: number) => number.format(total / games);
+      const signedGap = (current: number, previous: number) => {
+        const delta = (current * g.previousScored - previous * g.scored) / (g.scored * g.previousScored);
+        const amount = Math.round(Math.abs(delta) * 100) / 100;
+        return amount ? `${delta < 0 ? '−' : '+'}${number.format(amount)}` : number.format(0);
+      };
       lines.push(t('Goles por partido (a favor/en contra): {{gf}}/{{ga}} frente a {{previousGf}}/{{previousGa}} en {{sessions}} convocatorias anteriores ({{matches}} partidos con marcador).', {
         gf: average(g.goalsFor, g.scored), ga: average(g.goalsAgainst, g.scored),
         previousGf: average(g.previousGoalsFor, g.previousScored), previousGa: average(g.previousGoalsAgainst, g.previousScored),
         sessions: g.previousCallUps, matches: g.previousScored,
+      }));
+      lines.push(t('Cambio por partido: {{gf}} goles a favor y {{ga}} en contra.', {
+        gf: signedGap(g.goalsFor, g.previousGoalsFor), ga: signedGap(g.goalsAgainst, g.previousGoalsAgainst),
       }));
     } else lines.push(t('Aún no hay tres convocatorias comparables con marcador.'));
   }
@@ -54,26 +65,29 @@ export function EaChronicle({ groups, date }: { groups: ChronicleGroup[]; date: 
   const multipleClubs = new Set(groups.map(g => `${g.eaClubId}:${g.platform}`)).size > 1;
   const formatter = new Intl.NumberFormat(intlLocale(), { maximumFractionDigits: 2 });
   const title = t('Resumen postconvocatoria');
-  const preview = [`${title} · ${date}`, ...groups.map(group => groupLines(group, multipleClubs, formatter))].join('\n\n');
+  const preview = [`${title} · ${date}`, ...groups.map(group => groupLines(group, multipleClubs, formatter)), t(coverageNotice)].join('\n\n');
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState(false);
+  const shareable = draft?.trim() ?? '';
+  const tooLong = shareable.length > shareLimit;
   const share = async () => {
-    if (!draft?.trim()) return;
+    if (!shareable || tooLong) return;
     setError(false);
-    try { await Linking.openURL(`https://wa.me/?text=${encodeURIComponent(draft.trim())}`); }
+    try { await Linking.openURL(`https://wa.me/?text=${encodeURIComponent(shareable)}`); }
     catch { setError(true); }
   };
 
   return <Card title={t('Crónica del club')}>
-    <Body>{t('Solo se incluyen partidos confirmados. Los marcadores registrados por EA pueden incluir resultados administrativos.')}</Body>
+    <Body>{t(coverageNotice)}</Body>
     {draft !== null ? <>
-      <Field label={title} value={draft} onChangeText={setDraft} multiline maxLength={3000} style={{ minHeight: 160, textAlignVertical: 'top' }} />
-      <Button label={t('Abrir en WhatsApp')} disabled={!draft.trim()} onPress={() => { void share(); }} />
+      <Field label={title} value={draft} onChangeText={value => { setDraft(value); setError(false); }} multiline style={{ minHeight: 160, textAlignVertical: 'top' }} />
+      {tooLong ? <Message>{t('El resumen completo supera los {{limit}} caracteres. Acórtalo para abrirlo en WhatsApp o copia el texto entero.', { limit: formatter.format(shareLimit) })}</Message> : null}
+      <Button label={t('Abrir en WhatsApp')} disabled={!shareable || tooLong} onPress={() => { void share(); }} />
       {error ? <Message error>{t('No se pudo abrir WhatsApp. Puedes copiar el texto del resumen.')}</Message> : null}
       <Button secondary label={t('Cancelar')} onPress={() => { setError(false); setDraft(null); }} />
     </> : <>
       {groups.map(group => <Body key={`${group.eaClubId}:${group.platform}:${group.mode}`}>{groupLines(group, multipleClubs, formatter)}</Body>)}
-      <Button secondary label={t('Compartir resumen postconvocatoria')} onPress={() => setDraft(preview.slice(0, 3000))} />
+      <Button secondary label={t('Compartir resumen postconvocatoria')} onPress={() => setDraft(preview)} />
     </>}
   </Card>;
 }

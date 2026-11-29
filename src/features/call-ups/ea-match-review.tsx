@@ -28,12 +28,13 @@ export function EaMatchReview({ clubId, callId, timezone, startsAt }: { clubId: 
   const review = useResource(`ea-review:${clubId}:${callId}`, load, expanded);
   const data = review.data;
   const reviewed = Boolean(data?.revision);
-  const ids = draft && data && draft.revision === data.revision ? draft.ids :
-    (data?.matches.filter(m => reviewed ? m.selected : m.suggested).map(m => m.id) ?? []);
+  const initialIds = data?.matches.filter(m => reviewed ? m.selected : m.suggested).map(m => m.id) ?? [];
+  const ids = draft && data && draft.revision === data.revision ? draft.ids : initialIds;
+  const hasChanges = ids.length !== initialIds.length || ids.some(id => !initialIds.includes(id));
   const formatter = new Intl.DateTimeFormat(language, { timeZone: timezone, dateStyle: 'short', timeStyle: 'short' });
 
   async function save() {
-    if (!data || pending.current || review.isLoading) return;
+    if (!data || pending.current || review.isLoading || review.error || (reviewed && !hasChanges)) return;
     pending.current = true;
     setBusy(true);
     setMessage(null);
@@ -81,11 +82,16 @@ export function EaMatchReview({ clubId, callId, timezone, startsAt }: { clubId: 
           <Text style={styles.details}>{t(matchTypes[match.match_type])}{!match.suggested ? ` · ${t('Fuera del horario previsto')}` : ''}</Text>
         </Pressable>;
       })}
-      {!!data.matches.length && <Button label={t('Guardar selección de partidos')} disabled={busy || (reviewed && !draft)} onPress={() => void save()} />}
+      {!!data.matches.length ? <>
+        <Body>{t('Partidos seleccionados: {{count}} de {{total}}.', { count: ids.length, total: data.matches.length })}</Body>
+        {hasChanges ? <Message>{t('Hay cambios sin guardar en la selección.')}</Message> : null}
+        <Button label={t('Guardar selección de partidos')} disabled={busy || (reviewed && !hasChanges)} onPress={() => void save()} />
+        {hasChanges ? <Button secondary label={t('Restablecer selección')} disabled={busy} onPress={() => { setDraft(null); setMessage(null); }} /> : null}
+      </> : null}
     </> : null}
     {review.error ? <Button secondary label={t('Reintentar')} disabled={busy || review.isLoading} onPress={review.reload} /> : null}
   </Card>
-  {!busy && !draft && !review.isLoading && !review.error && data?.revision && data.chronicle?.length
+  {!busy && !hasChanges && !review.isLoading && !review.error && data?.revision && data.chronicle?.length
     ? <EaChronicle key={data.revision} groups={data.chronicle} date={new Intl.DateTimeFormat(language, { timeZone: timezone, dateStyle: 'medium' }).format(new Date(startsAt))} />
     : null}
   </>;

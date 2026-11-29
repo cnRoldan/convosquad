@@ -1248,5 +1248,10 @@
   "Abrir en WhatsApp": "Open in WhatsApp",
   "No se pudo abrir WhatsApp. Puedes copiar el texto del resumen.": "Couldn't open WhatsApp. You can copy the summary text.",
   "Compartir resumen postconvocatoria": "Share post-session summary",
-  "Pases registrados por EA: {{made}} de {{attempts}} intentos ({{entries}} de {{players}} registros de participación, en {{games}} partidos).": "Passes recorded by EA: {{made}} of {{attempts}} attempts ({{entries}} of {{players}} player appearances, across {{games}} matches)."
+  "Pases registrados por EA: {{made}} de {{attempts}} intentos ({{entries}} de {{players}} registros de participación, en {{games}} partidos).": "Passes recorded by EA: {{made}} of {{attempts}} attempts ({{entries}} of {{players}} player appearances, across {{games}} matches).",
+  "Cambio por partido: {{gf}} goles a favor y {{ga}} en contra.": "Change per match: {{gf}} goals scored, {{ga}} conceded.",
+  "El resumen completo supera los {{limit}} caracteres. Acórtalo para abrirlo en WhatsApp o copia el texto entero.": "The full summary is over {{limit}} characters. Shorten it to open it in WhatsApp, or copy the full text.",
+  "Partidos seleccionados: {{count}} de {{total}}.": "Selected matches: {{count}} of {{total}}.",
+  "Hay cambios sin guardar en la selección.": "There are unsaved changes to the selection.",
+  "Restablecer selección": "Reset selection"
 }

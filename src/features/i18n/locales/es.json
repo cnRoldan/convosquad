@@ -1248,5 +1248,10 @@
   "Abrir en WhatsApp": "Abrir en WhatsApp",
   "No se pudo abrir WhatsApp. Puedes copiar el texto del resumen.": "No se pudo abrir WhatsApp. Puedes copiar el texto del resumen.",
   "Compartir resumen postconvocatoria": "Compartir resumen postconvocatoria",
-  "Pases registrados por EA: {{made}} de {{attempts}} intentos ({{entries}} de {{players}} registros de participación, en {{games}} partidos).": "Pases registrados por EA: {{made}} de {{attempts}} intentos ({{entries}} de {{players}} registros de participación, en {{games}} partidos)."
+  "Pases registrados por EA: {{made}} de {{attempts}} intentos ({{entries}} de {{players}} registros de participación, en {{games}} partidos).": "Pases registrados por EA: {{made}} de {{attempts}} intentos ({{entries}} de {{players}} registros de participación, en {{games}} partidos).",
+  "Cambio por partido: {{gf}} goles a favor y {{ga}} en contra.": "Cambio por partido: {{gf}} goles a favor y {{ga}} en contra.",
+  "El resumen completo supera los {{limit}} caracteres. Acórtalo para abrirlo en WhatsApp o copia el texto entero.": "El resumen completo supera los {{limit}} caracteres. Acórtalo para abrirlo en WhatsApp o copia el texto entero.",
+  "Partidos seleccionados: {{count}} de {{total}}.": "Partidos seleccionados: {{count}} de {{total}}.",
+  "Hay cambios sin guardar en la selección.": "Hay cambios sin guardar en la selección.",
+  "Restablecer selección": "Restablecer selección"
 }
