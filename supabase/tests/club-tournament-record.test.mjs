@@ -27,7 +27,7 @@ before(async () => {
       await one(`insert into private.ea_history_periods(club_id,ea_club_id,ea_name,platform,began_at) values($1,'16306','Test EA','common-gen5','2026-11-23') returning id`,[cid]);
     return one(`insert into private.ea_history_matches(club_id,period_id,ea_club_id,platform,match_type,match_id,played_at,payload)
       values($1,$2,'16306','common-gen5','friendlyMatch',$3,'2026-11-26T22:00Z',$4) returning id`,[cid,period,mid,
-      {clubs:{16306:{score},42:{score:'1'}},players:{16306:{7:{playername:'Fixture player',goals:2,secondsPlayed:3000}}}}]);
+      {clubs:{16306:{score},42:{score:'1'}},players:{16306:{7:{playername:'Fixture player',goals:2,secondsPlayed:3000},8:{playername:'Placeholder',goals:0,secondsPlayed:0},9:{playername:'With passes',passattempts:'1'}},42:{7:{playername:'Opposing player',goals:8,secondsPlayed:3000}}}}]);
   };
   archived=await archive(club,'existing-ea-match','2');
   await archive(club,'unrelated-match','1');
@@ -55,6 +55,11 @@ test('championships, official statistics and a confirmed EA match each count at 
   assert.deepEqual(d.tournaments[0].matches.map(x=>x.linked),[false,false,true]);
   assert.equal(d.tournaments[0].matches[2].sourceUrl,match);
   assert.equal(d.tournaments[1].placement,null);
+  assert.equal(d.playerMatchCoverage,1);
+  assert.deepEqual(d.officialPlayers,[
+    {id:'7',name:'Fixture player',edition:27,platform:'common-gen5',appearances:1,goals:2,assists:null},
+    {id:'9',name:'With passes',edition:27,platform:'common-gen5',appearances:1,goals:null,assists:null},
+  ]);
   const raw=(await db.query("select payload->'clubs'->'16306'->>'score' as score from private.ea_history_matches where id=$1",[archived])).rows[0];
   assert.equal(raw.score,'2','the official 3–1 is an overlay, not a mutation of EA telemetry');
   const old=await read(member,club,'999');

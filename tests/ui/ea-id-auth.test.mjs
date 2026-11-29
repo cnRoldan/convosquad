@@ -1797,6 +1797,7 @@ test('Palmarés shows official tournaments and scores without adding them to the
     return route.fulfill({json:{
       titles:1,tournamentCount:2,officialMatches:3,officialWins:2,officialDraws:0,officialLosses:1,officialGoalsFor:4,officialGoalsAgainst:2,
       archive:{matches:2,scored:2,wins:1,draws:1,losses:0,goalsFor:4,goalsAgainst:2,linked:1},
+      playerMatchCoverage:1,officialPlayers:[{id:'7',name:'Jugador de prueba',edition:27,platform:'common-gen5',appearances:1,goals:2,assists:null}],
       tournaments:[
         {id:'1',edition:27,organizer:'DAEMON LEGENDS',name:'Relámpago 1 (26/11)',day:'2026-11-26',placement:1,sourceUrl:'https://transferplay.app/en/organizations/daemon-legends-1/leagues/relampagos-daemon/relampago-1-2611',matches:[{id:'pijadores',opponent:'PIJADORES FC',goalsFor:3,goalsAgainst:1,sourceUrl:'https://transferplay.app/en/matches/190d711c-5322-4231-bd59-186a86a3e76e',linked:true}]},
         {id:'2',edition:27,organizer:'Comunidad AST',name:'Relámpago 7/10',day:'2026-10-07',placement:null,sourceUrl:'https://transferplay.app/en/organizations/comunidad-ast-relampago-y-liga/leagues/relampago-fc27/relampago-710',matches:[]},
@@ -1814,6 +1815,9 @@ test('Palmarés shows official tournaments and scores without adding them to the
   await p.getByText('Enlazado con el archivo de EA',{exact:true}).waitFor();
   await p.getByText('Partidos guardados: 2',{exact:true}).waitFor();
   await p.getByText('3 partidos · 2 V · 0 E · 1 D · 4–2 en goles',{exact:true}).waitFor();
+  await p.getByText('Estadísticas de EA disponibles en 1 de 3 resultados oficiales.',{exact:true}).waitFor();
+  await p.getByText('Jugador de prueba · FC 27',{exact:true}).waitFor();
+  await p.getByText('1 partido · 2 goles · — asistencias',{exact:true}).waitFor();
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  } finally {await f.close();}
 });

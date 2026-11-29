@@ -1240,5 +1240,10 @@
   "Ver resultados oficiales": "View official results",
   "Enlazado con el archivo de EA": "Linked to the EA archive",
   "Ficha en TransferPlay": "Match on TransferPlay",
-  "Ver torneo en TransferPlay": "View tournament on TransferPlay"
+  "Ver torneo en TransferPlay": "View tournament on TransferPlay",
+  "Jugadores en torneos": "Tournament players",
+  "Estadísticas de EA disponibles en {{linked}} de {{total}} resultados oficiales.": "EA player stats available for {{linked}} of {{total}} official results.",
+  "Jugador de EA": "EA player",
+  "{{n}} partidos · {{goals}} goles · {{assists}} asistencias": "{{n}} matches · {{goals}} goals · {{assists}} assists",
+  "1 partido · {{goals}} goles · {{assists}} asistencias": "1 match · {{goals}} goals · {{assists}} assists"
 }

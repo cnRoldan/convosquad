@@ -13,6 +13,8 @@ type Record = {
   titles: number; tournamentCount: number; officialMatches: number; officialWins: number; officialDraws: number; officialLosses: number;
   officialGoalsFor: number; officialGoalsAgainst: number;
   archive: { matches: number; scored: number; wins: number; draws: number; losses: number; goalsFor: number | null; goalsAgainst: number | null; linked: number };
+  playerMatchCoverage?: number;
+  officialPlayers?: { id: string; name: string | null; edition: number; platform: string; appearances: number; goals: number | null; assists: number | null }[];
   tournaments: Tournament[];
 };
 const tournamentUrl = /^https:\/\/transferplay\.app\/en\/organizations\/[a-z0-9-]+\/leagues\/[a-z0-9-]+\/[a-z0-9-]+$/;
@@ -49,6 +51,13 @@ export function ClubTournamentRecord({ clubId, accountId, eaClubId }: { clubId: 
     {data.archive.linked > 0 ? <Card title={t('Archivo EA con marcadores oficiales')}>
       <Body>{t('{{n}} partidos · {{wins}} V · {{draws}} E · {{losses}} D · {{gf}}–{{ga}} en goles', { n: data.archive.scored, wins: data.archive.wins, draws: data.archive.draws, losses: data.archive.losses, gf: data.archive.goalsFor, ga: data.archive.goalsAgainst })}</Body>
       {data.archive.scored < data.archive.matches ? <Body>{t('Partidos sin marcador verificable: {{n}}', { n: data.archive.matches - data.archive.scored })}</Body> : null}
+    </Card> : null}
+    {data.officialMatches ? <Card title={t('Jugadores en torneos')}>
+      <Body>{t('Estadísticas de EA disponibles en {{linked}} de {{total}} resultados oficiales.', { linked: data.playerMatchCoverage ?? 0, total: data.officialMatches })}</Body>
+      {data.officialPlayers?.slice(0,50).map(player => <View key={`${player.edition}:${player.platform}:${player.id}`} style={styles.match}>
+        <Text style={styles.score}>{player.name ?? t('Jugador de EA')} · FC {player.edition}</Text>
+        <Body>{t(player.appearances === 1 ? '1 partido · {{goals}} goles · {{assists}} asistencias' : '{{n}} partidos · {{goals}} goles · {{assists}} asistencias', { n: player.appearances, goals: player.goals ?? '—', assists: player.assists ?? '—' })}</Body>
+      </View>)}
     </Card> : null}
     {tournaments.map(item => <Card key={item.id} title={item.name}>
       <Body>{item.organizer} · FC {item.edition} · {dayLabel(item.day)}</Body>

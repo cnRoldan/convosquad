@@ -1,0 +1,179 @@
+{
+  "eaClubId": "16306",
+  "platform": "common-gen5",
+  "edition": 27,
+  "profileUrl": "https://transferplay.app/en/clubs/wabi-sabi-1",
+  "tournaments": [
+    {
+      "organizer": "DAEMON LEGENDS",
+      "name": "Relámpago 1 (26/11)",
+      "day": "2026-11-26",
+      "placement": 1,
+      "sourceUrl": "https://transferplay.app/en/organizations/daemon-legends-1/leagues/relampagos-daemon/relampago-1-2611",
+      "matches": [
+        {
+          "opponent": "Le Cuajta Madle",
+          "goalsFor": 0,
+          "goalsAgainst": 1,
+          "sourceUrl": "https://transferplay.app/en/matches/1cb1e2a7-dea2-412e-a2f4-af2c346a32e0"
+        },
+        {
+          "opponent": "GOLLDAMM FC",
+          "goalsFor": 1,
+          "goalsAgainst": 0,
+          "sourceUrl": "https://transferplay.app/en/matches/151d4d24-4ce1-4918-96aa-2f246585206f"
+        },
+        {
+          "opponent": "PIJADORES FC",
+          "goalsFor": 3,
+          "goalsAgainst": 1,
+          "sourceUrl": "https://transferplay.app/en/matches/190d711c-5322-4231-bd59-186a86a3e76e"
+        }
+      ]
+    },
+    {
+      "organizer": "DAEMON LEGENDS",
+      "name": "Relámpago 1 (12/11)",
+      "day": "2026-11-12",
+      "placement": 2,
+      "sourceUrl": "https://transferplay.app/en/organizations/daemon-legends-1/leagues/relampagos-daemon/relampago-1-1211",
+      "matches": [
+        {
+          "opponent": "Los Intocables",
+          "goalsFor": 1,
+          "goalsAgainst": 0,
+          "sourceUrl": "https://transferplay.app/en/matches/b44d02b5-3bb8-457b-b5f9-2faaf16fa43c"
+        },
+        {
+          "opponent": "M0D0 DIABL0 FC",
+          "goalsFor": 3,
+          "goalsAgainst": 0,
+          "sourceUrl": "https://transferplay.app/en/matches/57455a21-e55d-4749-8937-2641c4928f83"
+        },
+        {
+          "opponent": "ROVELLA ESPORTS",
+          "goalsFor": 2,
+          "goalsAgainst": 1,
+          "sourceUrl": "https://transferplay.app/en/matches/26b54993-87fe-446f-9e1c-59f3102dad66"
+        },
+        {
+          "opponent": "GOLLDAMM FC",
+          "goalsFor": 1,
+          "goalsAgainst": 0,
+          "sourceUrl": "https://transferplay.app/en/matches/c4e0438a-3472-4c5a-a448-9bd9455c4c05"
+        },
+        {
+          "opponent": "Ball Owners",
+          "goalsFor": 0,
+          "goalsAgainst": 1,
+          "sourceUrl": "https://transferplay.app/en/matches/b5fc842d-b70a-4636-98fb-20493744a2ee"
+        }
+      ]
+    },
+    {
+      "organizer": "TORNEITOS NIVEL80",
+      "name": "Torneo de 16/10",
+      "day": "2026-10-16",
+      "placement": 1,
+      "sourceUrl": "https://transferplay.app/en/organizations/torneitos-nivel80/leagues/competiciones-nivel80/torneo-de-1610",
+      "matches": [
+        {
+          "opponent": "Motilones FCD",
+          "goalsFor": 1,
+          "goalsAgainst": 1,
+          "sourceUrl": "https://transferplay.app/en/matches/3ded37aa-3bad-457e-96d6-2248c3a7b67d"
+        },
+        {
+          "opponent": "Rex Taurus FC",
+          "goalsFor": 1,
+          "goalsAgainst": 1,
+          "sourceUrl": "https://transferplay.app/en/matches/f61c37f6-38bf-4570-89a1-d116c83b8844"
+        },
+        {
+          "opponent": "Nivel80",
+          "goalsFor": 4,
+          "goalsAgainst": 0,
+          "sourceUrl": "https://transferplay.app/en/matches/57339b82-b586-4769-8d2d-800ae351add8"
+        },
+        {
+          "opponent": "M0D0 DIABL0 FC",
+          "goalsFor": 2,
+          "goalsAgainst": 1,
+          "sourceUrl": "https://transferplay.app/en/matches/f08cd57c-e906-47c7-b538-f9f10bfe2738"
+        },
+        {
+          "opponent": "Rex Taurus FC",
+          "goalsFor": 6,
+          "goalsAgainst": 2,
+          "sourceUrl": "https://transferplay.app/en/matches/f01eb26c-e4b0-4c11-bac7-268c3da5a550"
+        }
+      ]
+    },
+    {
+      "organizer": "Comunidad AST",
+      "name": "Relámpago 12/10",
+      "day": "2026-10-12",
+      "placement": 1,
+      "sourceUrl": "https://transferplay.app/en/organizations/comunidad-ast-relampago-y-liga/leagues/relampago-fc27/relampago-1210",
+      "matches": [
+        {
+          "opponent": "A un toque",
+          "goalsFor": 2,
+          "goalsAgainst": 1,
+          "sourceUrl": "https://transferplay.app/en/matches/34dbc2f7-e0b2-43a3-bfc4-6d516d256e35"
+        },
+        {
+          "opponent": "Golden Titans",
+          "goalsFor": 3,
+          "goalsAgainst": 2,
+          "sourceUrl": "https://transferplay.app/en/matches/897104b8-f89f-4fdd-83d4-71ea3eeca527"
+        },
+        {
+          "opponent": "South Warriors",
+          "goalsFor": 4,
+          "goalsAgainst": 1,
+          "sourceUrl": "https://transferplay.app/en/matches/ad24d8b0-176b-46bf-8503-a8d3243a1cc0"
+        },
+        {
+          "opponent": "Águilas Doradas",
+          "goalsFor": 1,
+          "goalsAgainst": 0,
+          "sourceUrl": "https://transferplay.app/en/matches/a769bcf1-4422-4769-978c-f3511a96cc2a"
+        },
+        {
+          "opponent": "R10 eSports",
+          "goalsFor": 3,
+          "goalsAgainst": 1,
+          "sourceUrl": "https://transferplay.app/en/matches/7b776fb4-067f-42a3-afda-604d4cfaa48c"
+        }
+      ]
+    },
+    {
+      "organizer": "Comunidad AST",
+      "name": "Relámpago 7/10",
+      "day": "2026-10-07",
+      "placement": null,
+      "sourceUrl": "https://transferplay.app/en/organizations/comunidad-ast-relampago-y-liga/leagues/relampago-fc27/relampago-710",
+      "matches": [
+        {
+          "opponent": "United Shadows",
+          "goalsFor": 1,
+          "goalsAgainst": 0,
+          "sourceUrl": "https://transferplay.app/en/matches/b84333af-822e-44b8-8b41-f86f218cad21"
+        },
+        {
+          "opponent": "Motilones FCD",
+          "goalsFor": 2,
+          "goalsAgainst": 0,
+          "sourceUrl": "https://transferplay.app/en/matches/3bb1f631-aafd-4cd7-9056-9abb8806341c"
+        },
+        {
+          "opponent": "Atl Tempestad",
+          "goalsFor": 2,
+          "goalsAgainst": 3,
+          "sourceUrl": "https://transferplay.app/en/matches/ed3b3eb1-1e89-4ccc-88cc-10fda05caf12"
+        }
+      ]
+    }
+  ]
+}

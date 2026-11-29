@@ -78,6 +78,29 @@ begin
         where o.key<>m.ea_club_id
       ) opp on r.ea_archive_id is null
       where m.club_id=p_club_id and m.ea_club_id=target
+    ), participants as (
+      select e.edition,m.platform,m.played_at,m.id,p.key as player_id,p.value as stats
+      from results r join entries e on e.id=r.entry_id
+      join private.ea_history_matches m on m.id=r.ea_archive_id
+      cross join lateral jsonb_each(case when jsonb_typeof(m.payload->'players'->m.ea_club_id)='object'
+        then m.payload->'players'->m.ea_club_id else '{}'::jsonb end) p
+      where p.key ~ '^[1-9][0-9]{0,19}$' and (
+        private.ea_stat_number(p.value->>'secondsPlayed')>0
+        or private.ea_stat_number(p.value->>'passesmade')>0
+        or private.ea_stat_number(p.value->>'passattempts')>0
+        or private.ea_stat_number(p.value->>'goals')>0
+        or private.ea_stat_number(p.value->>'assists')>0
+        or private.ea_stat_number(p.value->>'saves')>0
+      )
+    ), player_totals as (
+      select edition,platform,player_id,count(*) as appearances,
+        sum(private.ea_stat_number(stats->>'goals')) as goals,sum(private.ea_stat_number(stats->>'assists')) as assists,
+        (array_agg(nullif(left(trim(stats->>'playername'),100),'') order by played_at desc,id desc)
+          filter(where nullif(trim(stats->>'playername'),'') is not null))[1] as name
+      from participants
+      group by edition,platform,player_id
+    ), recent_players as (
+      select * from player_totals order by edition desc,appearances desc,goals desc nulls last,platform,player_id limit 50
     ), recent as (
       select e.*, coalesce((select jsonb_agg(jsonb_build_object('id',r.match_key,'opponent',r.opponent,
         'goalsFor',r.goals_for,'goalsAgainst',r.goals_against,'sourceUrl',r.source_url,'linked',r.ea_archive_id is not null)
@@ -94,6 +117,10 @@ begin
       'officialLosses',(select count(*) from results where goals_for<goals_against),
       'officialGoalsFor',(select coalesce(sum(goals_for),0) from results),
       'officialGoalsAgainst',(select coalesce(sum(goals_against),0) from results),
+      'playerMatchCoverage',(select count(distinct id) from participants),
+      'officialPlayers',coalesce((select jsonb_agg(jsonb_build_object('id',player_id,'name',name,'edition',edition,
+        'platform',platform,'appearances',appearances,'goals',goals,'assists',assists)
+        order by edition desc,appearances desc,goals desc nulls last,platform,player_id) from recent_players),'[]'),
       'archive',(select jsonb_build_object('matches',count(*),'scored',count(*) filter(where gf is not null and ga is not null),
         'wins',count(*) filter(where gf>ga),'draws',count(*) filter(where gf=ga),'losses',count(*) filter(where gf<ga),
         'goalsFor',sum(gf) filter(where ga is not null),'goalsAgainst',sum(ga) filter(where gf is not null),
