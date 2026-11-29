@@ -1278,5 +1278,14 @@
   "Once de la Temporada": "Squadra della stagione",
   "Once del Mes": "Squadra del mese",
   "Once de la Semana": "Squadra della settimana",
-  "Ver publicación oficial de VPG": "Vedi il post ufficiale di VPG"
+  "Ver publicación oficial de VPG": "Vedi il post ufficiale di VPG",
+  "Próxima jornada": "Prossima giornata",
+  "Próxima semana": "Prossima settimana",
+  "Sin número de jornada": "Giornate senza numero",
+  "No hay partidos para hoy.": "Nessuna partita oggi.",
+  "Hora del club: {{zone}}": "Ora del club: {{zone}}",
+  "Torneos verificados del club. Una inscripción no confirma rivales ni horarios.": "Tornei verificati del club. L’iscrizione non conferma avversari o orari.",
+  "No se pudieron cargar los relámpagos.": "Impossibile caricare i tornei lampo.",
+  "Todavía no hay relámpagos verificados para este club.": "Non ci sono ancora tornei lampo verificati per questo club.",
+  "Relámpagos": "Tornei lampo"
 }

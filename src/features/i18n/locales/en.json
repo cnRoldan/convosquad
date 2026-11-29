@@ -1278,5 +1278,14 @@
   "Once de la Temporada": "Team of the Season",
   "Once del Mes": "Team of the Month",
   "Once de la Semana": "Team of the Week",
-  "Ver publicación oficial de VPG": "View official VPG post"
+  "Ver publicación oficial de VPG": "View official VPG post",
+  "Próxima jornada": "Next matchday",
+  "Próxima semana": "Next week",
+  "Sin número de jornada": "Unnumbered matchdays",
+  "No hay partidos para hoy.": "No matches today.",
+  "Hora del club: {{zone}}": "Club time: {{zone}}",
+  "Torneos verificados del club. Una inscripción no confirma rivales ni horarios.": "Verified club tournaments. Registration does not confirm opponents or kickoffs.",
+  "No se pudieron cargar los relámpagos.": "Could not load the blitz tournaments.",
+  "Todavía no hay relámpagos verificados para este club.": "No verified blitz tournaments for this club yet.",
+  "Relámpagos": "Blitz tournaments"
 }

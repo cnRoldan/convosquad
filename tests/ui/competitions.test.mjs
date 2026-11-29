@@ -29,9 +29,11 @@ test('mobile preview shows matchday, full standings and opponent without page ov
     await page.goto(origin + '/competitions-preview');
     await page.getByRole('button', { name: 'Explorar ejemplo de WABI SABI', exact: true }).click();
     await page.getByText('Jornada de hoy', { exact: true }).waitFor();
-    await page.getByText('Próximo partido', { exact: true }).waitFor();
-    assert.equal(await page.getByText('No hay partidos en este período', { exact: true }).count(), 0);
-    await page.getByRole('tab', { name: 'Esta semana', exact: true }).click();
+    await page.getByText('No hay partidos para hoy.', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', {name:'Ver rival',exact:true}).count(),0);
+    await page.getByRole('tab', {name:'Próxima jornada',exact:true}).click();
+    await page.getByRole('button', {name:'Ver rival',exact:true}).first().waitFor();
+    await page.getByRole('tab', { name: 'Próxima semana', exact: true }).click();
     assert.ok(await page.getByRole('button', { name: 'Ver rival' }).count() >= 2);
     mkdirSync('/workspace/shared/competitions-preview', { recursive: true });
     await page.screenshot({ path: '/workspace/shared/competitions-preview/jornada.png' });

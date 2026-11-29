@@ -1782,7 +1782,7 @@ test('Hoy muestra todos los partidos del club de ese día, incluidos los ya disp
     await p.waitForFunction(url=>[...document.images].some(image=>image.src===url && image.naturalWidth>0),logoRoot+'logo-available/smThumb');
     await p.getByText('RT',{exact:true}).waitFor();
     assert.equal(await p.getByRole('tab',{name:'Hoy',exact:true}).getAttribute('aria-selected'),'true');
-    await p.getByRole('tab',{name:'Esta semana',exact:true}).click();
+    await p.getByRole('tab',{name:'Próxima jornada',exact:true}).click();
     await p.getByText('Rival de mañana',{exact:true}).waitFor();
   } finally { await f.close(); }
 });
@@ -1957,4 +1957,47 @@ test('menu Palmarés y récords opens the verified VPG XI with its source, separ
     assert.equal(await page.getByRole('tab',{name:'Palmarés',exact:true}).count(),0);
     await mainTabs();
   } finally {await f.close();}
+});
+
+test('Competiciones keeps tomorrow out of Hoy, orders calendar by numbered matchday, and separates verified relays', async () => {
+  const f=await fixture({clubRole:'player'});
+  const {page}=f;
+  try {
+    await page.setViewportSize({width:320,height:700});
+    await page.clock.install({time:new Date('2026-11-29T18:00:00Z')});
+    const sample=JSON.parse(readFileSync('src/features/competitions/example.json','utf8'));
+    const sampleFixture=sample.matches[0];
+    sample.matches=[
+      {...sampleFixture,id:1,round:17,date:'2026-11-30T20:00Z',status:'scheduled',away:'Rival jornada 17'},
+      {...sampleFixture,id:2,round:3,date:'2026-11-30T20:20Z',status:'scheduled',away:'Rival jornada 3'},
+      {...sampleFixture,id:3,round:1,date:'2026-12-07T20:00Z',status:'scheduled',away:'Rival jornada 1'},
+    ];
+    await page.route('**/rest/v1/rpc/read_club_ea_link',r=>r.fulfill({json:{ea_club_id:'16306',ea_name:'Equipo de prueba',platform:'common-gen5'}}));
+    await page.route('**/.netlify/functions/ea-clubs?*',r=>r.fulfill({json:{club:{id:'16306'},teams:[sample.team],incomplete:false}}));
+    await page.route('**/.netlify/functions/vpg?*',r=>r.fulfill({json:sample}));
+    await page.route('**/rest/v1/rpc/read_club_tournament_record',r=>{
+      assert.equal(r.request().postDataJSON().p_ea_club_id,'16306');
+      return r.fulfill({json:{tournaments:[
+        {id:'relay',name:'Relámpago oficial',organizer:'DAEMON LEGENDS',day:'2026-11-26',matches:[{id:'r1',opponent:'Rival relay',goalsFor:2,goalsAgainst:1}],sourceUrl:'https://transferplay.app/en/organizations/daemon-legends-1/leagues/relampagos-daemon/relampago-1-2611'},
+        {id:'other',name:'Liga internacional',organizer:'Otro',day:'2026-11-25',matches:[],sourceUrl:''},
+      ]}});
+    });
+    const tab=name=>page.getByRole('tab',{name,exact:true});
+    await page.goto(origin+'/competitions');
+    await page.getByText('No hay partidos para hoy.',{exact:true}).waitFor();
+    assert.equal(await page.getByText(/^Rival jornada/).count(),0);
+    await tab('Próxima jornada').click();
+    assert.deepEqual(await page.getByText(/^Rival jornada/).allTextContents(),['Rival jornada 17','Rival jornada 3']);
+    await tab('Próxima semana').click();
+    assert.equal(await page.getByText('Rival jornada 1',{exact:true}).count(),0);
+    await tab('Calendario').click();
+    assert.deepEqual(await page.getByRole('heading',{name:/^Jornada \d+$/}).allTextContents(),['Jornada 1','Jornada 3','Jornada 17']);
+    assert.deepEqual(await page.getByText(/^Rival jornada/).allTextContents(),['Rival jornada 1','Rival jornada 3','Rival jornada 17']);
+    await tab('Relámpagos').click();
+    await page.getByText('Relámpago oficial',{exact:true}).waitFor();
+    assert.equal(await page.getByText('Liga internacional',{exact:true}).count(),0);
+    await page.getByRole('button',{name:'Ver resultados oficiales: Relámpago oficial',exact:true}).click();
+    await page.getByText('2–1 · Rival relay',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  } finally { await f.close(); }
 });

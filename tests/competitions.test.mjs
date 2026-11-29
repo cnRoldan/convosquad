@@ -1,16 +1,26 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadVpg } from '../netlify/functions/vpg.mjs';
-import { fixturesForPeriod } from '../src/features/competitions/model.ts';
+import { calendarGroups, fixturesForPeriod } from '../src/features/competitions/model.ts';
 import { isVpgLogoUrl, teamInitials, vpgLogoUrl } from '../src/features/competitions/vpg-logo.mjs';
 
-test('local day and rolling week include completed matches and use half-open calendar boundaries', () => {
-  const now = new Date(2026, 10, 28, 22);
-  const fixture = (id, day, hour) => ({ id, date: new Date(2026, 10, day, hour).toISOString(), status: 'complete' });
-  const matches = [fixture(3, 29, 0), fixture(1, 27, 23), fixture(2, 28, 0), fixture(4, 35, 0)];
-  assert.deepEqual(fixturesForPeriod(matches, 'today', now).map(m => m.id), [2]);
-  assert.deepEqual(fixturesForPeriod(matches, 'week', now).map(m => m.id), [2, 3]);
-  assert.deepEqual(fixturesForPeriod(matches, 'all', now).map(m => m.id), [1, 2, 3, 4]);
+test('strict Hoy, next full scheduled day, and the next Monday–Sunday week use the club clock', () => {
+  const fixture=(id,date,status='scheduled',round=null)=>({id,date,status,round});
+  const matches=[
+    fixture(1,'2026-11-28T22:00Z','complete'),fixture(2,'2026-11-29T19:00Z','complete'),
+    fixture(3,'2026-11-30T21:20Z','scheduled',17),fixture(4,'2026-11-30T21:40Z','scheduled',3),
+    fixture(5,'2026-12-01T21:20Z','scheduled',1),fixture(6,'2026-12-06T22:59Z'),fixture(7,'2026-12-06T23:00Z'),
+    fixture(8,'2026-11-30T20:00Z','cancelled'),
+  ];
+  const now=new Date('2026-11-29T04:30Z');
+  const ids=(period,zone='Europe/Madrid')=>fixturesForPeriod(matches,period,now,zone).map(m=>m.id);
+  assert.deepEqual(ids('today'),[2]);
+  assert.deepEqual(ids('today','America/New_York'),[1]);
+  assert.deepEqual(ids('next'),[3,4]);
+  assert.deepEqual(ids('week'),[8,3,4,5,6]);
+  assert.deepEqual(ids('all').slice(0,3),[5,4,3]);
+  assert.deepEqual(calendarGroups(matches).map(group=>group.round),[1,3,17,null]);
+  assert.deepEqual(fixturesForPeriod(matches.filter(m=>m.id>2),'today',now,'Europe/Madrid'),[]);
 });
 function upstream({ thirdLeague = false, tableFailure = false } = {}) {
   const paths = [];

@@ -9,24 +9,29 @@ import { intlLocale, t, useLanguage } from '@/features/i18n/runtime';
 import example from './example.json';
 import { EaIdentity, type EaMetadata } from './ea-identity';
 import { TeamBadge } from './team-badge';
-import { fixturesForPeriod } from './model';
+import { calendarGroups, fixturesForPeriod, validFixtureTimeZone } from './model';
+import { RelaysSection } from './relays';
 import type { Competition, CompetitionData, Fixture, Period, Standing } from './model';
 
 const sample = example as CompetitionData;
-const periods: { key: Period; label: string }[] = [{ key: 'today', label: 'Hoy' }, { key: 'week', label: 'Esta semana' }, { key: 'all', label: 'Calendario' }];
-function formatDate(value: string, time = false) {
-  return new Intl.DateTimeFormat(intlLocale(), time ? { hour: '2-digit', minute: '2-digit' } : { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(value));
+const periods: { key: Period; label: string }[] = [
+  { key: 'today', label: 'Hoy' }, { key: 'next', label: 'Próxima jornada' },
+  { key: 'week', label: 'Próxima semana' }, { key: 'all', label: 'Calendario' },
+];
+const periodHeadings = {today:'Jornada de hoy',next:'Próxima jornada',week:'Próxima semana',all:'Calendario'} as const;
+function formatDate(value: string, timeZone: string | undefined, time = false) {
+  return new Intl.DateTimeFormat(intlLocale(), { timeZone, ...(time ? { hour: '2-digit', minute: '2-digit' } : { weekday: 'short', day: 'numeric', month: 'short' }) }).format(new Date(value));
 }
 function Tabs<T extends string>({ items, value, select }: { items: { key: T; label: string }[]; value: T; select: (key: T) => void }) {
   return <Options asTabs options={items.map(item => ({ value: item.key, label: item.label }))} value={value} onChange={select} />;
 }
-function FixtureCard({ match, onAction, actionLabel = "Ver rival" }: { match: Fixture; onAction?: () => void; actionLabel?: string }) {
+function FixtureCard({ match, timeZone, onAction, actionLabel = "Ver rival" }: { match: Fixture; timeZone: string | undefined; onAction?: () => void; actionLabel?: string }) {
   return <Card>
     <View style={styles.row}><Text style={[styles.eyebrow, { flex: 1 }]}>{match.league ?? match.tournament ?? 'VPG'}</Text>{match.round != null ? <Text style={styles.pill}>{t('Jornada {{n}}', { n: match.round })}</Text> : null}</View>
-    <Text style={styles.muted}>{formatDate(match.date)} · {t('Tu hora local')}</Text>
+    <Text style={styles.muted}>{formatDate(match.date, timeZone)} · {timeZone ? t('Hora del club: {{zone}}', { zone: timeZone }) : t('Tu hora local')}</Text>
     <View style={styles.matchup}>
       <View style={styles.team}><TeamBadge name={match.home} logoUrl={match.homeLogoUrl} size={42} /><Text style={styles.teamName}>{match.home}</Text></View>
-      <View style={{ alignItems: 'center' }}><Text style={styles.score}>{match.status === 'complete' ? `${match.homeScore ?? '–'} – ${match.awayScore ?? '–'}` : formatDate(match.date, true)}</Text><Text style={styles.muted}>{t(match.status === 'complete' ? 'Finalizado' : 'Programado')}</Text></View>
+      <View style={{ alignItems: 'center' }}><Text style={styles.score}>{match.status === 'complete' ? `${match.homeScore ?? '–'} – ${match.awayScore ?? '–'}` : formatDate(match.date, timeZone, true)}</Text><Text style={styles.muted}>{t(match.status === 'complete' ? 'Finalizado' : 'Programado')}</Text></View>
       <View style={styles.team}><TeamBadge name={match.away} logoUrl={match.awayLogoUrl} size={42} /><Text style={styles.teamName}>{match.away}</Text></View>
     </View>
     {onAction ? <Button secondary label={actionLabel} onPress={onAction} /> : null}
@@ -99,20 +104,20 @@ function Standings({ competition, teamSlug, ownLogo, onRival }: { competition: C
 }
 
 const subscribeHydration = () => () => undefined;
-type ScreenProps = { scope: string; clubName: string; preview?: boolean; teamSlug?: string | undefined; exampleMode?: boolean; eaName?: string; eaId?: string; eaMetadata?: EaMetadata | undefined; sourceNotice?: string; discoveryNotice?: string | undefined; discoveryCanRetry?: boolean; discovering?: boolean; onDiscover?: () => void; onChangeEa?: () => void };
+type ScreenProps = { scope: string; clubName: string; clubId?: string | undefined; clubTimeZone?: string | undefined; preview?: boolean; teamSlug?: string | undefined; exampleMode?: boolean; eaName?: string; eaId?: string; eaMetadata?: EaMetadata | undefined; sourceNotice?: string; discoveryNotice?: string | undefined; discoveryCanRetry?: boolean; discovering?: boolean; onDiscover?: () => void; onChangeEa?: () => void };
 export function CompetitionsScreen(props: ScreenProps) {
   const hydrated = useSyncExternalStore(subscribeHydration, () => true, () => false);
   // Local dates and times must be rendered on the device, not frozen into the static web export.
   if (!hydrated) return <Screen><ActivityIndicator color={colors.primary} /></Screen>;
   return <CompetitionsContent key={props.scope} {...props} />;
 }
-function CompetitionsContent({ scope, clubName, preview = false, teamSlug, exampleMode = false, eaName, eaId, eaMetadata, sourceNotice, discoveryNotice, discoveryCanRetry = false, discovering = false, onDiscover, onChangeEa }: ScreenProps) {
+function CompetitionsContent({ scope, clubName, clubId, clubTimeZone, preview = false, teamSlug, exampleMode = false, eaName, eaId, eaMetadata, sourceNotice, discoveryNotice, discoveryCanRetry = false, discovering = false, onDiscover, onChangeEa }: ScreenProps) {
   useLanguage();
   const [state, setState] = useState<{ slug: string; data?: CompetitionData; error?: string; revision: number } | null>(null);
   const [reload, setReload] = useState(0);
   const [showEaDetails, setShowEaDetails] = useState(false);
   const [period, setPeriod] = useState<Period>('today');
-  const [section, setSection] = useState<'day' | 'leagues'>('day');
+  const [section, setSection] = useState<'day' | 'leagues' | 'relays'>('day');
   const [leagueKey, setLeagueKey] = useState<string | null>(null);
   const [leagueTab, setLeagueTab] = useState<'table' | 'matches'>('table');
   const [rival, setRival] = useState<{ name: string; slug: string; leagueKey: string | null; logoUrl?: string | null | undefined } | null>(null);
@@ -153,8 +158,9 @@ function CompetitionsContent({ scope, clubName, preview = false, teamSlug, examp
       leagueKey: match.leagueSlug ? `${match.leagueSlug}:${match.season}` : null, logoUrl: ownHome ? match.awayLogoUrl : match.homeLogoUrl });
   }
   const now = new Date();
-  const dayMatches = data ? fixturesForPeriod(data.matches, period, now) : [];
-  const nextMatch = data?.matches.filter(item => item.status === 'scheduled' && Date.parse(item.date) >= now.getTime()).sort((a, b) => Date.parse(a.date) - Date.parse(b.date))[0];
+  const timeZone = validFixtureTimeZone(clubTimeZone);
+  const dayMatches = data ? fixturesForPeriod(data.matches, period, now, timeZone) : [];
+  const renderMatch = (match: Fixture) => <FixtureCard key={match.id} timeZone={timeZone} match={match} onAction={() => showRival(match)} />;
   function goToCompetition(match: Fixture) {
     const key = match.leagueSlug ? `${match.leagueSlug}:${match.season}` : null;
     if (!key || !data?.competitions.some(item => item.key === key)) return;
@@ -175,22 +181,24 @@ function CompetitionsContent({ scope, clubName, preview = false, teamSlug, examp
       <Card title={t('Partidos contra nuestro club')}><Body>{t('Solo se muestran los enfrentamientos incluidos en el calendario consultado.')}</Body></Card>
       {data.matches.filter(match => match.homeSlug === rival.slug || match.awaySlug === rival.slug).sort((a, b) => Date.parse(b.date) - Date.parse(a.date)).map(match => {
         const hasLeague = data.competitions.some(item => item.key === `${match.leagueSlug}:${match.season}`);
-        return <FixtureCard key={match.id} match={match} actionLabel="Ver competición" {...(hasLeague ? { onAction: () => goToCompetition(match) } : {})} />;
+        return <FixtureCard key={match.id} timeZone={timeZone} match={match} actionLabel="Ver competición" {...(hasLeague ? { onAction: () => goToCompetition(match) } : {})} />;
       })}
     </> : data && competition ? <>
       <Body>{competition.community} · {t('Temporada {{n}}', { n: competition.season ?? '—' })}</Body>
       <Tabs items={[{ key: 'table', label: 'Clasificación' }, { key: 'matches', label: 'Partidos' }]} value={leagueTab} select={setLeagueTab} />
-      {leagueTab === 'table' ? <Standings competition={competition} teamSlug={data.team.slug} ownLogo={data.team.logoUrl} onRival={row => setRival({ name: row.name, slug: row.slug, leagueKey: competition.key, logoUrl: row.logoUrl })} /> : fixturesForPeriod(data.matches.filter(match => `${match.leagueSlug}:${match.season}` === competition.key), 'all').map(match => <FixtureCard key={match.id} match={match} onAction={() => showRival(match)} />)}
+      {leagueTab === 'table' ? <Standings competition={competition} teamSlug={data.team.slug} ownLogo={data.team.logoUrl} onRival={row => setRival({ name: row.name, slug: row.slug, leagueKey: competition.key, logoUrl: row.logoUrl })} /> : fixturesForPeriod(data.matches.filter(match => `${match.leagueSlug}:${match.season}` === competition.key), 'all').map(renderMatch)}
       <Button label="Ver competición en VPG" secondary onPress={() => { void Linking.openURL(`https://virtualprogaming.com/league/${competition.slug}`); }} />
     </> : <>
-      <Tabs items={[{ key: 'day', label: 'Jornada' }, { key: 'leagues', label: 'Ligas' }]} value={section} select={setSection} />
+      <Tabs items={[{ key: 'day', label: 'Jornada' }, { key: 'leagues', label: 'Ligas' }, { key: 'relays', label: 'Relámpagos' }]} value={section} select={setSection} />
       {section === 'day' ? <>
         <Tabs items={periods} value={period} select={setPeriod} />
-        <Text accessibilityRole="header" style={uiStyles.cardTitle}>{t(period === 'today' ? 'Jornada de hoy' : period === 'week' ? 'Esta semana' : 'Calendario')}</Text>
-        {data && !dayMatches.length && !(period === 'today' && nextMatch) ? <Body>{t('No hay partidos en este período')}</Body> : null}
-        {dayMatches.map(match => <FixtureCard key={match.id} match={match} onAction={() => showRival(match)} />)}
-        {!dayMatches.length && nextMatch && period === 'today' ? <><Text accessibilityRole="header" style={styles.nextHeading}>{t('Próximo partido')}</Text><FixtureCard match={nextMatch} onAction={() => showRival(nextMatch)} /></> : null}
-      </> : <>
+        <Text accessibilityRole="header" style={uiStyles.cardTitle}>{t(periodHeadings[period])}</Text>
+        {data && !dayMatches.length ? <Body>{t(period === 'today' ? 'No hay partidos para hoy.' : 'No hay partidos en este período')}</Body> : null}
+        {period === 'all' ? calendarGroups(dayMatches).map(group => <View key={group.round ?? 'unknown'} style={{ gap: 12 }}>
+          <Text accessibilityRole="header" style={uiStyles.cardTitle}>{group.round === null ? t('Sin número de jornada') : t('Jornada {{n}}', { n: group.round })}</Text>
+          {group.fixtures.map(renderMatch)}
+        </View>) : dayMatches.map(renderMatch)}
+      </> : section === 'relays' ? <RelaysSection clubId={clubId} eaId={eaId} revision={reload} /> : <>
         <Text style={uiStyles.cardTitle}>{t('Ligas de tu club')}</Text><Body>{t('Competiciones encontradas en los partidos publicados por VPG. Se vuelven a consultar al actualizar.')}</Body>
         {data && !data.competitions.length ? <Body>{t('No se encontraron ligas en el calendario consultado.')}</Body> : null}
         {data?.competitions.map(item => {
@@ -240,7 +248,6 @@ const styles = StyleSheet.create({
   crestSpace: { width: 22, flexShrink: 0 },
   rank: { width: 17, color: colors.muted, fontSize: 11 }, points: { width: 29, textAlign: 'right', fontSize: 12 },
   ownLabel: { color: colors.primary, fontSize: 10, fontWeight: '700' },
-  nextHeading: { color: colors.muted, fontSize: 15, fontWeight: '700' },
   cell: { flexShrink: 0, textAlign: 'center', fontVariant: ['tabular-nums'], color: colors.text, fontSize: 12 },
   ownRow: { backgroundColor: '#243C24' },
   previewNav: { flexDirection: 'row', paddingVertical: 16, borderTopWidth: 1, borderColor: colors.border, marginTop: 10 }, previewNavItem: { flex: 1, alignItems: 'center', gap: 5 },

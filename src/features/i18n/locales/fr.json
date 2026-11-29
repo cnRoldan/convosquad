@@ -1278,5 +1278,14 @@
   "Once de la Temporada": "Onze de la saison",
   "Once del Mes": "Onze du mois",
   "Once de la Semana": "Onze de la semaine",
-  "Ver publicación oficial de VPG": "Voir la publication officielle de VPG"
+  "Ver publicación oficial de VPG": "Voir la publication officielle de VPG",
+  "Próxima jornada": "Prochaine journée",
+  "Próxima semana": "Semaine prochaine",
+  "Sin número de jornada": "Journées non numérotées",
+  "No hay partidos para hoy.": "Aucun match aujourd’hui.",
+  "Hora del club: {{zone}}": "Heure du club : {{zone}}",
+  "Torneos verificados del club. Una inscripción no confirma rivales ni horarios.": "Tournois vérifiés du club. Une inscription ne confirme ni les adversaires ni les horaires.",
+  "No se pudieron cargar los relámpagos.": "Impossible de charger les tournois éclair.",
+  "Todavía no hay relámpagos verificados para este club.": "Aucun tournoi éclair vérifié pour ce club.",
+  "Relámpagos": "Tournois éclair"
 }

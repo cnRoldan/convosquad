@@ -1278,5 +1278,14 @@
   "Once de la Temporada": "Elf der Saison",
   "Once del Mes": "Elf des Monats",
   "Once de la Semana": "Elf der Woche",
-  "Ver publicación oficial de VPG": "Offiziellen VPG-Beitrag ansehen"
+  "Ver publicación oficial de VPG": "Offiziellen VPG-Beitrag ansehen",
+  "Próxima jornada": "Nächster Spieltag",
+  "Próxima semana": "Nächste Woche",
+  "Sin número de jornada": "Spieltag ohne Nummer",
+  "No hay partidos para hoy.": "Heute gibt es keine Spiele.",
+  "Hora del club: {{zone}}": "Vereinszeit: {{zone}}",
+  "Torneos verificados del club. Una inscripción no confirma rivales ni horarios.": "Bestätigte Vereinsturniere. Eine Anmeldung bestätigt weder Gegner noch Spielzeiten.",
+  "No se pudieron cargar los relámpagos.": "Die Blitzturniere konnten nicht geladen werden.",
+  "Todavía no hay relámpagos verificados para este club.": "Für diesen Verein gibt es noch keine bestätigten Blitzturniere.",
+  "Relámpagos": "Blitzturniere"
 }

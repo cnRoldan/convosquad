@@ -1278,5 +1278,14 @@
   "Once de la Temporada": "Once de la Temporada",
   "Once del Mes": "Once del Mes",
   "Once de la Semana": "Once de la Semana",
-  "Ver publicación oficial de VPG": "Ver publicación oficial de VPG"
+  "Ver publicación oficial de VPG": "Ver publicación oficial de VPG",
+  "Próxima jornada": "Próxima jornada",
+  "Próxima semana": "Próxima semana",
+  "Sin número de jornada": "Sin número de jornada",
+  "No hay partidos para hoy.": "No hay partidos para hoy.",
+  "Hora del club: {{zone}}": "Hora del club: {{zone}}",
+  "Torneos verificados del club. Una inscripción no confirma rivales ni horarios.": "Torneos verificados del club. Una inscripción no confirma rivales ni horarios.",
+  "No se pudieron cargar los relámpagos.": "No se pudieron cargar los relámpagos.",
+  "Todavía no hay relámpagos verificados para este club.": "Todavía no hay relámpagos verificados para este club.",
+  "Relámpagos": "Relámpagos"
 }
