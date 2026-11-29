@@ -252,7 +252,7 @@ async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRos
         return route.fulfill({json:req.headers().accept?.includes('object') ? current : current ? [current] : []});
       }
       if (endpoint === 'call_up_players') return route.fulfill({json:performance ? ratingPlayers : []});
-      if (['call_up_trials','call_up_aids'].includes(endpoint)) return route.fulfill({json:[]});
+      if (['call_up_trials','call_up_aids','call_up_guest_votes'].includes(endpoint)) return route.fulfill({json:[]});
       if (['call_up_trial_notes','call_up_contacts'].includes(endpoint)) { assert.equal(clubRole,'admin'); return route.fulfill({json:[]}); }
       if (endpoint === 'read_club_premium') return route.fulfill({ json: false });
       if (endpoint === 'set_club_member') {

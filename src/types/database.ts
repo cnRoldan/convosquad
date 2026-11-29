@@ -68,6 +68,37 @@ export type Database = {
           { foreignKeyName: 'call_up_contacts_trial_id_fkey'; columns: ["trial_id"]; isOneToOne: true; referencedRelation: 'call_up_trials'; referencedColumns: ["id"]; },
         ];
       };
+      call_up_guest_votes: {
+        Row: {
+          id: string;
+          club_id: string;
+          call_up_id: string;
+          trial_id: string | null;
+          aid_id: string | null;
+          available: boolean;
+        };
+        Insert: {
+          id?: string;
+          club_id: string;
+          call_up_id: string;
+          trial_id?: string | null;
+          aid_id?: string | null;
+          available: boolean;
+        };
+        Update: {
+          id?: string;
+          club_id?: string;
+          call_up_id?: string;
+          trial_id?: string | null;
+          aid_id?: string | null;
+          available?: boolean;
+        };
+        Relationships: [
+          { foreignKeyName: 'call_up_guest_votes_call_up_id_aid_id_fkey'; columns: ["call_up_id","aid_id"]; isOneToOne: true; referencedRelation: 'call_up_aids'; referencedColumns: ["call_up_id","id"]; },
+          { foreignKeyName: 'call_up_guest_votes_call_up_id_trial_id_fkey'; columns: ["call_up_id","trial_id"]; isOneToOne: true; referencedRelation: 'call_up_trials'; referencedColumns: ["call_up_id","id"]; },
+          { foreignKeyName: 'call_up_guest_votes_club_id_call_up_id_fkey'; columns: ["club_id","call_up_id"]; isOneToOne: false; referencedRelation: 'call_ups'; referencedColumns: ["club_id","id"]; },
+        ];
+      };
       call_up_lineup_draft_votes: {
         Row: {
           draft_id: string;
@@ -1742,6 +1773,20 @@ export type Database = {
         };
         Returns: Json;
       };
+      include_roster_aid_in_call_up: {
+        Args: {
+          p_call_up_id: string;
+          p_guest_id: string;
+        };
+        Returns: undefined;
+      };
+      include_roster_trial_in_call_up: {
+        Args: {
+          p_call_up_id: string;
+          p_trial_id: string;
+        };
+        Returns: undefined;
+      };
       is_ea_id_available: {
         Args: {
           p_ea_id: string;
@@ -2232,6 +2277,16 @@ export type Database = {
           p_query: string;
         };
         Returns: { club_id: string; name: string; description: string; crest_path: string; is_premium: boolean }[];
+      };
+      set_call_up_guest_availability: {
+        Args: {
+          p_call_up_id: string;
+          p_kind: string;
+          p_entry_id: string;
+          p_available: boolean;
+          p_local_date: string;
+        };
+        Returns: undefined;
       };
       set_club_crest: {
         Args: {

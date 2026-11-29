@@ -178,7 +178,7 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
     else if (endpoint === 'players') result = roster;
     else if (endpoint === 'call_ups') result = request.headers().accept?.includes('object') ? (url.searchParams.get('id') === `eq.${pastId}` ? past : next) : [next];
     else if (endpoint === 'call_up_players') result = entries;
-    else if (['call_up_trials', 'call_up_aids', 'club_trial_notes', 'call_up_contacts', 'call_up_trial_notes', 'player_ratings', 'join_requests', 'player_link_requests', 'notification_preferences', 'club_decision_locks'].includes(endpoint)) result = [];
+    else if (['call_up_trials', 'call_up_aids', 'call_up_guest_votes', 'club_trial_notes', 'call_up_contacts', 'call_up_trial_notes', 'player_ratings', 'join_requests', 'player_link_requests', 'notification_preferences', 'club_decision_locks'].includes(endpoint)) result = [];
     else { unexpected.push(endpoint); return route.abort(); }
     return route.fulfill({ json: result });
   });

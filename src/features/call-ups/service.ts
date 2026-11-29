@@ -86,3 +86,23 @@ export async function deleteCancelledCallUp(callUpId: string, expectedVersion: n
   const { error } = await requireSupabase().rpc('delete_cancelled_call_up', { p_call_up_id: callUpId, p_expected_version: expectedVersion });
   if (error) throw error;
 }
+
+export async function listGuestVotes(callUpId: string) {
+  return unwrap(await requireSupabase().from('call_up_guest_votes').select('trial_id,aid_id').eq('call_up_id', callUpId).eq('available', true));
+}
+
+export async function setGuestAvailability(callUpId: string, kind: 'trial' | 'aid', entryId: string, available: boolean, localDate: string) {
+  const { error } = await requireSupabase().rpc('set_call_up_guest_availability', {
+    p_call_up_id: callUpId, p_kind: kind, p_entry_id: entryId, p_available: available, p_local_date: localDate,
+  });
+  if (error) throw error;
+}
+
+export async function listRosterAids(clubId: string) {
+  return unwrap(await requireSupabase().rpc('list_roster_helpers', { p_club_id: clubId }));
+}
+
+export async function includeRosterAid(callUpId: string, guestId: string) {
+  const { error } = await requireSupabase().rpc('include_roster_aid_in_call_up', { p_call_up_id: callUpId, p_guest_id: guestId });
+  if (error) throw error;
+}

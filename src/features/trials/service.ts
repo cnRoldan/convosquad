@@ -65,3 +65,8 @@ export async function removeCallUpTrial(trialId: string) {
   const { error } = await requireSupabase().rpc('remove_call_up_trial', { p_trial_id: trialId });
   if (error) throw error;
 }
+
+export async function includeRosterTrial(callUpId: string, trialId: string) {
+  const { error } = await requireSupabase().rpc('include_roster_trial_in_call_up', { p_call_up_id: callUpId, p_trial_id: trialId });
+  if (error) throw error;
+}

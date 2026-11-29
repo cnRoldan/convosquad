@@ -1248,5 +1248,21 @@
   "1 partido · {{goals}} goles · {{assists}} asistencias": "1 jogo · {{goals}} golos · {{assists}} assistências",
   "Ver tabla final en VPG": "Ver classificação final na VPG",
   "{{n}} partidos · {{points}} puntos": "{{n}} jogos · {{points}} pontos",
-  "Ir a diferencia de goles": "Ir à diferença de golos"
+  "Ir a diferencia de goles": "Ir à diferença de golos",
+  "Sin confirmar": "Por confirmar",
+  "Disponibilidad de {{name}}": "Disponibilidade de {{name}}",
+  "No se pudo guardar la disponibilidad. Actualiza la convocatoria e inténtalo de nuevo.": "Não foi possível guardar a disponibilidade. Atualiza a convocatória e tenta novamente.",
+  "Añadir prueba desde Plantilla": "Adicionar jogador à experiência a partir do plantel",
+  "Añadir ayuda desde Plantilla": "Adicionar reforço a partir do plantel",
+  "No se pudieron cargar las pruebas de Plantilla.": "Não foi possível carregar os jogadores à experiência do plantel.",
+  "No se pudieron cargar las ayudas de Plantilla.": "Não foi possível carregar os reforços do plantel.",
+  "No hay más pruebas activas en Plantilla.": "Não há mais jogadores à experiência ativos no plantel.",
+  "No hay más ayudas en Plantilla.": "Não há mais reforços no plantel.",
+  "Selecciona una prueba para esta convocatoria.": "Seleciona um jogador à experiência para esta convocatória.",
+  "Selecciona una ayuda para esta convocatoria.": "Seleciona um reforço para esta convocatória.",
+  "Incluir en esta convocatoria": "Incluir nesta convocatória",
+  "No se pudo incluir la prueba en esta convocatoria.": "Não foi possível adicionar o jogador à experiência a esta convocatória.",
+  "No se pudo incluir la ayuda en esta convocatoria.": "Não foi possível adicionar o reforço a esta convocatória.",
+  "Las pruebas y ayudas tendrán que confirmarse de nuevo.": "Os jogadores à experiência e os reforços terão de ser confirmados novamente.",
+  "Si cambias el día, tendrás que volver a confirmar las pruebas y ayudas.": "Se alterares a data, confirma novamente os jogadores à experiência e os reforços."
 }

@@ -98,9 +98,9 @@ test('historial conserva fotografía, respuesta, pruebas y ayudas al cambiar pla
 });
 test('publicación Realtime incluye convocatorias, solicitudes y membresías con RLS',async()=>{
   const published=(await db.query("select tablename from pg_publication_tables where pubname='supabase_realtime' order by tablename")).rows.map(x=>x.tablename);
-  assert.deepEqual(published,['call_up_aids','call_up_players','call_up_trials','call_ups','club_members','join_requests']);
+  assert.deepEqual(published,['call_up_aids','call_up_guest_votes','call_up_players','call_up_trials','call_ups','club_members','join_requests']);
   const tables=(await db.query("select relname,relrowsecurity from pg_class where relnamespace='public'::regnamespace and relname=any($1)",[published])).rows;
-  assert.equal(tables.length,6);assert.ok(tables.every(x=>x.relrowsecurity));
+  assert.equal(tables.length,7);assert.ok(tables.every(x=>x.relrowsecurity));
 });
 
 test('restaurar historial recupera la función ausente, admite repetición y mantiene datos y permisos', async () => {

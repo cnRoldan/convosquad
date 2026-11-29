@@ -1248,5 +1248,21 @@
   "1 partido · {{goals}} goles · {{assists}} asistencias": "1 match · {{goals}} goals · {{assists}} assists",
   "Ver tabla final en VPG": "View final VPG table",
   "{{n}} partidos · {{points}} puntos": "{{n}} matches · {{points}} points",
-  "Ir a diferencia de goles": "Go to goal difference"
+  "Ir a diferencia de goles": "Go to goal difference",
+  "Sin confirmar": "Unconfirmed",
+  "Disponibilidad de {{name}}": "Availability of {{name}}",
+  "No se pudo guardar la disponibilidad. Actualiza la convocatoria e inténtalo de nuevo.": "Could not save availability. Refresh the call-up and try again.",
+  "Añadir prueba desde Plantilla": "Add trialist from roster",
+  "Añadir ayuda desde Plantilla": "Add helper from roster",
+  "No se pudieron cargar las pruebas de Plantilla.": "Could not load roster trialists.",
+  "No se pudieron cargar las ayudas de Plantilla.": "Could not load roster helpers.",
+  "No hay más pruebas activas en Plantilla.": "There are no more active trialists in the roster.",
+  "No hay más ayudas en Plantilla.": "There are no more helpers in the roster.",
+  "Selecciona una prueba para esta convocatoria.": "Select a trialist for this call-up.",
+  "Selecciona una ayuda para esta convocatoria.": "Select a helper for this call-up.",
+  "Incluir en esta convocatoria": "Include in this call-up",
+  "No se pudo incluir la prueba en esta convocatoria.": "Could not add the trialist to this call-up.",
+  "No se pudo incluir la ayuda en esta convocatoria.": "Could not add the helper to this call-up.",
+  "Las pruebas y ayudas tendrán que confirmarse de nuevo.": "Trialists and helpers will need to be confirmed again.",
+  "Si cambias el día, tendrás que volver a confirmar las pruebas y ayudas.": "If you change the date, confirm trialists and helpers again."
 }

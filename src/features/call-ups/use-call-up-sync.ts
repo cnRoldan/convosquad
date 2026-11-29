@@ -22,6 +22,9 @@ export function useCallUpSync(scope: string, clubId: string | undefined, enabled
           .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'call_up_players', filter: `club_id=eq.${clubId}` }, change)
           .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'call_up_aids', filter: `club_id=eq.${clubId}` }, change)
           .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'call_up_aids', filter: `club_id=eq.${clubId}` }, change)
+          .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'call_up_trials', filter: `club_id=eq.${clubId}` }, change)
+          .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'call_up_guest_votes', filter: `club_id=eq.${clubId}` }, change)
+          .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'call_up_guest_votes', filter: `club_id=eq.${clubId}` }, change)
           .subscribe(status);
         return () => { void client.removeChannel(channel).catch(() => undefined); };
       },
