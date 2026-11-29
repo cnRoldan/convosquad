@@ -103,6 +103,12 @@ async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRos
     const endpoint = url.pathname.split('/').at(-1); const body = req.postData() ? req.postDataJSON() : null;
     requests.push({ endpoint, body, ...(endpoint === 'logout' ? { scope: url.searchParams.get('scope') } : {}) });
     if (endpoint === 'read_club_ea_link') return route.fulfill({json:null});
+    if (endpoint === 'read_player_linked_account') {
+      assert.equal(clubRole,'admin');
+      assert.equal(body.p_club_id,club.id);
+      const card=players.find(p=>p.id===body.p_player_id && p.account_link_version===body.p_expected_link_version);
+      return route.fulfill({json:card?.user_id===candidateId?'CuentaDePrueba':null});
+    }
     if (endpoint === 'read_club_activation') return route.fulfill({json:{activated:true,canCreateCallUps:true,trialEndsAt:null}});
     if (endpoint === 'join_requests') {
       const rows=url.searchParams.has('user_id')?joinRequests.filter(row=>row.user_id===userId):clubRole==='admin'?joinRequests.filter(row=>row.status==='pending'&&row.club_id===club.id):[];
@@ -1596,11 +1602,12 @@ test('cuenta vinculada: el capitán puede cancelar, confirma la revisión exacta
     const confirm = page.getByRole('button',{name:'Desvincular cuenta',exact:true}).last();
     const jersey = page.getByLabel('Dorsal (opcional)',{exact:true});
     await unlink.waitFor();
+    await page.getByText('ID de la cuenta vinculada: CuentaDePrueba',{exact:true}).waitFor();
     await jersey.fill('5');
     assert.equal(await unlink.isDisabled(),true);
     await jersey.fill('2');
     await unlink.click();
-    await page.getByText(/Se desvinculará la cuenta de Candidate/).waitFor();
+    await page.getByText(/ID de la cuenta vinculada: CuentaDePrueba\s+Se desvinculará la cuenta de Candidate/).waitFor();
     await page.getByRole('button',{name:'Cancelar',exact:true}).click();
     await page.getByText(/Se desvinculará la cuenta de Candidate/).waitFor({state:'hidden'});
     assert.equal(f.requests.filter(r=>r.endpoint==='unlink_player_account').length,0);

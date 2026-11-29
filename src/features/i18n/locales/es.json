@@ -557,6 +557,8 @@
   "Vincula esta cuenta con una ficha activa para designarla capitán.": "Vincula esta cuenta con una ficha activa para designarla capitán.",
   "Vincular con una cuenta": "Vincular con una cuenta",
   "Vincular con {{v0}}": "Vincular con {{v0}}",
+  "ID de la cuenta vinculada: {{v0}}": "ID de la cuenta vinculada: {{v0}}",
+  "No se pudo mostrar el ID de la cuenta vinculada.": "No se pudo mostrar el ID de la cuenta vinculada.",
   "Cuenta vinculada": "Cuenta vinculada",
   "Puedes desvincular la cuenta sin eliminarla ni quitar al miembro del club.": "Puedes desvincular la cuenta sin eliminarla ni quitar al miembro del club.",
   "Guarda los cambios de ficha antes de desvincular la cuenta.": "Guarda los cambios de ficha antes de desvincular la cuenta.",

@@ -6,7 +6,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { useAuth } from '@/features/auth/auth-context';
 import { useClub } from '@/features/clubs/club-context';
 import { listClubAccounts } from '@/features/clubs/service';
-import { createMyPlayer, createPlayer, getPlayer, linkPlayerAccount, listPlayers, unlinkPlayerAccount, updatePlayer } from './service';
+import { createMyPlayer, createPlayer, getPlayer, linkPlayerAccount, listPlayers, readPlayerLinkedAccount, unlinkPlayerAccount, updatePlayer } from './service';
 import { categories, categoryLabels } from './categories';
 import type { RosterCategory } from './categories';
 import { useResource } from '@/hooks/use-resource';
@@ -31,7 +31,7 @@ export function PlayerEditor({ player = null, self = false }: { player?: Editabl
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [pendingLink, setPendingLink] = useState<{ userId: string; username: string } | null>(null);
-  const [pendingUnlink, setPendingUnlink] = useState<{ userId: string; version: string } | null>(null);
+  const [pendingUnlink, setPendingUnlink] = useState<{ userId: string; version: string; username: string | null } | null>(null);
   const [deactivating, setDeactivating] = useState(false);
   const loadAccounts = useCallback(async () => {
     if (!clubId) return { members: [], players: [] };
@@ -39,6 +39,14 @@ export function PlayerEditor({ player = null, self = false }: { player?: Editabl
     return { members, players };
   }, [clubId]);
   const accounts = useResource(`link-accounts:${session?.user.id}:${clubId}:${player?.id}`, loadAccounts, Boolean(session && clubId && player && !linkedAccount) && !isDemo);
+
+  const playerId = player?.id;
+  const linkVersion = linkedAccount?.version;
+  const loadLinkedUsername = useCallback(async () =>
+    clubId && playerId && linkVersion ? readPlayerLinkedAccount(clubId, playerId, linkVersion) : null,
+  [clubId, playerId, linkVersion]);
+  const linkedUsername = useResource(`linked-account:${session?.user.id}:${clubId}:${playerId}:${linkVersion}`, loadLinkedUsername,
+    Boolean(admin && session && clubId && playerId && linkVersion && !isDemo));
 
   async function save() {
     if (!clubId || !admin || isDemo || busy) return;
@@ -114,10 +122,15 @@ export function PlayerEditor({ player = null, self = false }: { player?: Editabl
       {dirty ? <Body>{t("Guarda los cambios de ficha antes de quitar o reincorporar al jugador.")}</Body> : null}
       <Button secondary label={player.isActive ? t("Quitar de la plantilla") : t("Reincorporar a la plantilla")} disabled={busy || isDemo || dirty} onPress={() => setDeactivating(true)} />
       {linkedAccount ? <Card title={t('Cuenta vinculada')}>
+        <Body>{linkedUsername.isLoading ? t('Cargando…') : linkedUsername.data
+          ? t('ID de la cuenta vinculada: {{v0}}', { v0: linkedUsername.data })
+          : t('No se pudo mostrar el ID de la cuenta vinculada.')}</Body>
+        {linkVersion && !linkedUsername.isLoading && !linkedUsername.data
+          ? <Button secondary label={t('Reintentar')} disabled={busy} onPress={linkedUsername.reload} /> : null}
         <Body>{t('Puedes desvincular la cuenta sin eliminarla ni quitar al miembro del club.')}</Body>
         {dirty ? <Body>{t('Guarda los cambios de ficha antes de desvincular la cuenta.')}</Body> : null}
-        <Button secondary label={t('Desvincular cuenta')} disabled={busy || isDemo || dirty || !linkedAccount.version} onPress={() => {
-          if (linkedAccount.version) setPendingUnlink({ userId: linkedAccount.userId, version: linkedAccount.version });
+        <Button secondary label={t('Desvincular cuenta')} disabled={busy || isDemo || dirty || !linkedAccount.version || linkedUsername.isLoading} onPress={() => {
+          if (linkedAccount.version) setPendingUnlink({ userId: linkedAccount.userId, version: linkedAccount.version, username: linkedUsername.data });
         }} />
       </Card> : <Card title={t("Vincular con una cuenta")}>
         <Body>{t("Elige un miembro activo del club que todavía no tenga una ficha vinculada. No se creará otro jugador.")}</Body>
@@ -131,7 +144,7 @@ export function PlayerEditor({ player = null, self = false }: { player?: Editabl
     </> : null}
     <ConfirmDialog visible={Boolean(pendingLink)} title={t("Vincular esta ficha")} description={t("{{v0}} se vinculará con {{v1}}. Esta cuenta será la titular de la ficha.", { v0: eaId, v1: pendingLink?.username ?? '' })}
       confirmLabel={t("Vincular cuenta")} busy={busy} onCancel={() => setPendingLink(null)} onConfirm={() => { void link(); }} />
-    <ConfirmDialog visible={Boolean(pendingUnlink)} title={t('¿Desvincular la cuenta?')} description={t('Se desvinculará la cuenta de {{v0}} y se borrarán sus votos de las convocatorias que aún no han terminado, salvo las canceladas. La ficha, el historial, la cuenta y la pertenencia al club se conservan.', { v0: player?.eaId ?? '' })}
+    <ConfirmDialog visible={Boolean(pendingUnlink)} title={t('¿Desvincular la cuenta?')} description={[pendingUnlink?.username ? t('ID de la cuenta vinculada: {{v0}}', { v0: pendingUnlink.username }) : '', t('Se desvinculará la cuenta de {{v0}} y se borrarán sus votos de las convocatorias que aún no han terminado, salvo las canceladas. La ficha, el historial, la cuenta y la pertenencia al club se conservan.', { v0: player?.eaId ?? '' })].filter(Boolean).join('\n\n')}
       confirmLabel={t('Desvincular cuenta')} busy={busy} onCancel={() => setPendingUnlink(null)} onConfirm={() => { void unlink(); }} />
     {deactivating && player && admin ? <PlayerActivityDialog key={`${session?.user.id}:${clubId}:${player.id}`} player={player}
       onCancel={() => setDeactivating(false)} onSuccess={() => {

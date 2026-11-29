@@ -41,6 +41,14 @@ export async function linkPlayerAccount(playerId: string, userId: string) {
   return unwrap(await requireSupabase().rpc('link_player_account', { p_player_id: playerId, p_user_id: userId }).single());
 }
 
+export async function readPlayerLinkedAccount(clubId: string, playerId: string, expectedLinkVersion: string) {
+  const { data, error } = await requireSupabase().rpc('read_player_linked_account', {
+    p_club_id: clubId, p_player_id: playerId, p_expected_link_version: expectedLinkVersion,
+  });
+  if (error) throw error;
+  return data;
+}
+
 export async function unlinkPlayerAccount(clubId: string, playerId: string, expectedUserId: string, expectedLinkVersion: string) {
   return unwrap(await requireSupabase().rpc('unlink_player_account', {
     p_club_id: clubId, p_player_id: playerId, p_expected_user_id: expectedUserId, p_expected_link_version: expectedLinkVersion,

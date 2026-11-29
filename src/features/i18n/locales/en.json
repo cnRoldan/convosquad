@@ -557,6 +557,8 @@
   "Vincula esta cuenta con una ficha activa para designarla capitán.": "Link this account with an active token to designate it as captain.",
   "Vincular con una cuenta": "Link with an account",
   "Vincular con {{v0}}": "Link with {{v0}}",
+  "ID de la cuenta vinculada: {{v0}}": "Linked account ID: {{v0}}",
+  "No se pudo mostrar el ID de la cuenta vinculada.": "Could not display the linked account ID.",
   "Cuenta vinculada": "Linked account",
   "Puedes desvincular la cuenta sin eliminarla ni quitar al miembro del club.": "You can unlink the account without deleting it or removing the member from the club.",
   "Guarda los cambios de ficha antes de desvincular la cuenta.": "Save changes to the player card before unlinking the account.",

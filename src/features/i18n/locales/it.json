@@ -557,6 +557,8 @@
   "Vincula esta cuenta con una ficha activa para designarla capitán.": "Collegare questo account con un token attivo per designarlo come capitano.",
   "Vincular con una cuenta": "Collegamento con un account",
   "Vincular con {{v0}}": "Link con {{v0}}",
+  "ID de la cuenta vinculada: {{v0}}": "ID dell’account collegato: {{v0}}",
+  "No se pudo mostrar el ID de la cuenta vinculada.": "Impossibile visualizzare l’ID dell’account collegato.",
   "Cuenta vinculada": "Account collegato",
   "Puedes desvincular la cuenta sin eliminarla ni quitar al miembro del club.": "Puoi scollegare l’account senza eliminarlo né rimuovere il membro dal club.",
   "Guarda los cambios de ficha antes de desvincular la cuenta.": "Salva le modifiche alla scheda prima di scollegare l’account.",

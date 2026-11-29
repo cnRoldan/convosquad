@@ -57,6 +57,17 @@ before(async () => {
 });
 after(async () => db?.close());
 
+test('only a captain of the right club can read the exact linked username', async () => {
+  const read = (user, card, clubId=club.id, version=card.account_link_version, role='authenticated') =>
+    row(user, 'select public.read_player_linked_account($1,$2,$3) as username', [clubId,card.id,version],role);
+  assert.equal((await read(captain, player)).username, 'Unlink1');
+  assert.equal((await read(captain, inactivePlayer)).username, 'Unlink4');
+  assert.equal((await read(captain, player, club.id, inactivePlayer.account_link_version)).username, null);
+  await assert.rejects(read(oldAccount, player), {code:'42501'});
+  await assert.rejects(read(null, player, club.id, player.account_link_version, 'anon'), {code:'42501'});
+  assert.equal((await read(outsider, player, otherClub.id)).username, null);
+});
+
 test('guards exact club, current captain, linked account and confirmation revision', async () => {
   for (const user of [oldAccount, outsider]) await assert.rejects(unlink(user, player), {code:'42501'});
   await assert.rejects(unlink(null, player, {role:'anon'}), {code:'42501'});

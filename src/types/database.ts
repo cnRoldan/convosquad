@@ -1957,6 +1957,14 @@ export type Database = {
         };
         Returns: Database['public']['Tables']['player_ratings']['Row'][];
       };
+      read_player_linked_account: {
+        Args: {
+          p_club_id: string;
+          p_player_id: string;
+          p_expected_link_version: string;
+        };
+        Returns: string;
+      };
       read_published_lineup: {
         Args: {
           p_call_id: string;
