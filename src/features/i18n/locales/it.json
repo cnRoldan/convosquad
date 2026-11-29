@@ -1217,5 +1217,19 @@
   "Siguiente": "Successivo",
   "MVP": "MVP",
   "Rival": "Avversario",
-  "Fuente de las competiciones: Virtual Pro Gaming.": "Fonte delle competizioni: Virtual Pro Gaming."
+  "Fuente de las competiciones: Virtual Pro Gaming.": "Fonte delle competizioni: Virtual Pro Gaming.",
+  "Revisar partidos de EA": "Verifica partite EA",
+  "Partidos de EA de la convocatoria": "Partite EA della convocazione",
+  "Se sugieren los partidos que coinciden con el horario. Puedes ajustar la selección antes de guardarla.": "Vengono suggerite le partite negli orari previsti. Puoi modificare la selezione prima di salvarla.",
+  "Selección de partidos guardada.": "Selezione delle partite salvata.",
+  "La lista de partidos cambió. Revisa la selección actualizada.": "L’elenco delle partite è cambiato. Controlla la selezione aggiornata.",
+  "No se pudo guardar la selección de partidos.": "Impossibile salvare la selezione delle partite.",
+  "No se pudieron cargar los partidos de EA.": "Impossibile caricare le partite EA.",
+  "Todavía no hay partidos de EA guardados para esta convocatoria.": "Non sono ancora state salvate partite EA per questa convocazione.",
+  "No hay un club de EA vinculado para el horario de esta convocatoria.": "Nessun club EA era collegato durante questa convocazione.",
+  "Se muestran como máximo 64 partidos.": "Vengono mostrate al massimo 64 partite.",
+  "Fuera del horario previsto": "Fuori dall’orario previsto",
+  "Guardar selección de partidos": "Salva selezione delle partite",
+  "Amistoso de EA": "Amichevole EA",
+  "Playoff de EA": "Playoff EA"
 }

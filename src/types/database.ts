@@ -1888,6 +1888,13 @@ export type Database = {
         };
         Returns: undefined;
       };
+      read_call_up_ea_review: {
+        Args: {
+          p_club_id: string;
+          p_call_up_id: string;
+        };
+        Returns: Json;
+      };
       read_call_up_rating_averages: {
         Args: {
           p_call_up_id: string;
@@ -2153,6 +2160,15 @@ export type Database = {
           p_phone?: string;
         };
         Returns: undefined;
+      };
+      save_call_up_ea_review: {
+        Args: {
+          p_club_id: string;
+          p_call_up_id: string;
+          p_match_ids: string[];
+          p_expected_revision?: string;
+        };
+        Returns: Json;
       };
       save_club_trial_with_contact: {
         Args: {
