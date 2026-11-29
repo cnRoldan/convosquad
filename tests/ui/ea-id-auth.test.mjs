@@ -24,7 +24,7 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await new Promise(resolve => server?.close(resolve)); });
 
-async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRoster = false, logoutFailure = false, deletionBlocked = false, deletionRace = false, confirmed = true, available = true, clubRole = null, creator = false, wrongPassword = false, failCrestUploadOnce = false, rosterTrials = false, failTrialContacts = false, failTrialPromotion = false, performance = false, ratingFuture = false, ratingAgeHours = 1, multipleRatingCalls = false, ratingConflict = false, ratingsVisibility = 'captains', seedRatings = false, pendingJoinRequests = false, ratingAvailability = ['available', 'available'], ratingStarters = [0,1], ratingPublished = true, browserLanguage = 'es-ES', profileLanguage = null, renameAccount = false, renameError = null } = {}) {
+async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRoster = false, logoutFailure = false, deletionBlocked = false, deletionRace = false, confirmed = true, available = true, clubRole = null, creator = false, wrongPassword = false, failCrestUploadOnce = false, rosterTrials = false, failTrialContacts = false, failTrialPromotion = false, performance = false, ratingFuture = false, ratingAgeHours = 1, multipleRatingCalls = false, ratingConflict = false, ratingsVisibility = 'captains', seedRatings = false, pendingJoinRequests = false, ratingAvailability = ['available', 'available'], ratingStarters = [0,1], ratingPublished = true, browserLanguage = 'es-ES', profileLanguage = null, renameAccount = false, renameError = null, inactiveLinkedPlayer = false, staleUnlinkOnce = false } = {}) {
   const context = await browser.newContext({ locale: browserLanguage, viewport: { width: 390, height: 844 } });
   const userId = '00000000-0000-4000-8000-000000000901';
   const candidateId = '00000000-0000-4000-8000-000000000902';
@@ -35,6 +35,8 @@ async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRos
     { id: 'unlinked', club_id: club.id, user_id: '00000000-0000-4000-8000-000000000905', role: 'player', is_active: true, profiles: { username: 'SinFicha' } },
   ];
   const players = [userId, candidateId].map((user_id, i) => ({ id: `player-${i}`, club_id: club.id, user_id, ea_id: i ? 'Candidate' : 'EA-Player_9', category: 'backups', sort_order: i, jersey_number: i + 1, is_active: true }));
+  for (const [i, player] of players.entries()) player.account_link_version = `00000000-0000-4000-8000-0000000009${10+i}`;
+  if (inactiveLinkedPlayer) players[1].is_active = false;
   if (missingOwnPlayer) { players[0].user_id = null; players[0].ea_id = 'Otra ficha'; }
   if (clubRole) await context.addInitScript(({ userId }) => {
     if (sessionStorage.getItem('fixture-session-initialized')) return;
@@ -205,7 +207,28 @@ async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRos
       if (endpoint === 'club_members') return route.fulfill({ json: accounts });
       if (endpoint === 'list_roster_helpers') return route.fulfill({json:[]});
       if (endpoint === 'list_roster_notification_status') return route.fulfill({json:players.map(p=>({player_id:p.id,status:'enabled',checked_at:new Date().toISOString(),vote_notifications:true}))});
-      if (endpoint === 'players') return route.fulfill(failRoster ? {status:503,json:{message:'Roster unavailable'}} : { json: players });
+      if (endpoint === 'players') {
+        if (failRoster) return route.fulfill({status:503,json:{message:'Roster unavailable'}});
+        const matchId = url.searchParams.get('id')?.slice(3);
+        const active = url.searchParams.get('is_active');
+        const matches = players.filter(player => (!matchId || player.id === matchId) && (!active || player.is_active === (active === 'eq.true')));
+        return route.fulfill({json:req.headers().accept?.includes('object') ? matches[0] ?? null : matches});
+      }
+      if (endpoint === 'unlink_player_account') {
+        assert.equal(clubRole, 'admin');
+        assert.equal(body.p_club_id, club.id);
+        const card = players.find(player => player.id === body.p_player_id);
+        assert.equal(body.p_expected_user_id, card.user_id);
+        assert.equal(body.p_expected_link_version, card.account_link_version);
+        if (staleUnlinkOnce) {
+          staleUnlinkOnce = false;
+          card.account_link_version = '00000000-0000-4000-8000-000000000912';
+          return route.fulfill({status:400,json:{code:'P0059',message:'Fixture stale link'}});
+        }
+        card.user_id = null;
+        card.account_link_version = '00000000-0000-4000-8000-000000000913';
+        return route.fulfill({json:card});
+      }
       if (endpoint === 'create_my_player') {
         assert.equal(clubRole,'admin');
         if (failMyPlayer) { failMyPlayer=false; return route.fulfill({status:503,json:{message:'Temporary failure'}}); }
@@ -1561,4 +1584,67 @@ test('club history ranks EA players independently of local call-ups and filters 
  await p.setViewportSize({width:320,height:700});assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  assert.equal(f.requests.some(r=>r.endpoint==='claim_ea_history_sync'||r.endpoint==='record_ea_history_sync'),false);
  }finally{await f.close();}
+});
+
+test('cuenta vinculada: el capitán puede cancelar, confirma la revisión exacta y conserva la ficha', async () => {
+  const f = await fixture({clubRole:'admin'});
+  try {
+    const {page} = f;
+    await page.goto(origin+'/roster');
+    await page.getByRole('button',{name:'Editar Candidate',exact:true}).click();
+    const unlink = page.locator('#root').getByRole('button',{name:'Desvincular cuenta',exact:true});
+    const confirm = page.getByRole('button',{name:'Desvincular cuenta',exact:true}).last();
+    const jersey = page.getByLabel('Dorsal (opcional)',{exact:true});
+    await unlink.waitFor();
+    await jersey.fill('5');
+    assert.equal(await unlink.isDisabled(),true);
+    await jersey.fill('2');
+    await unlink.click();
+    await page.getByText(/Se desvinculará la cuenta de Candidate/).waitFor();
+    await page.getByRole('button',{name:'Cancelar',exact:true}).click();
+    await page.getByText(/Se desvinculará la cuenta de Candidate/).waitFor({state:'hidden'});
+    assert.equal(f.requests.filter(r=>r.endpoint==='unlink_player_account').length,0);
+    await unlink.click();
+    await page.getByText(/Se desvinculará la cuenta de Candidate/).waitFor();
+    await confirm.click();
+    await page.getByText('Cuenta desvinculada. La ficha y su historial se conservan.',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Vincular con Candidate',exact:true}).waitFor();
+    assert.equal(await page.getByLabel('ID de EA Sports FC',{exact:true}).inputValue(),'Candidate');
+    assert.equal(await jersey.inputValue(),'2');
+    assert.equal(f.players[1].user_id,null);
+    const requests = f.requests.filter(r=>r.endpoint==='unlink_player_account');
+    assert.equal(requests.length,1);
+    assert.deepEqual(requests[0].body, {
+      p_club_id:'00000000-0000-4000-8000-000000000903',
+      p_player_id:'player-1',
+      p_expected_user_id:'00000000-0000-4000-8000-000000000902',
+      p_expected_link_version:'00000000-0000-4000-8000-000000000911',
+    });
+  } finally { await f.close(); }
+});
+
+test('cuenta vinculada: la ficha inactiva sigue inactiva y una confirmación obsoleta se debe repetir', async () => {
+  const f = await fixture({clubRole:'admin',inactiveLinkedPlayer:true,staleUnlinkOnce:true});
+  try {
+    const {page} = f;
+    await page.goto(origin+'/inactive-players');
+    await page.getByRole('button',{name:'Consultar y reincorporar Candidate',exact:true}).click();
+    const unlink = page.locator('#root').getByRole('button',{name:'Desvincular cuenta',exact:true});
+    const confirm = page.getByRole('button',{name:'Desvincular cuenta',exact:true}).last();
+    await unlink.click();
+    await page.getByText(/Se desvinculará la cuenta de Candidate/).waitFor();
+    await confirm.click();
+    await page.getByText('La vinculación cambió. Comprueba la ficha antes de volver a intentarlo.',{exact:true}).waitFor();
+    assert.equal(f.players[1].user_id,'00000000-0000-4000-8000-000000000902');
+    await page.getByText(/Se desvinculará la cuenta de Candidate/).waitFor({state:'hidden'});
+    await unlink.click();
+    await page.getByText(/Se desvinculará la cuenta de Candidate/).waitFor();
+    await confirm.click();
+    await page.getByText('Cuenta desvinculada. La ficha y su historial se conservan.',{exact:true}).waitFor();
+    await page.getByText('Jugador inactivo · no se incluye en nuevas convocatorias.',{exact:true}).waitFor();
+    assert.equal(f.players[1].is_active,false);
+    assert.deepEqual(f.requests.filter(r=>r.endpoint==='unlink_player_account').map(r=>r.body.p_expected_link_version), [
+      '00000000-0000-4000-8000-000000000911', '00000000-0000-4000-8000-000000000912',
+    ]);
+  } finally { await f.close(); }
 });

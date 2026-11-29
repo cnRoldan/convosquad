@@ -66,6 +66,7 @@ Las funciones públicas `SECURITY DEFINER` comprueban el actor real mediante `au
 - `create_club`: crea el club y su primer admin de forma atómica.
 - `set_club_member`: modifica rol/actividad de una membresía existente; protege al último admin.
 - `link_player_account`: solo un admin vincula una ficha libre a un miembro activo del mismo club. No permite reasignar una ficha ocupada.
+- `unlink_player_account`: un capitán puede desvincular una ficha activa o inactiva en **Plantilla → Editar ficha → Desvincular cuenta** (o desde **Jugadores inactivos**). No borra la ficha, el historial, la cuenta ni la membresía. La revisión de la vinculación evita que una confirmación anterior desvincule una cuenta que haya cambiado. Aplica `20261129000100_unlink_player_account.sql` antes de desplegar el cliente.
 - `request_to_join`: crea la solicitud del usuario autenticado para un club público; impide duplicar pendientes.
 - `review_join_request`: aprueba/rechaza y opcionalmente vincula una ficha, todo en una transacción. Reactivar un miembro inactivo no recupera automáticamente un antiguo rol admin.
 - `import_players`: importa un lote de 1–100 fichas sin cuenta en una transacción; valida campos, permisos y duplicados, sin reemplazar datos.
@@ -84,7 +85,7 @@ Las operaciones sensibles bloquean el club antes de modificar recursos dependien
 
 La zona se congela en la convocatoria. Editar su hora recalcula la fecha en esa zona. La zona del club es configurable al crear el club y antes de su primera convocatoria. Después, un trigger bloquea cambiarla para impedir que reinterpretar fechas anteriores permita dos convocatorias en el mismo día local. Un cambio de zona posterior requiere diseñar una migración explícita que preserve históricos y unicidad. La regla se prueba también cruzando medianoche UTC durante el horario de verano.
 
-Las copias guardan EA ID, dorsal y posición. Editar o borrar una ficha no altera estas columnas; el FK al origen pasa a NULL al borrarla. Borrar la cuenta pone su referencia a NULL y conserva disponibilidad y datos históricos. Las vinculaciones posteriores actualizan únicamente el titular de copias aún abiertas o en borrador que estaban sin cuenta; no cambian respuestas ni copias cerradas. Las claves foráneas compuestas impiden mezclar fichas y convocatorias de clubes distintos.
+Las copias guardan EA ID, dorsal y posición. Editar o borrar una ficha no altera estas columnas; el FK al origen pasa a NULL al borrarla. Borrar la cuenta pone su referencia a NULL y conserva disponibilidad y datos históricos. Las vinculaciones posteriores actualizan únicamente el titular de copias aún abiertas o en borrador que estaban sin cuenta; no cambian respuestas ni copias cerradas. Al desvincular se quitan la asociación y el voto de la cuenta anterior en convocatorias no terminadas y no canceladas. Las respuestas históricas se conservan. Las claves foráneas compuestas impiden mezclar fichas y convocatorias de clubes distintos.
 
 Disponibilidades: `unanswered`, `available`, `unavailable`, `backup`. Backup se muestra separado y no suma como disponible. Las fichas sin registrar empiezan sin responder y no pueden contestar sin una vinculación autorizada. Inactivar una membresía corta la lectura privada y el derecho a responder, aunque existan copias previas.
 

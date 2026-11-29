@@ -1188,6 +1188,7 @@ export type Database = {
           category: Database['public']['Enums']['roster_category'];
           sort_order: number;
           nickname: string | null;
+          account_link_version: string;
         };
         Insert: {
           id?: string;
@@ -1201,6 +1202,7 @@ export type Database = {
           category: Database['public']['Enums']['roster_category'];
           sort_order?: number;
           nickname?: string | null;
+          account_link_version?: string;
         };
         Update: {
           id?: string;
@@ -1214,6 +1216,7 @@ export type Database = {
           category?: Database['public']['Enums']['roster_category'];
           sort_order?: number;
           nickname?: string | null;
+          account_link_version?: string;
         };
         Relationships: [
           { foreignKeyName: 'players_club_id_fkey'; columns: ["club_id"]; isOneToOne: false; referencedRelation: 'clubs'; referencedColumns: ["id"]; },
@@ -2308,6 +2311,15 @@ export type Database = {
           p_expected_ea_id: string;
         };
         Returns: boolean;
+      };
+      unlink_player_account: {
+        Args: {
+          p_club_id: string;
+          p_player_id: string;
+          p_expected_user_id: string;
+          p_expected_link_version: string;
+        };
+        Returns: Database['public']['Tables']['players']['Row'][];
       };
       update_call_up: {
         Args: {

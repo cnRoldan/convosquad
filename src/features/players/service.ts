@@ -41,6 +41,12 @@ export async function linkPlayerAccount(playerId: string, userId: string) {
   return unwrap(await requireSupabase().rpc('link_player_account', { p_player_id: playerId, p_user_id: userId }).single());
 }
 
+export async function unlinkPlayerAccount(clubId: string, playerId: string, expectedUserId: string, expectedLinkVersion: string) {
+  return unwrap(await requireSupabase().rpc('unlink_player_account', {
+    p_club_id: clubId, p_player_id: playerId, p_expected_user_id: expectedUserId, p_expected_link_version: expectedLinkVersion,
+  }).single());
+}
+
 export async function importRoster(clubId: string, players: ImportPlayer[], trials: ImportTrial[]) {
   const result = unwrap(await requireSupabase().rpc('import_roster', { p_club_id: clubId,
     p_players: players.map(player => ({ ea_id: player.eaId, jersey_number: player.jerseyNumber, category: player.category })),
