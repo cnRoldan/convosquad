@@ -138,3 +138,38 @@ test('compares only confirmed prior matches from the same EA team, platform and 
   assert.equal(JSON.stringify(chronicle).includes('not exposed'),false);
   await assert.rejects(asUser(db,captain,tx=>tx.query('select private.call_up_ea_chronicle($1,$2)',[club,c])),{code:'42501'});
 });
+// Synthetic replay of a three-game evening; dates and identities below are test fixtures.
+test('keeps same-night rematches distinct and ignores another club with the same player', async () => {
+  const night = (await db.query(`insert into public.call_ups
+    (club_id,starts_at,ends_at,local_date,timezone,status,created_by)
+    values($1,'2026-11-14T19:00Z','2026-11-14T21:00Z','2026-11-14','Europe/Madrid','closed',$2)
+    returning id`, [club,captain])).rows[0].id;
+  const add = async (fixture, id, time, ea, opponent, gf, ga, goals, label) =>
+    (await db.query(`insert into private.ea_history_matches
+      (club_id,period_id,ea_club_id,platform,match_id,match_type,played_at,payload)
+      select club_id,period_id,ea_club_id,platform,$2,'friendlyMatch',$3,$4
+      from private.ea_history_matches where id=$1 returning id`, [fixture,id,`2026-11-14T${time}Z`,{
+        clubs:{[ea]:{score:gf},[opponent]:{score:ga,details:{name:opponent === '999' ? 'Repeat rival' : 'Second rival'}}},
+        players:{[ea]:{7:{playername:label,goals,secondsPlayed:'3600'}}},
+      }])).rows[0].id;
+  const base = matches.beforeMidnight;
+  const one = await add(base,'same-night-1','19:30','111','999','3','2','1','Shared player');
+  const two = await add(base,'same-night-2','19:55','111','999','6','3','2','Shared player');
+  const three = await add(base,'same-night-3','20:20','111','998','3','2','1','Shared player');
+  const foreign = await add(matches.foreign,'same-night-other','19:55','222','999','8','2','8','Shared player');
+
+  const observed = (await read(captain,night)).matches;
+  assert.deepEqual(observed.map(m=>[m.id,m.opponent]),[
+    [one,'Repeat rival'],[two,'Repeat rival'],[three,'Second rival'],
+  ]);
+  assert.ok(observed.every(m=>!m.selected));
+  await assert.rejects(save(captain,[one,two,three,foreign],null,night),{code:'P0061'});
+  const { matches: confirmed, chronicle } = await save(captain,[one,two,three],null,night);
+  assert.deepEqual(confirmed.filter(m=>m.selected).map(m=>m.id),[one,two,three]);
+  assert.equal(chronicle.length,1);
+  const { matchCount, scored, wins, draws, losses, goalsFor, goalsAgainst, highlights } = chronicle[0];
+  assert.deepEqual({ matchCount,scored,wins,draws,losses,goalsFor,goalsAgainst,highlights },{
+    matchCount:3,scored:3,wins:3,draws:0,losses:0,goalsFor:12,goalsAgainst:7,
+    highlights:[{name:'Shared player',goals:4,assists:null}],
+  });
+});
