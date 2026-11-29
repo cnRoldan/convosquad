@@ -1,15 +1,19 @@
-import { useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { colors } from '@/theme';
 import { isVpgLogoUrl, teamInitials } from './vpg-logo.mjs';
 
+export const TeamBadgeRetryContext = createContext(0);
+
 export function TeamBadge({ name, logoUrl, size = 32 }: { name: string; logoUrl?: string | null | undefined; size?: number }) {
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const validLogo = isVpgLogoUrl(logoUrl) && logoUrl !== failedUrl;
+  const revision = useContext(TeamBadgeRetryContext);
+  // Retry failed URLs after a refresh without resetting already visible crests.
+  const [failure, setFailure] = useState<{ url: string; revision: number } | null>(null);
+  const validLogo = isVpgLogoUrl(logoUrl) && !(failure?.url === logoUrl && failure.revision === revision);
   return <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden
     style={[styles.badge, { width: size, height: size, borderRadius: Math.round(size * 0.27) }]}>
     {validLogo
-      ? <Image source={{ uri: logoUrl }} style={styles.logo} resizeMode="contain" onError={() => setFailedUrl(logoUrl)} />
+      ? <Image source={{ uri: logoUrl }} style={styles.logo} resizeMode="contain" onError={() => setFailure({ url: logoUrl, revision })} />
       : <Text style={[styles.initials, { fontSize: Math.round(size * 0.39) }]} allowFontScaling={false}>{teamInitials(name)}</Text>}
   </View>;
 }

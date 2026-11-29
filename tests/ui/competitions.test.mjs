@@ -126,3 +126,43 @@ test('EA search and confirmation show the game crest and exact region code when 
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   } finally { await context.close(); }
 });
+
+test('pull to refresh recovers an unchanged VPG crest URL without hiding any of Hoy', async () => {
+  const context = await browser.newContext({ locale: 'es-ES', viewport: { width: 390, height: 844 }, timezoneId: 'Europe/Madrid', hasTouch: true });
+  const page = await context.newPage();
+  const crestUrl = 'https://virtualprogaming.com/cdn-cgi/imagedelivery/cl8ocWLdmZDs72LEaQYaYw/r10-fixture/smThumb';
+  const fixtures = { ...sample, matches: sample.matches.slice(0, 3).map((match, index) => ({
+    ...match, ...(index === 1 ? { homeLogoUrl: crestUrl } : {}), ...(index === 0 ? { status: 'complete', homeScore: 2, awayScore: 1 } : {}),
+  })) };
+  let crestAvailable = false, crestCalls = 0;
+  await page.route(crestUrl, route => {
+    crestCalls++;
+    return crestAvailable
+      ? route.fulfill({ path: path.resolve('assets/images/icon.png'), contentType: 'image/png' })
+      : route.fulfill({ status: 503, headers: { 'Cache-Control': 'no-store' }, body: '' });
+  });
+  await page.route('**/.netlify/functions/ea-clubs?*', route => route.fulfill({ json: new URL(route.request().url()).searchParams.has('q')
+    ? { source: 'ea', clubs: [{ id: '16306', name: 'Wabi Sabi', platform: 'common-gen5' }] }
+    : { club: { id: '16306', name: 'Wabi Sabi', platform: 'common-gen5' }, teams: [{ slug: 'wabisabi-eclub', id: 36786, name: 'WABI SABI' }] } }));
+  await page.route('**/.netlify/functions/vpg?*', route => route.fulfill({ json: fixtures }));
+  try {
+    await page.clock.install({ time: new Date('2026-11-30T12:00:00Z') });
+    await page.goto(origin + '/competitions-preview');
+    await page.getByRole('textbox', { name: 'Nombre del club en EA', exact: true }).fill('Wabi Sabi');
+    await page.getByRole('button', { name: 'Buscar club en EA', exact: true }).click();
+    await page.getByRole('button', { name: 'Seleccionar este club', exact: true }).click();
+    await page.getByRole('button', { name: 'Confirmar vinculación', exact: true }).click();
+    await page.getByText('RE', { exact: true }).waitFor();
+    assert.equal(crestCalls, 1);
+    assert.equal(await page.getByRole('button', { name: 'Ver rival' }).count(), 3);
+    await page.getByText('SC', { exact: true }).waitFor();
+    crestAvailable = true;
+    await swipeTouch(page);
+    await page.getByText('RE', { exact: true }).waitFor({ state: 'hidden', timeout: 5000 });
+    await page.waitForFunction(url => Array.from(document.images).some(img => img.src === url && img.complete && img.naturalWidth > 0), crestUrl);
+    assert.equal(crestCalls, 2);
+    assert.equal(await page.getByText('SC', { exact: true }).count(), 1);
+    assert.equal(await page.getByRole('button', { name: 'Ver rival' }).count(), 3);
+    assert.equal(await page.getByText('Finalizado', { exact: true }).count(), 1);
+  } finally { await context.close(); }
+});
