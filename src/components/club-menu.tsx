@@ -11,11 +11,8 @@ import { requireSupabase } from '@/lib/supabase';
 import { colors } from '@/theme';
 import { DismissedMenuAction } from './dismissed-menu-action';
 import { IconButton } from './icon-button';
+import { AppVersion } from './app-version';
 
-const adminLinks = [
-  ['Editar información', '/club-info'], ['Convocatorias periódicas', '/recurring-call-ups'], ['Capitanes', '/club-settings'],
-  ['Historial de convocatorias', '/call-up-history'], ['Histórico de incidencias', '/incident-history'],
-] as const;
 const clubTabs = ['/home', '/roster', '/call-up', '/competitions', '/analyst'] as const;
 export function ClubMenu({ clubId, name, crest }: { clubId: string; name: string; crest: string | null | undefined }) {
   useLanguage();
@@ -99,17 +96,22 @@ export function ClubMenu({ clubId, name, crest }: { clubId: string; name: string
             <IconButton icon="cancel" variant="plain" label={t('Cerrar menú del club')} onPress={close} />
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.list}>
-            {item('Estadísticas', { pathname: '/club-history', params: { view: 'stats', back } })}
+            {admin ? item('Editar información del club', '/club-info') : null}
+            {item('Capitanes', '/club-settings')}
+            {admin ? item('Historial de convocatorias', '/call-up-history') : null}
             {item('Palmarés y récords', { pathname: '/club-history', params: { view: 'awards', back } })}
+            {item('Estadísticas de jugadores', { pathname: '/club-history', params: { view: 'stats', tab: 'players', back } })}
+            <View style={styles.separator} />
             {showPerformance ? item('Valoraciones y rendimiento', '/performance') : null}
             {admin ? <>
-              <Text style={styles.group} accessibilityRole="header">{t('Administrar el club')}</Text>
-              {adminLinks.map(([label, href]) => item(label, href))}
               {item('Solicitudes pendientes', '/join-requests', pending)}
               {item('Invitar jugadores', '/invitations')}
+              {item('Convocatorias periódicas', '/recurring-call-ups')}
+              {item('Histórico de incidencias', '/incident-history')}
             </> : null}
             {item('Cambiar de club', '/clubs', 0, true)}
           </ScrollView>
+          <View style={styles.footer}><AppVersion compact /></View>
         </View>
       </View>
     </Modal>
@@ -122,10 +124,11 @@ const styles = StyleSheet.create({
   panel: { flex: 1, maxWidth: 340, marginRight: 24, paddingRight: 12, paddingVertical: 12, backgroundColor: colors.surface, borderRightWidth: 1, borderColor: colors.border },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 6, paddingBottom: 12, borderBottomWidth: 1, borderColor: colors.border },
   name: { flex: 1, minWidth: 0, color: colors.text, fontWeight: '800', fontSize: 20 },
-  list: { paddingTop: 8, paddingBottom: 20 },
+  list: { paddingTop: 8, paddingBottom: 8 },
+  footer: { borderTopWidth: 1, borderColor: colors.border, paddingHorizontal: 12 },
   item: { minHeight: 48, borderRadius: 8, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10 },
   itemText: { color: colors.text, fontSize: 14, fontWeight: '600', flex: 1 },
   badge: { color: colors.background, backgroundColor: colors.primary, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 10, overflow: 'hidden', fontWeight: '700' },
-  group: { color: colors.muted, fontWeight: '700', fontSize: 12, paddingHorizontal: 12, marginTop: 14, marginBottom: 5 },
+  separator: { borderTopWidth: 1, borderColor: colors.border, marginVertical: 6, marginHorizontal: 12 },
   pressed: { backgroundColor: '#243622' },
 });

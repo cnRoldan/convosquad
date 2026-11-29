@@ -58,6 +58,12 @@ export async function listClubAccounts(clubId: string) {
     .eq('club_id', clubId).eq('is_active', true));
 }
 
+export async function listClubCaptains(clubId: string) {
+  return unwrap(await requireSupabase().from('club_members')
+    .select('id, profiles!club_members_user_id_fkey(username)')
+    .eq('club_id', clubId).eq('is_active', true).eq('role', 'admin').order('id'));
+}
+
 export async function getClubSettings(clubId: string) {
   return unwrap(await requireSupabase().from('clubs').select('*').eq('id', clubId).single());
 }

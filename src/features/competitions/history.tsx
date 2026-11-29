@@ -23,12 +23,12 @@ const sections = [
 const metrics = [{ value: 'goals', label: 'Goleadores' }, { value: 'assists', label: 'Asistentes' }, { value: 'matches', label: 'Participaciones en EA' }, { value: 'mvp', label: 'MVP' }, { value: 'rating', label: 'Valoración media de EA' }];
 const date = (value: string) => new Date(value).toLocaleString(intlLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 export function ClubHistoryScreen() {
-  const { view } = useLocalSearchParams<{ view?: string }>();
-  return view === 'awards' ? <ClubAwardsScreen /> : <ClubHistoryContent stats={view === 'stats'} />;
+  const { view, tab } = useLocalSearchParams<{ view?: string; tab?: string }>();
+  return view === 'awards' ? <ClubAwardsScreen /> : <ClubHistoryContent stats={view === 'stats'} initialSection={tab === 'players' ? 'players' : 'matches'} />;
 }
-function ClubHistoryContent({ stats }: { stats: boolean }) {
+function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initialSection: 'matches' | 'players' }) {
   useLanguage();
-  const [section, setSection] = useState<(typeof sections)[number]['value']>('matches');
+  const [section, setSection] = useState<(typeof sections)[number]['value']>(initialSection);
   const { activeClub } = useClub(); const { session, isDemo } = useAuth();
   const clubId = activeClub?.id;
   const [source, setSource] = useState(''); const [kind, setKind] = useState('all'); const [offset, setOffset] = useState(0); const [metric, setMetric] = useState('goals');
@@ -40,6 +40,7 @@ function ClubHistoryContent({ stats }: { stats: boolean }) {
   const result = useResource(`ea-history:${session?.user.id}:${clubId}:${source}:${kind}:${offset}`, load, Boolean(clubId && session && !isDemo));
   const reload = result.reload;
   useFocusEffect(useCallback(() => { reload(); }, [reload]));
+  useFocusEffect(useCallback(() => { setSection(initialSection); }, [initialSection]));
   useEffect(() => { const timer = setInterval(reload, 60000); return () => clearInterval(timer); }, [reload]);
   const data = result.data;
   const ranked = [...(data?.players ?? [])].sort((a, b) => (b[metric as keyof Player] as number ?? -1) - (a[metric as keyof Player] as number ?? -1) || a.name.localeCompare(b.name));

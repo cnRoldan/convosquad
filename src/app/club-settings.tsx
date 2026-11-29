@@ -1,11 +1,14 @@
 import { t, useLanguage } from '@/features/i18n/runtime';
 import { useCallback, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { Text, View } from 'react-native';
 import { Body, Button, Card, DemoNotice, Heading, Message, Options, Screen } from '@/components/ui';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { useAuth } from '@/features/auth/auth-context';
 import { useClub } from '@/features/clubs/club-context';
-import { getClubSettings, listClubAccounts, readClubPremium, setClubMember } from '@/features/clubs/service';
+import { ClubAccess } from '@/components/access';
+import { memberships as demoMemberships } from '@/features/clubs/mock-data';
+import { getClubSettings, listClubCaptains, listClubAccounts, readClubPremium, setClubMember } from '@/features/clubs/service';
 import { listPlayers } from '@/features/players/service';
 import { useResource } from '@/hooks/use-resource';
 import { backendErrorMessage } from '@/lib/backend-result';
@@ -14,8 +17,33 @@ import { colors } from '@/theme';
 export default function ClubSettingsScreen() {
   useLanguage();
   const { session } = useAuth();
+  const { activeClub, currentMembership } = useClub();
+  const key = `${session?.user.id}:${activeClub?.id}`;
+  return <ClubAccess>{currentMembership?.role === 'admin'
+    ? <ClubSettingsContent key={key} /> : <CaptainDirectory key={key} />}</ClubAccess>;
+}
+
+
+function CaptainDirectory() {
+  useLanguage();
+  const { session, isDemo } = useAuth();
   const { activeClub } = useClub();
-  return <ClubSettingsContent key={`${session?.user.id}:${activeClub?.id}`} />;
+  const clubId = activeClub?.id;
+  const load = useCallback(() => clubId ? listClubCaptains(clubId) : Promise.resolve([]), [clubId]);
+  const result = useResource(`club-captains:${session?.user.id}:${clubId}`, load, Boolean(session && clubId && !isDemo));
+  const reload = result.reload;
+  useFocusEffect(useCallback(() => { if (!isDemo) reload(); }, [reload, isDemo]));
+  const captains = isDemo
+    ? demoMemberships.filter(member => member.clubId === clubId && member.role === 'admin').map(member => ({ id: member.id, name: member.displayName }))
+    : result.data?.map(row => ({ id: row.id, name: row.profiles?.username ?? t('Miembro') })) ?? [];
+  return <Screen>
+    <Heading title={t('Capitanes')} subtitle={activeClub?.name ?? ''} />
+    {isDemo ? <DemoNotice /> : null}
+    {result.isLoading && !result.data ? <Body>{t('Cargando capitanes…')}</Body> : null}
+    {result.error ? <><Message error>{t('No se pudo cargar la lista de capitanes.')}</Message><Button secondary label="Reintentar" onPress={reload} /></> : null}
+    {!result.error && !result.isLoading && !captains.length ? <Body>{t('No hay capitanes para mostrar.')}</Body> : null}
+    {captains.map(captain => <Card key={captain.id} title={captain.name}><Body>{t('Capitán')}</Body></Card>)}
+  </Screen>;
 }
 
 function ClubSettingsContent() {
