@@ -115,9 +115,12 @@ test('compares only confirmed prior matches from the same EA team, platform and 
   const c = await createCall(20);
   const m = await append(20,'complete',{
     gf:'4', ga:'0', players: {
-      7:{playername:'Goal scorer', goals:'2', assists:'1', secondsPlayed:'4000', passesmade:'12'},
+      7:{playername:'Goal scorer', goals:'2', assists:'1', secondsPlayed:'4000', passesmade:'12', passattempts:'17'},
       8:{playername:'Incomplete pass data', goals:'0', assists:'1', secondsPlayed:'3000'},
-      9:{playername:'Placeholder', goals:'0', assists:'0', secondsPlayed:'0', passesmade:'0'},
+      9:{playername:'Placeholder', goals:'0', assists:'0', secondsPlayed:'0', passesmade:'0', passattempts:'0'},
+      10:{playername:'Active with no passes', secondsPlayed:'3500', passesmade:'0', passattempts:'0'},
+      11:{playername:'Inconsistent pair', secondsPlayed:'3500', passesmade:'6', passattempts:'4'},
+      12:{playername:'Fractional attempt', secondsPlayed:'3500', passesmade:'0', passattempts:'2.5'},
     },
   });
   const partial = await append(20,'missing-score',{gf:null,ga:'1'});
@@ -127,7 +130,8 @@ test('compares only confirmed prior matches from the same EA team, platform and 
   assert.deepEqual(chronicle,[{
     eaClubId:'111',platform:'common-gen5',mode:'friendlyMatch',matchCount:2,
     scored:1,wins:1,draws:0,losses:0,goalsFor:4,goalsAgainst:0,previousCallUps:5,previousScored:5,
-    previousGoalsFor:15,previousGoalsAgainst:5,playerEntries:2,passEntries:1,matchesWithPasses:1,completedPasses:12,
+    previousGoalsFor:15,previousGoalsAgainst:5,playerEntries:5,passEntries:4,matchesWithPasses:1,completedPasses:18,
+    passPairCoverage:{entries:2,matches:1,attempts:17,recordedAsMade:12},
     highlights:[{name:'Goal scorer',goals:2,assists:1},{name:'Incomplete pass data',goals:0,assists:1}],
   }]);
   assert.equal(JSON.stringify(chronicle).includes('Opponent'),false);

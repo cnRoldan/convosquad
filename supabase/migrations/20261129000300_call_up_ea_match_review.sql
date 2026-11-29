@@ -108,6 +108,7 @@ returns jsonb language sql stable set search_path='' as $$
     select x.ea_club_id,x.platform,x.match_type,x.id as game,x.played_at,p.key as player,
       left(nullif(btrim(regexp_replace(p.value->>'playername','[[:cntrl:]]',' ','g')),''),60) as name,
       private.ea_stat_number(p.value->>'passesmade') as passes,
+      private.ea_stat_number(p.value->>'passattempts') as pass_attempts,
       private.ea_stat_number(p.value->>'goals') as goals,
       private.ea_stat_number(p.value->>'assists') as assists,
       private.ea_stat_number(p.value->>'secondsPlayed') as seconds
@@ -116,12 +117,18 @@ returns jsonb language sql stable set search_path='' as $$
       then x.payload->'players'->x.ea_club_id else '{}'::jsonb end) p
     where jsonb_typeof(p.value)='object' and p.key ~ '^[1-9][0-9]{0,24}$'
   ), participants as (
-    select * from player_stats where passes>0 or goals>0 or assists>0 or seconds>0
+    select *,passes=trunc(passes) and passes>=0 and pass_attempts=trunc(pass_attempts)
+      and pass_attempts>=passes as valid_pass_pair
+    from player_stats where passes>0 or pass_attempts>0 or goals>0 or assists>0 or seconds>0
   ), passing as (
     select ea_club_id,platform,match_type,count(*) as player_entries,
       count(*) filter(where passes=trunc(passes) and passes>=0) as pass_entries,
       count(distinct game) filter(where passes=trunc(passes) and passes>=0) as matches_with_passes,
-      sum(passes) filter(where passes=trunc(passes) and passes>=0) as completed_passes
+      sum(passes) filter(where passes=trunc(passes) and passes>=0) as completed_passes,
+      count(*) filter(where valid_pass_pair) as paired_entries,
+      count(distinct game) filter(where valid_pass_pair) as paired_matches,
+      sum(pass_attempts) filter(where valid_pass_pair) as paired_attempts,
+      sum(passes) filter(where valid_pass_pair) as paired_made
     from participants group by 1,2,3
   ), contributions as (
     select ea_club_id,platform,match_type,player,
@@ -137,6 +144,9 @@ returns jsonb language sql stable set search_path='' as $$
     'previousScored',coalesce(r.previous_scored,0),'previousGoalsFor',r.previous_goals_for,'previousGoalsAgainst',r.previous_goals_against,
     'playerEntries',coalesce(p.player_entries,0),'passEntries',coalesce(p.pass_entries,0),
     'matchesWithPasses',coalesce(p.matches_with_passes,0),'completedPasses',p.completed_passes,
+    -- Coverage diagnostics, not a claim about failed passes or team possession.
+    'passPairCoverage',jsonb_build_object('entries',coalesce(p.paired_entries,0),'matches',coalesce(p.paired_matches,0),
+      'attempts',p.paired_attempts,'recordedAsMade',p.paired_made),
     'highlights',coalesce(h.values,'[]'::jsonb)
   ) order by x.ea_club_id,x.platform,x.match_type),'[]'::jsonb)
   from cohorts x
