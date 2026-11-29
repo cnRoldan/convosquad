@@ -145,7 +145,7 @@ function EaClubContent({ scope, clubId, clubTimeZone, clubName, admin, preview =
         : current.value?.incomplete ? 'La búsqueda en VPG está incompleta. Prueba a actualizar.'
         : current.value?.teams.length && !match ? 'Hay varios equipos de VPG asociados. Necesitamos revisar la coincidencia.'
         : !match ? 'Todavía no encontramos un equipo de VPG con este identificador de EA. Volveremos a comprobarlo al actualizar.' : undefined;
-      return <CompetitionsScreen scope={`${scope}:${eaId}`} clubName={clubName || link.ea_name} teamSlug={match?.slug} preview={preview} clubId={preview ? undefined : clubId} clubTimeZone={clubTimeZone}
+      return <CompetitionsScreen scope={`${scope}:${eaId}:${link.platform}`} clubName={clubName || link.ea_name} teamSlug={match?.slug} preview={preview} clubId={preview ? undefined : clubId} clubTimeZone={clubTimeZone}
         eaName={link.ea_name} eaId={link.ea_club_id} eaMetadata={current?.value?.club}
         discoveryNotice={discoveryNotice} discoveryCanRetry={Boolean(current?.error || current?.value?.incomplete)} discovering={discovering} onDiscover={() => setRevision(value => value + 1)}
         {...(current?.value?.source === 'vpg' ? { sourceNotice: 'EA no está disponible. El identificador de este club se ha comprobado en VPG.' } : {})} />;

@@ -16,7 +16,7 @@ const adminLinks = [
   ['Editar información', '/club-info'], ['Convocatorias periódicas', '/recurring-call-ups'], ['Capitanes', '/club-settings'],
   ['Historial de convocatorias', '/call-up-history'], ['Histórico de incidencias', '/incident-history'],
 ] as const;
-const clubTabs = ['/home', '/roster', '/call-up', '/competitions'] as const;
+const clubTabs = ['/home', '/roster', '/call-up', '/competitions', '/analyst'] as const;
 export function ClubMenu({ clubId, name, crest }: { clubId: string; name: string; crest: string | null | undefined }) {
   useLanguage();
   const { currentMembership, activeClub } = useClub();

@@ -1918,6 +1918,12 @@ export type Database = {
         };
         Returns: boolean;
       };
+      read_club_relay_schedules: {
+        Args: {
+          p_club_id: string;
+        };
+        Returns: Json;
+      };
       read_club_tournament_record: {
         Args: {
           p_club_id: string;

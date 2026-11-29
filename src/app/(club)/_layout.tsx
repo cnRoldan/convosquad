@@ -21,9 +21,10 @@ export default function ClubLayout() {
       <Tabs.Screen name="roster" options={{ title: t("Plantilla"), tabBarAccessibilityLabel: t("Plantilla"), tabBarIcon: ({ color }) => <NavigationIcon name="shirt" color={color} /> }} />
       <Tabs.Screen name="call-up" options={{ title: t("Convocatoria"), tabBarAccessibilityLabel: t("Convocatoria"), tabBarIcon: ({ color }) => <NavigationIcon name="user-round-check" color={color} /> }} />
       <Tabs.Screen name="competitions" options={{ title: t("Competiciones"), tabBarAccessibilityLabel: t("Competiciones"), tabBarIcon: ({ color }) => <NavigationIcon name="trophy" color={color} /> }} />
+      <Tabs.Screen name="analyst" options={{ title: t("Analista"), tabBarAccessibilityLabel: t("Analista"), tabBarIcon: ({ color }) => <NavigationIcon name="sparkles" color={color} /> }} />
       <Tabs.Screen name="club-history" options={({ route }) => {
         const params = route.params as { view?: string; back?: string } | undefined;
-        const destination = (['/home','/roster','/call-up','/competitions'] as const).find(path => path === params?.back) ?? '/competitions';
+        const destination = (['/home','/roster','/call-up','/competitions','/analyst'] as const).find(path => path === params?.back) ?? '/competitions';
         // Expo only resolves the href shortcut on static tab options. Hide this dynamic route explicitly.
         return { tabBarButton: () => null, tabBarItemStyle: { display: 'none' }, title: t(params?.view === 'stats' ? 'Estadísticas' : params?.view === 'awards' ? 'Palmarés y récords' : 'Histórico del club'), headerShown: true,
           ...headerBackOptions(() => router.navigate(destination), t('Volver')) };

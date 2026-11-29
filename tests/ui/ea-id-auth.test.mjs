@@ -1939,7 +1939,7 @@ test('menu Palmarés y récords opens the verified VPG XI with its source, separ
     await menu();
     await page.getByTestId('club-side-menu').getByRole('button',{name:'Palmarés y récords',exact:true}).click();
     const mainTabs=async()=>{
-      for(const name of ['Inicio','Plantilla','Convocatoria','Competiciones']) assert.equal(await page.getByRole('tab',{name,exact:true}).count(),1);
+      for(const name of ['Inicio','Plantilla','Convocatoria','Competiciones','Analista']) assert.equal(await page.getByRole('tab',{name,exact:true}).count(),1);
       for(const name of ['Estadísticas','Palmarés y récords','Histórico del club']) assert.equal(await page.getByRole('tab',{name,exact:true}).count(),0);
     };
     await page.waitForURL(url=>url.pathname==='/club-history'&&url.searchParams.get('view')==='awards');
@@ -1975,6 +1975,15 @@ test('Competiciones keeps tomorrow out of Hoy, orders calendar by numbered match
     await page.route('**/rest/v1/rpc/read_club_ea_link',r=>r.fulfill({json:{ea_club_id:'16306',ea_name:'Equipo de prueba',platform:'common-gen5'}}));
     await page.route('**/.netlify/functions/ea-clubs?*',r=>r.fulfill({json:{club:{id:'16306'},teams:[sample.team],incomplete:false}}));
     await page.route('**/.netlify/functions/vpg?*',r=>r.fulfill({json:sample}));
+    await page.route('**/rest/v1/rpc/read_club_relay_schedules',r=>{
+      assert.equal(r.request().postDataJSON().p_club_id,'00000000-0000-4000-8000-000000000903');
+      return r.fulfill({json:[{
+        name:'Relámpago 2 (29/11)', organizer:'DAEMON LEGENDS', day:'2026-11-29', groupName:'B',
+        sourceUrl:'https://transferplay.app/en/organizations/daemon-legends-1/leagues/relampagos-daemon/relampago-2-2911',
+        semifinalAt:'2026-11-29T22:20:00Z', finalAt:'2026-11-29T22:40:00Z',
+        fixtures:[{id:'fixture-actual', opponent:'Zenithf Fc', kickoffAt:'2026-11-29T21:20:00Z'}],
+      }]});
+    });
     await page.route('**/rest/v1/rpc/read_club_tournament_record',r=>{
       assert.equal(r.request().postDataJSON().p_ea_club_id,'16306');
       return r.fulfill({json:{tournaments:[
@@ -1994,10 +2003,33 @@ test('Competiciones keeps tomorrow out of Hoy, orders calendar by numbered match
     assert.deepEqual(await page.getByRole('heading',{name:/^Jornada \d+$/}).allTextContents(),['Jornada 1','Jornada 3','Jornada 17']);
     assert.deepEqual(await page.getByText(/^Rival jornada/).allTextContents(),['Rival jornada 1','Rival jornada 3','Rival jornada 17']);
     await tab('Relámpagos').click();
+    await page.getByText('Relámpago 2 (29/11)',{exact:true}).waitFor();
+    await page.getByText(/DAEMON LEGENDS.*Grupo B/).waitFor();
+    await page.getByText('21:20 · Zenithf Fc').waitFor();
+    await page.getByText('Horarios previstos de eliminatorias (si el club se clasifica)',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Ver resultados oficiales: Relámpago 2 (29/11)'}).count(),0);
     await page.getByText('Relámpago oficial',{exact:true}).waitFor();
     assert.equal(await page.getByText('Liga internacional',{exact:true}).count(),0);
     await page.getByRole('button',{name:'Ver resultados oficiales: Relámpago oficial',exact:true}).click();
     await page.getByText('2–1 · Rival relay',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  } finally { await f.close(); }
+});
+
+test('Analista is the fifth main tab and is read-only for an ordinary club member', async () => {
+  const f = await fixture({clubRole:'player'});
+  const {page}=f;
+  try {
+    await page.setViewportSize({width:320,height:700});
+    await page.goto(origin+'/home');
+    const analyst=page.getByRole('tab',{name:'Analista',exact:true});
+    await analyst.waitFor();
+    assert.deepEqual(await page.getByRole('tab').allTextContents(),['Inicio','Plantilla','Convocatoria','Competiciones','Analista']);
+    await analyst.click();
+    await page.waitForURL('**/analyst');
+    await page.getByRole('heading',{name:'Analista',exact:true}).waitFor();
+    await page.getByText('En desarrollo',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('textbox').count(),0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   } finally { await f.close(); }
 });

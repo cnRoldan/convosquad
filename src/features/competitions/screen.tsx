@@ -171,7 +171,7 @@ function CompetitionsContent({ scope, clubName, clubId, clubTimeZone, preview = 
     setLeagueKey(key); setLeagueTab('table'); setRival(null);
   }
   const back = () => { if (rival) setRival(null); else setLeagueKey(null); };
-  return <Screen key={`${leagueKey ?? 'home'}:${rival?.slug ?? ''}`} footer={preview ? <View style={styles.previewNav}>{(['house', 'shirt', 'user-round-check', 'trophy'] as const).map((name, index) => <View key={name} style={styles.previewNavItem}><NavigationIcon name={name} color={index === 3 ? colors.primary : colors.muted} /><Text style={{ color: index === 3 ? colors.primary : colors.muted, fontSize: 10 }}>{t(['Inicio', 'Plantilla', 'Convocatoria', 'Competiciones'][index]!)}</Text></View>)}</View> : undefined} onRefresh={!exampleMode ? refresh : undefined} refreshing={loading} webPullToRefresh={!exampleMode}>
+  return <Screen key={`${leagueKey ?? 'home'}:${rival?.slug ?? ''}`} footer={preview ? <View style={styles.previewNav}>{(['house', 'shirt', 'user-round-check', 'trophy', 'sparkles'] as const).map((name, index) => <View key={name} style={styles.previewNavItem}><NavigationIcon name={name} color={index === 3 ? colors.primary : colors.muted} /><Text style={{ color: index === 3 ? colors.primary : colors.muted, fontSize: 10 }}>{t(['Inicio', 'Plantilla', 'Convocatoria', 'Competiciones', 'Analista'][index]!)}</Text></View>)}</View> : undefined} onRefresh={!exampleMode ? refresh : undefined} refreshing={loading} webPullToRefresh={!exampleMode}>
     <Heading title={t(rival ? 'El rival' : competition ? competition.name : 'Competiciones')} subtitle={data?.team.name ?? clubName}
       leading={competition || rival ? <IconButton icon="back" label={t('Volver')} onPress={back} variant="plain" /> : undefined} />
     {preview ? <Card title={t('VISTA PREVIA')}><Body>{t(exampleMode ? 'Ejemplo con datos de VPG guardados el 28/11/2026. No es una conexión a tu club.' : 'Esta demostración no modifica la vinculación de ningún club.')}</Body></Card> : null}
@@ -202,7 +202,7 @@ function CompetitionsContent({ scope, clubName, clubId, clubTimeZone, preview = 
           <Text accessibilityRole="header" style={uiStyles.cardTitle}>{group.round === null ? t('Sin número de jornada') : t('Jornada {{n}}', { n: group.round })}</Text>
           {group.fixtures.map(renderMatch)}
         </View>) : dayMatches.map(renderMatch)}
-      </> : section === 'relays' ? <RelaysSection clubId={clubId} eaId={eaId} revision={reload} /> : <>
+      </> : section === 'relays' ? <RelaysSection scope={scope} clubId={clubId} eaId={eaId} revision={reload} timeZone={timeZone} /> : <>
         <Text style={uiStyles.cardTitle}>{t('Ligas de tu club')}</Text><Body>{t('Competiciones encontradas en los partidos publicados por VPG. Se vuelven a consultar al actualizar.')}</Body>
         {data && !data.competitions.length ? <Body>{t('No se encontraron ligas en el calendario consultado.')}</Body> : null}
         {data?.competitions.map(item => {
