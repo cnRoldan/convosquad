@@ -127,8 +127,8 @@ function EaClubContent({ scope, clubId, clubName, admin, preview = false, mode =
   </ConfirmDialog>;
   function edit() { setEditing(true); setSelected(null); setResults(null); setError(''); }
   if (exampleMode) return <CompetitionsScreen scope={`${scope}:example`} clubName="WABI SABI" preview exampleMode onChangeEa={() => setExampleMode(false)} eaName="Wabi Sabi" />;
-  if (!preview && linkResource.isLoading && !link) return <EaPage embedded={embedded}><Heading title={t('Competiciones')} /><ActivityIndicator color={colors.primary} /></EaPage>;
-  if (!preview && linkResource.error) return <EaPage embedded={embedded}><Heading title={t('Competiciones')} /><Body>{t('No se pudo cargar la vinculación del club.')}</Body><Button label="Reintentar" onPress={reloadLink} /></EaPage>;
+  if (!preview && linkResource.isLoading && !link) return <EaPage embedded={embedded}>{embedded ? null : <Heading title={t('Competiciones')} />}<ActivityIndicator color={colors.primary} /></EaPage>;
+  if (!preview && linkResource.error) return <EaPage embedded={embedded}>{embedded ? null : <Heading title={t('Competiciones')} />}<Body>{t('No se pudo cargar la vinculación del club.')}</Body><Button label="Reintentar" onPress={reloadLink} /></EaPage>;
   if (link && !editing) {
     const current = discovery?.id === eaId ? discovery : null;
     const match = current?.value?.teams.length === 1 && !current.value.incomplete ? current.value.teams[0] : null;
@@ -142,7 +142,7 @@ function EaClubContent({ scope, clubId, clubName, admin, preview = false, mode =
       {mode === 'settings' ? unlinkDialog : null}
     </EaPage>;
   }
-  return <EaPage embedded={embedded}>{embedded ? <Text style={{ color: colors.text, fontSize: 20, fontWeight: '700' }}>{t('Vincula tu club de EA')}</Text> : <Heading title={t('Vincula tu club de EA')} subtitle={t('Busca tu club para empezar a consultar sus competiciones.')} />}
+  return <EaPage embedded={embedded}>{embedded ? null : <Heading title={t('Vincula tu club de EA')} subtitle={t('Busca tu club para empezar a consultar sus competiciones.')} />}
     {preview ? <Card title={t('VISTA PREVIA')}><Body>{t('Esta demostración no modifica la vinculación de ningún club.')}</Body></Card> : null}
     {!admin && !preview ? <Card><Body>{t('Un capitán debe vincular el club de EA. Después todos los miembros podrán ver las competiciones.')}</Body><Button secondary label="Actualizar" onPress={reloadLink} /></Card> : <>
       <Card><Body>{t('PS5 · Xbox Series X|S · PC')}</Body><Body>{t('No necesitas iniciar sesión en EA ni compartir tu contraseña.')}</Body>
