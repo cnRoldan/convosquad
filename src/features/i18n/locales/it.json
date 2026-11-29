@@ -1247,5 +1247,6 @@
   "Solo se incluyen partidos confirmados. Los marcadores registrados por EA pueden incluir resultados administrativos.": "Sono incluse solo le partite confermate. I risultati EA possono includere esiti a tavolino.",
   "Abrir en WhatsApp": "Apri in WhatsApp",
   "No se pudo abrir WhatsApp. Puedes copiar el texto del resumen.": "Impossibile aprire WhatsApp. Puoi copiare il testo del riepilogo.",
-  "Compartir resumen postconvocatoria": "Condividi il riepilogo della sessione"
+  "Compartir resumen postconvocatoria": "Condividi il riepilogo della sessione",
+  "Pases registrados por EA: {{made}} de {{attempts}} intentos ({{entries}} de {{players}} registros de participación, en {{games}} partidos).": "Passaggi registrati da EA: {{made}} su {{attempts}} tentativi ({{entries}} presenze su {{players}}, in {{games}} partite)."
 }

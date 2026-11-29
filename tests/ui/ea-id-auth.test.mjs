@@ -1800,7 +1800,7 @@ test('EA match review lets a captain adjust suggestions and persist only the con
   const chronicle=[{mode:'leagueMatch',eaClubId:'16306',platform:'common-gen5',matchCount:1,
     scored:1,wins:1,draws:0,losses:0,goalsFor:2,goalsAgainst:1,previousCallUps:3,previousScored:8,
     previousGoalsFor:12,previousGoalsAgainst:16,playerEntries:2,passEntries:1,matchesWithPasses:1,
-    completedPasses:12,highlights:[{name:'Player highlight',goals:2,assists:0}]}];
+    completedPasses:20,passPairCoverage:{entries:1,matches:1,attempts:17,recordedAsMade:12},highlights:[{name:'Player highlight',goals:2,assists:0}]}];
   const review=()=>({chronicle:saved?chronicle:[],revision:saved?'fixture-revision':null,hasCoverage:true,truncated:false,matches:matches.map(m=>({...m,selected:saved?.includes(m.id)??false}))});
   await p.route('**/rest/v1/rpc/read_call_up_ea_review',route=>route.fulfill({json:review()}));
   await p.route('**/rest/v1/rpc/save_call_up_ea_review',route=>{
@@ -1830,7 +1830,7 @@ test('EA match review lets a captain adjust suggestions and persist only the con
     await p.getByText(/Goles por partido.*2\/1 frente a 1,5\/2 en 3 convocatorias anteriores/).waitFor();
     await p.getByRole('button',{name:'Compartir resumen postconvocatoria',exact:true}).click();
     const editor = p.getByRole('textbox',{name:'Resumen postconvocatoria',exact:true});
-    assert.match(await editor.inputValue(),/Pases completados anotados por EA: 12 \(1 de 2 registros de participación/);
+    assert.match(await editor.inputValue(),/Pases registrados por EA: 12 de 17 intentos \(1 de 2 registros de participación/);
     assert.equal(await p.evaluate(()=>window.__outbound),undefined);
     await editor.fill('Resumen revisado por el capitán');
     await p.getByRole('button',{name:'Abrir en WhatsApp',exact:true}).click();

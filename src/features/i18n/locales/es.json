@@ -1247,5 +1247,6 @@
   "Solo se incluyen partidos confirmados. Los marcadores registrados por EA pueden incluir resultados administrativos.": "Solo se incluyen partidos confirmados. Los marcadores registrados por EA pueden incluir resultados administrativos.",
   "Abrir en WhatsApp": "Abrir en WhatsApp",
   "No se pudo abrir WhatsApp. Puedes copiar el texto del resumen.": "No se pudo abrir WhatsApp. Puedes copiar el texto del resumen.",
-  "Compartir resumen postconvocatoria": "Compartir resumen postconvocatoria"
+  "Compartir resumen postconvocatoria": "Compartir resumen postconvocatoria",
+  "Pases registrados por EA: {{made}} de {{attempts}} intentos ({{entries}} de {{players}} registros de participación, en {{games}} partidos).": "Pases registrados por EA: {{made}} de {{attempts}} intentos ({{entries}} de {{players}} registros de participación, en {{games}} partidos)."
 }

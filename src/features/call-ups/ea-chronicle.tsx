@@ -9,6 +9,7 @@ export type ChronicleGroup = {
   scored: number; wins: number; draws: number; losses: number; goalsFor: number | null; goalsAgainst: number | null;
   previousCallUps: number; previousScored: number; previousGoalsFor: number | null; previousGoalsAgainst: number | null;
   playerEntries: number; passEntries: number; matchesWithPasses: number; completedPasses: number | null;
+  passPairCoverage?: { entries: number; matches: number; attempts: number | null; recordedAsMade: number | null };
   highlights: { name: string; goals: number | null; assists: number | null }[];
 };
 
@@ -30,7 +31,13 @@ function groupLines(g: ChronicleGroup, multipleClubs: boolean, number: Intl.Numb
       }));
     } else lines.push(t('Aún no hay tres convocatorias comparables con marcador.'));
   }
-  if (g.completedPasses !== null) lines.push(t('Pases completados anotados por EA: {{count}} ({{entries}} de {{players}} registros de participación, en {{games}} partidos).', {
+  const paired = g.passPairCoverage;
+  if (paired && paired.entries > 0 && paired.attempts !== null && paired.recordedAsMade !== null) {
+    lines.push(t('Pases registrados por EA: {{made}} de {{attempts}} intentos ({{entries}} de {{players}} registros de participación, en {{games}} partidos).', {
+      made: number.format(paired.recordedAsMade), attempts: number.format(paired.attempts),
+      entries: paired.entries, players: g.playerEntries, games: paired.matches,
+    }));
+  } else if (g.completedPasses !== null) lines.push(t('Pases completados anotados por EA: {{count}} ({{entries}} de {{players}} registros de participación, en {{games}} partidos).', {
     count: number.format(g.completedPasses), entries: g.passEntries, players: g.playerEntries, games: g.matchesWithPasses,
   }));
   if (g.highlights.length) lines.push(t('Aportaciones registradas: {{players}}.', {
