@@ -12,6 +12,7 @@ const paths = {
   'bell-off': 'M9 18h8l-2-3V9a6 6 0 0 0-7-6M5 7v8l-2 3h2M10 21h4M2 2l20 20',
   'bell-unknown': 'M18 8a6 6 0 0 0-12 0v7l-3 3h13M10 21h4M19 11h.01M18 14h2v2h-2z',
   back: 'M19 12H5M12 19l-7-7 7-7',
+  forward: 'M5 12h14m-7-7 7 7-7 7',
   up: 'M12 19V5M5 12l7-7 7 7',
   down: 'M12 5v14M5 12l7 7 7-7',
   edit: 'M16 3l5 5M4 16L16 4a2.1 2.1 0 013 3L7 19l-4 1 1-4z',

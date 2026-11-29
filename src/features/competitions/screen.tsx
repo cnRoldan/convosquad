@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Body, Button, Card, Heading, Options, Screen, styles as uiStyles } from '@/components/ui';
 import { IconButton } from '@/components/icon-button';
@@ -32,10 +32,17 @@ function FixtureCard({ match, onAction, actionLabel = "Ver rival" }: { match: Fi
     {onAction ? <Button secondary label={actionLabel} onPress={onAction} /> : null}
   </Card>;
 }
+function formatGoalDifference(goalsFor: number, goalsAgainst: number): string {
+  if (!Number.isSafeInteger(goalsFor) || !Number.isSafeInteger(goalsAgainst) || goalsFor < 0 || goalsAgainst < 0) return '—';
+  const difference = goalsFor - goalsAgainst;
+  return difference > 0 ? `+${difference}` : difference < 0 ? `−${Math.abs(difference)}` : '0';
+}
+
 function Standings({ competition, teamSlug, ownLogo, onRival }: { competition: Competition; teamSlug: string; ownLogo?: string | null | undefined; onRival: (row: Standing) => void }) {
   const { width, fontScale } = useWindowDimensions();
   const compact = width < 370;
   const [metricsWidth, setMetricsWidth] = useState(0);
+  const metricsScroll = useRef<ScrollView>(null);
   const headerHeight = Math.ceil(44 * Math.max(1, fontScale));
   const rowHeight = Math.ceil(58 * Math.max(1, fontScale));
   if (competition.tableError) return <Body>{t('La clasificación no está disponible. Prueba a actualizar.')}</Body>;
@@ -45,9 +52,15 @@ function Standings({ competition, teamSlug, ownLogo, onRival }: { competition: C
     { key: 'goalsFor', label: 'GF' }, { key: 'goalsAgainst', label: 'GC' }, { key: 'difference', label: 'DG' },
   ];
   // Both header and data use the same widths, even when the viewport is wider than the columns.
-  const cellWidth = Math.max(Math.ceil((compact ? 42 : 45) * Math.max(1, fontScale)), metricsWidth / columns.length);
+  const minimumCellWidth = Math.ceil((compact ? 42 : 45) * Math.max(1, fontScale));
+  const cellWidth = Math.max(minimumCellWidth, metricsWidth / columns.length);
+  const hasHiddenColumns = metricsWidth > 0 && metricsWidth < columns.length * minimumCellWidth;
   return <View>
-    <Text style={[styles.muted, { marginBottom: 10 }]}>{t('Desliza las estadísticas para ver todas las columnas.')}</Text>
+    <View style={[styles.row, { marginBottom: 10 }]}>
+      <Text style={[styles.muted, { flex: 1 }]}>{t('Desliza las estadísticas para ver todas las columnas.')}</Text>
+      {hasHiddenColumns ? <IconButton icon="forward" label={t('Ir a diferencia de goles')} variant="plain"
+        onPress={() => metricsScroll.current?.scrollToEnd({ animated: true })} /> : null}
+    </View>
     <View style={styles.table}>
       <View style={{ width: compact ? 155 : 192 }}>
         <View testID="standings-fixed-header" style={[styles.tableHeader, styles.fixedRow, { height: headerHeight }]}>
@@ -71,13 +84,13 @@ function Standings({ competition, teamSlug, ownLogo, onRival }: { competition: C
                 onPress={() => onRival(row)} style={rowStyle}>{content}</Pressable>;
         })}
       </View>
-      <ScrollView testID="standings-scroll" horizontal style={styles.tableScroll} onLayout={event => setMetricsWidth(event.nativeEvent.layout.width)} showsHorizontalScrollIndicator accessibilityLabel={t('Estadísticas de la clasificación')}>
+      <ScrollView ref={metricsScroll} testID="standings-scroll" horizontal style={styles.tableScroll} onLayout={event => setMetricsWidth(event.nativeEvent.layout.width)} showsHorizontalScrollIndicator accessibilityLabel={t('Estadísticas de la clasificación')}>
         <View style={{ width: columns.length * cellWidth }}>
           <View testID="standings-metrics-header" style={[styles.tableHeader, styles.metricsRow, { height: headerHeight }]}>
             {columns.map(col => <Text key={col.key} style={[styles.cell, { width: cellWidth }]}>{t(col.label)}</Text>)}
           </View>
           {competition.table.map(row => <View key={row.slug} testID={`standings-metrics-${row.slug}`} style={[styles.tableRow, styles.metricsRow, { height: rowHeight }, row.slug === teamSlug && styles.ownRow]}>{columns.map(col =>
-            <Text key={col.key} style={[styles.cell, { width: cellWidth }]}>{col.key === 'difference' ? row.goalsFor - row.goalsAgainst : row[col.key]}</Text>)}</View>)}
+            <Text key={col.key} style={[styles.cell, { width: cellWidth }]}>{col.key === 'difference' ? formatGoalDifference(row.goalsFor, row.goalsAgainst) : row[col.key] ?? '—'}</Text>)}</View>)}
         </View>
       </ScrollView>
     </View>

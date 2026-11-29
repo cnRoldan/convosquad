@@ -1247,5 +1247,6 @@
   "{{n}} partidos · {{goals}} goles · {{assists}} asistencias": "{{n}} Spiele · {{goals}} Tore · {{assists}} Vorlagen",
   "1 partido · {{goals}} goles · {{assists}} asistencias": "1 Spiel · {{goals}} Tore · {{assists}} Vorlagen",
   "Ver tabla final en VPG": "VPG-Abschlusstabelle ansehen",
-  "{{n}} partidos · {{points}} puntos": "{{n}} Spiele · {{points}} Punkte"
+  "{{n}} partidos · {{points}} puntos": "{{n}} Spiele · {{points}} Punkte",
+  "Ir a diferencia de goles": "Zur Tordifferenz"
 }

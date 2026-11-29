@@ -128,7 +128,7 @@ test('EA search and confirmation show the game crest and exact region code when 
 });
 
 test('standings headings stay aligned with fixed and scrolling cells on narrow and wide screens', async () => {
-  const context = await browser.newContext({ locale: 'es-ES', viewport: { width: 390, height: 844 } });
+  const context = await browser.newContext({ locale: 'es-ES', viewport: { width: 390, height: 844 }, hasTouch: true });
   const page = await context.newPage();
   try {
     await page.goto(origin + '/competitions-preview');
@@ -160,6 +160,10 @@ test('standings headings stay aligned with fixed and scrolling cells on narrow a
       });
       data.fixedRows.forEach((row, i) => { close(row.y, data.metricRows[i].y); close(row.height, data.metricRows[i].height); });
     };
+    const dg = page.getByTestId('standings-metrics-header').locator(':scope > *').last();
+    assert.equal(await dg.textContent(), 'DG');
+    assert.equal(await page.getByTestId('standings-metrics-wabisabi-eclub').locator(':scope > *').last().textContent(), '+12');
+    assert.ok((await page.locator('[data-testid^="standings-metrics-"]:not([data-testid$="-header"]) > :last-child').allTextContents()).some(text => text.startsWith('−')));
     for (const width of [320, 390, 1024]) {
       await page.setViewportSize({ width, height: 780 });
       await page.waitForFunction(expected => document.querySelector('[data-testid="standings-fixed-header"]')?.getBoundingClientRect().width === expected, width < 370 ? 155 : 192);
@@ -169,7 +173,12 @@ test('standings headings stay aligned with fixed and scrolling cells on narrow a
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       if (width < 500) {
         const before = await measure();
-        assert.ok(await scroll.evaluate(element => { element.scrollLeft = element.scrollWidth; return element.scrollLeft; }) > 0);
+        const jump = page.getByRole('button', { name: 'Ir a diferencia de goles', exact: true });
+        await jump.click();
+        await page.waitForFunction(() => {
+          const element = document.querySelector('[data-testid="standings-scroll"]');
+          return element && element.scrollLeft > 0 && element.scrollWidth - element.clientWidth - element.scrollLeft <= 1;
+        }, null, { timeout: 5000 });
         const after = await measure();
         align(after);
         close(before.ownFixed[3].x, after.ownFixed[3].x);

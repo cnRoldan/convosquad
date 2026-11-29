@@ -1247,5 +1247,6 @@
   "{{n}} partidos · {{goals}} goles · {{assists}} asistencias": "{{n}} partite · {{goals}} gol · {{assists}} assist",
   "1 partido · {{goals}} goles · {{assists}} asistencias": "1 partita · {{goals}} gol · {{assists}} assist",
   "Ver tabla final en VPG": "Vedi la classifica finale VPG",
-  "{{n}} partidos · {{points}} puntos": "{{n}} partite · {{points}} punti"
+  "{{n}} partidos · {{points}} puntos": "{{n}} partite · {{points}} punti",
+  "Ir a diferencia de goles": "Vai alla differenza reti"
 }
