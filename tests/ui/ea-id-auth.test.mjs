@@ -1785,3 +1785,65 @@ test('Hoy muestra todos los partidos del club de ese día, incluidos los ya disp
     await p.getByText('Rival de mañana',{exact:true}).waitFor();
   } finally { await f.close(); }
 });
+
+test('EA match review lets a captain adjust suggestions and persist only the confirmed games',async()=>{
+  const f=await fixture({clubRole:'admin',performance:true});
+  const callId='00000000-0000-4000-8000-000000000906';
+  const p=f.page;
+  let saved=null;
+  await p.addInitScript(() => { window.open = url => { window.__outbound = String(url); return null; }; });
+  const matches=[
+    {id:'before-midnight',played_at:'2026-11-15T22:45:00Z',match_type:'leagueMatch',opponent:'Rival nocturno',goals_for:2,goals_against:1,suggested:true},
+    {id:'after-midnight',played_at:'2026-11-15T23:15:00Z',match_type:'friendlyMatch',opponent:'Rival de madrugada',goals_for:1,goals_against:1,suggested:true},
+    {id:'outside',played_at:'2026-11-15T23:52:00Z',match_type:'playoffMatch',opponent:'Rival fuera de hora',goals_for:0,goals_against:1,suggested:false},
+  ];
+  const chronicle=[{mode:'leagueMatch',eaClubId:'16306',platform:'common-gen5',matchCount:1,
+    scored:1,wins:1,draws:0,losses:0,goalsFor:2,goalsAgainst:1,previousCallUps:3,previousScored:8,
+    previousGoalsFor:12,previousGoalsAgainst:16,playerEntries:2,passEntries:1,matchesWithPasses:1,
+    completedPasses:12,highlights:[{name:'Player highlight',goals:2,assists:0}]}];
+  const review=()=>({chronicle:saved?chronicle:[],revision:saved?'fixture-revision':null,hasCoverage:true,truncated:false,matches:matches.map(m=>({...m,selected:saved?.includes(m.id)??false}))});
+  await p.route('**/rest/v1/rpc/read_call_up_ea_review',route=>route.fulfill({json:review()}));
+  await p.route('**/rest/v1/rpc/save_call_up_ea_review',route=>{
+    const args=route.request().postDataJSON();
+    assert.equal(args.p_call_up_id,callId);
+    assert.equal(args.p_club_id,'00000000-0000-4000-8000-000000000903');
+    assert.equal(Object.hasOwn(args,'p_expected_revision'),false);
+    saved=args.p_match_ids;
+    return route.fulfill({json:review()});
+  });
+  try {
+    await p.goto(origin+'/historical-call-up?id='+callId);
+    await p.getByRole('button',{name:'Revisar partidos de EA',exact:true}).click();
+    await p.getByRole('checkbox',{name:/Rival nocturno/}).waitFor();
+    assert.equal(await p.getByRole('checkbox',{name:/Rival nocturno/}).getAttribute('aria-checked'),'true');
+    assert.equal(await p.getByRole('checkbox',{name:/Rival de madrugada/}).getAttribute('aria-checked'),'true');
+    assert.equal(await p.getByRole('checkbox',{name:/Rival fuera de hora/}).getAttribute('aria-checked'),'false');
+    assert.equal(saved,null);
+    assert.equal(await p.getByRole('button',{name:'Compartir resumen postconvocatoria',exact:true}).count(),0);
+    await p.getByRole('checkbox',{name:/Rival de madrugada/}).click();
+    await p.getByRole('checkbox',{name:/Rival fuera de hora/}).click();
+    await p.getByRole('button',{name:'Guardar selección de partidos',exact:true}).click();
+    await p.getByText('Selección de partidos guardada.',{exact:true}).waitFor();
+    assert.deepEqual(saved,['before-midnight','outside']);
+    await p.getByRole('checkbox',{name:/Rival fuera de hora/}).waitFor();
+    assert.equal(await p.getByRole('checkbox',{name:/Rival fuera de hora/}).getAttribute('aria-checked'),'true');
+    await p.getByText(/Goles por partido.*2\/1 frente a 1,5\/2 en 3 convocatorias anteriores/).waitFor();
+    await p.getByRole('button',{name:'Compartir resumen postconvocatoria',exact:true}).click();
+    const editor = p.getByRole('textbox',{name:'Resumen postconvocatoria',exact:true});
+    assert.match(await editor.inputValue(),/Pases completados anotados por EA: 12 \(1 de 2 registros de participación/);
+    assert.equal(await p.evaluate(()=>window.__outbound),undefined);
+    await editor.fill('Resumen revisado por el capitán');
+    await p.getByRole('button',{name:'Abrir en WhatsApp',exact:true}).click();
+    assert.equal(await p.evaluate(()=>new URL(window.__outbound).searchParams.get('text')),'Resumen revisado por el capitán');
+  } finally { await f.close(); }
+});
+
+test('EA match review is hidden from a regular club member',async()=>{
+  const f=await fixture({clubRole:'player',performance:true});
+  try {
+    await f.page.goto(origin+'/historical-call-up?id=00000000-0000-4000-8000-000000000906');
+    await f.page.waitForURL(url=>url.pathname==='/home');
+    assert.equal(await f.page.getByRole('button',{name:'Revisar partidos de EA',exact:true}).count(),0);
+    assert.equal(f.requests.some(r=>/call_up_ea_review/.test(r.endpoint)),false);
+  } finally { await f.close(); }
+});

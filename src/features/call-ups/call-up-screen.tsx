@@ -21,6 +21,7 @@ import { listCallUpContacts } from '@/features/call-ups/contacts';
 import { CallUpTrialActions } from '@/features/trials/call-up-trial-actions';
 import { CallUpTrialForm } from '@/features/trials/call-up-trial-form';
 import { AidsSection } from '@/features/call-ups/aids-section';
+import { EaMatchReview } from '@/features/call-ups/ea-match-review';
 import { CallUpAdministration } from '@/features/call-ups/administration';
 import { CallUpInfoDialog } from '@/features/call-ups/call-up-info-dialog';
 import { availabilityLabels, responseOptions, callUpErrorMessage } from '@/features/call-ups/availability';
@@ -171,6 +172,8 @@ export function CallUpScreen({ historicalRoute = false }: { historicalRoute?: bo
     {votingClosed && !availabilityFooter ? <Text accessibilityLiveRegion="polite" style={styles.finishedNotice}>{historical ? t("Convocatoria finalizada.") : t("Votación cerrada. La convocatoria sigue activa.")}</Text> : null}
     {call ? <>
       <Text style={styles.date}>{formatMatchDate(call.starts_at, call.timezone)} · {call.timezone} · <CallUpStatusLabel label={callUpStatusLabel(call, clock, historical)} /></Text>
+      {admin && enabled && clubId && callUpHasEnded(call, clock) && (call.status === 'open' || call.status === 'closed')
+        ? <EaMatchReview key={`${scope}:${call.id}`} clubId={clubId} callId={call.id} timezone={call.timezone} startsAt={call.starts_at} /> : null}
       {admin && call.evaluation_at && historical ? <Button secondary label={t("Valorar jugadores")} onPress={() => router.push({ pathname: '/call-up-ratings', params: { id: call.id } })} /> : null}
       {votingClosed && !historical ? <Body>{t("El plazo para marcar Disponible ha terminado. Puedes elegir No disponible o Backup.")}</Body> : null}
       {!historical && (call.status === 'open' || call.status === 'closed') ? <Button label={openingLineup ? 'Abriendo Tu 11…' : admin ? t('¡Forma tu 11!') : t('Consulta el 11')} disabled={openingLineup} onPress={() => void openLineup()} /> : null}
