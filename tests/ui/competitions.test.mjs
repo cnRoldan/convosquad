@@ -37,7 +37,7 @@ test('mobile preview shows matchday, full standings and opponent without page ov
     assert.ok(await page.getByRole('button', { name: 'Ver rival' }).count() >= 2);
     mkdirSync('/workspace/shared/competitions-preview', { recursive: true });
     await page.screenshot({ path: '/workspace/shared/competitions-preview/jornada.png' });
-    await page.getByRole('tab', { name: 'Ligas', exact: true }).click();
+    await page.getByRole('tab', { name: 'VPG', exact: true }).click();
     await page.getByRole('button', { name: 'Ver clasificación: CUARTA DIVISION B' }).click();
     await page.getByText('Desliza las estadísticas para ver todas las columnas.', { exact: true }).waitFor();
     assert.equal(await page.getByRole('button', { name: /^Ver equipo:/ }).count(), 17);
@@ -73,7 +73,7 @@ test('mobile preview shows matchday, full standings and opponent without page ov
     await page.getByRole('button', { name: 'Ver clasificación: ZERO SILVER', exact: true }).click();
     await assertBack('ZERO SILVER');
     await back.click();
-    await page.getByRole('tab', { name: 'Ligas', exact: true }).waitFor();
+    await page.getByRole('tab', { name: 'VPG', exact: true }).waitFor();
     assert.equal(await back.count(), 0);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     assert.deepEqual(errors, []);
@@ -105,7 +105,7 @@ test('EA search requires explicit confirmation, discovers VPG and keeps cached d
     assert.equal(vpgCalls, 0);
     await page.getByRole('button', { name: 'Seleccionar este club', exact: true }).first().click();
     await page.getByRole('button', { name: 'Confirmar vinculación', exact: true }).click();
-    await page.getByRole('tab', { name: 'Ligas', exact: true }).click(); await page.getByRole('button', { name: 'Ver clasificación: ZERO SILVER' }).waitFor();
+    await page.getByRole('tab', { name: 'VPG', exact: true }).click(); await page.getByRole('button', { name: 'Ver clasificación: ZERO SILVER' }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Actualizar', exact: true }).count(), 0);
     await swipeTouch(page, { dx: 142, dy: 15 });
     assert.equal(vpgCalls, 1, 'horizontal gestures do not reload competitions');
@@ -159,7 +159,7 @@ test('standings headings stay aligned with fixed and scrolling cells on narrow a
   try {
     await page.goto(origin + '/competitions-preview');
     await page.getByRole('button', { name: 'Explorar ejemplo de WABI SABI', exact: true }).click();
-    await page.getByRole('tab', { name: 'Ligas', exact: true }).click();
+    await page.getByRole('tab', { name: 'VPG', exact: true }).click();
     await page.getByRole('button', { name: 'Ver clasificación: CUARTA DIVISION B' }).click();
     await page.getByTestId('standings-metrics-header').waitFor();
     const measure = () => page.evaluate(() => {

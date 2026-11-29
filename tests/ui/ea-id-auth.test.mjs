@@ -1706,7 +1706,7 @@ test('linking from club settings opens the competitions dashboard with the saved
     assert.equal(writes[0].p_ea_club_id, '16306');
     await p.getByText('EA está vinculado, pero no se pudo consultar VPG. Tu vinculación se conserva.', { exact: true }).filter({ visible: true }).waitFor();
     assert.equal(await p.getByRole('tab', { name: 'Jornada', exact: true }).count(), 1);
-    assert.equal(await p.getByRole('tab', { name: 'Ligas', exact: true }).count(), 1);
+    assert.equal(await p.getByRole('tab', { name: 'VPG', exact: true }).count(), 1);
     assert.equal(await p.getByRole('button', { name: 'Histórico del club', exact: true }).count(), 0);
     assert.equal(await p.getByRole('button', { name: 'Buscar club en EA', exact: true }).count(), 0);
     assert.equal(await p.getByRole('button', { name: 'Desvincular club de EA', exact: true }).count(), 0);
@@ -1714,7 +1714,7 @@ test('linking from club settings opens the competitions dashboard with the saved
     unavailable = false;
     await p.getByRole('button', { name: 'Reintentar', exact: true }).click();
     await p.getByText('Buscando tus competiciones en VPG…', { exact: true }).filter({ visible: true }).waitFor();
-    await p.getByRole('tab', { name: 'Ligas', exact: true }).click();
+    await p.getByRole('tab', { name: 'VPG', exact: true }).click();
     release();
     await p.getByRole('button', { name: 'Ver clasificación: CUARTA DIVISION B', exact: true }).waitFor();
     unavailable = true;

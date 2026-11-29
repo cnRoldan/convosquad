@@ -193,7 +193,7 @@ function CompetitionsContent({ scope, clubName, clubId, clubTimeZone, preview = 
       {leagueTab === 'table' ? <Standings competition={competition} teamSlug={data.team.slug} ownLogo={data.team.logoUrl} onRival={row => setRival({ name: row.name, slug: row.slug, leagueKey: competition.key, logoUrl: row.logoUrl })} /> : fixturesForPeriod(data.matches.filter(match => `${match.leagueSlug}:${match.season}` === competition.key), 'all').map(renderMatch)}
       <Button label="Ver competición en VPG" secondary onPress={() => { void Linking.openURL(`https://virtualprogaming.com/league/${competition.slug}`); }} />
     </> : <>
-      <Tabs items={[{ key: 'day', label: 'Jornada' }, { key: 'leagues', label: 'Ligas' }, { key: 'relays', label: 'Relámpagos' }]} value={section} select={setSection} />
+      <Tabs items={[{ key: 'day', label: 'Jornada' }, { key: 'leagues', label: 'VPG' }, { key: 'relays', label: 'Relámpagos' }]} value={section} select={setSection} />
       {section === 'day' ? <>
         <Tabs items={periods} value={period} select={setPeriod} />
         <Text accessibilityRole="header" style={uiStyles.cardTitle}>{t(periodHeadings[period])}</Text>
