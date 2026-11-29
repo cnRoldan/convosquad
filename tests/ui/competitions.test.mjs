@@ -215,3 +215,24 @@ test('standings headings stay aligned with fixed and scrolling cells on narrow a
     }
   } finally { await context.close(); }
 });
+
+test('fixture headings distinguish the VPG communities without losing the league or round', async () => {
+  const context = await browser.newContext({ locale: 'es-ES', viewport: { width: 320, height: 700 } });
+  const page = await context.newPage();
+  try {
+    await page.goto(origin + '/competitions-preview');
+    await page.getByRole('button', { name: 'Explorar ejemplo de WABI SABI', exact: true }).click();
+    await page.getByRole('tab', { name: 'Calendario', exact: true }).click();
+    for (const [league, community] of [['CUARTA DIVISION B', 'VPG España'], ['ZERO SILVER', 'VPG ESPAÑA ZERO']]) {
+      const header = page.getByTestId('fixture-heading').filter({ has: page.getByText(league, { exact: true }) }).first();
+      await header.waitFor();
+      const title = await header.getByText(league, { exact: true }).boundingBox();
+      const badge = await header.getByText(community, { exact: true }).boundingBox();
+      const round = await header.getByText(/^Jornada \d+$/).boundingBox();
+      const container = await header.boundingBox();
+      assert.ok(title.x + title.width <= badge.x && badge.x + badge.width <= round.x);
+      assert.ok(round.x + round.width <= container.x + container.width + 1);
+    }
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  } finally { await context.close(); }
+});

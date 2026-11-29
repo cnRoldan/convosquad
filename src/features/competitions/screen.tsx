@@ -27,7 +27,11 @@ function Tabs<T extends string>({ items, value, select }: { items: { key: T; lab
 }
 function FixtureCard({ match, timeZone, onAction, actionLabel = "Ver rival" }: { match: Fixture; timeZone: string | undefined; onAction?: () => void; actionLabel?: string }) {
   return <Card>
-    <View style={styles.row}><Text style={[styles.eyebrow, { flex: 1 }]}>{match.league ?? match.tournament ?? 'VPG'}</Text>{match.round != null ? <Text style={styles.pill}>{t('Jornada {{n}}', { n: match.round })}</Text> : null}</View>
+    <View style={styles.row} testID="fixture-heading">
+      <Text style={[styles.eyebrow, styles.fixtureTitle]}>{match.league ?? match.tournament ?? 'VPG'}</Text>
+      {match.community?.trim() ? <Text style={styles.fixtureCommunity}>{match.community.trim()}</Text> : null}
+      {match.round != null ? <Text style={styles.pill}>{t('Jornada {{n}}', { n: match.round })}</Text> : null}
+    </View>
     <Text style={styles.muted}>{formatDate(match.date, timeZone)} · {timeZone ? t('Hora del club: {{zone}}', { zone: timeZone }) : t('Tu hora local')}</Text>
     <View style={styles.matchup}>
       <View style={styles.team}><TeamBadge name={match.home} logoUrl={match.homeLogoUrl} size={42} /><Text style={styles.teamName}>{match.home}</Text></View>
@@ -229,6 +233,8 @@ function CompetitionsContent({ scope, clubName, clubId, clubTimeZone, preview = 
 }
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  fixtureTitle: { flex: 1, minWidth: 0 },
+  fixtureCommunity: { color: colors.muted, fontSize: 11, fontWeight: '700', flexShrink: 1, maxWidth: '38%', textAlign: 'right' },
   eyebrow: { color: colors.primary, fontSize: 11, letterSpacing: 1, fontWeight: '700' },
   muted: { color: colors.muted, fontSize: 12, lineHeight: 19 }, link: { color: colors.primary, fontWeight: '700' },
   error: { color: colors.danger, fontSize: 14 },
