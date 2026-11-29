@@ -99,14 +99,14 @@ function Standings({ competition, teamSlug, ownLogo, onRival }: { competition: C
 }
 
 const subscribeHydration = () => () => undefined;
-type ScreenProps = { scope: string; clubName: string; preview?: boolean; teamSlug?: string | undefined; exampleMode?: boolean; historyClubId?: string; eaName?: string; eaId?: string; eaMetadata?: EaMetadata | undefined; sourceNotice?: string; discoveryNotice?: string | undefined; discoveryCanRetry?: boolean; discovering?: boolean; onDiscover?: () => void; onChangeEa?: () => void };
+type ScreenProps = { scope: string; clubName: string; preview?: boolean; teamSlug?: string | undefined; exampleMode?: boolean; eaName?: string; eaId?: string; eaMetadata?: EaMetadata | undefined; sourceNotice?: string; discoveryNotice?: string | undefined; discoveryCanRetry?: boolean; discovering?: boolean; onDiscover?: () => void; onChangeEa?: () => void };
 export function CompetitionsScreen(props: ScreenProps) {
   const hydrated = useSyncExternalStore(subscribeHydration, () => true, () => false);
   // Local dates and times must be rendered on the device, not frozen into the static web export.
   if (!hydrated) return <Screen><ActivityIndicator color={colors.primary} /></Screen>;
   return <CompetitionsContent key={props.scope} {...props} />;
 }
-function CompetitionsContent({ scope, clubName, preview = false, teamSlug, exampleMode = false, historyClubId, eaName, eaId, eaMetadata, sourceNotice, discoveryNotice, discoveryCanRetry = false, discovering = false, onDiscover, onChangeEa }: ScreenProps) {
+function CompetitionsContent({ scope, clubName, preview = false, teamSlug, exampleMode = false, eaName, eaId, eaMetadata, sourceNotice, discoveryNotice, discoveryCanRetry = false, discovering = false, onDiscover, onChangeEa }: ScreenProps) {
   useLanguage();
   const [state, setState] = useState<{ slug: string; data?: CompetitionData; error?: string; revision: number } | null>(null);
   const [reload, setReload] = useState(0);
@@ -212,7 +212,6 @@ function CompetitionsContent({ scope, clubName, preview = false, teamSlug, examp
           {onChangeEa ? <Button secondary label="Cambiar club de EA" onPress={onChangeEa} /> : null}
         </>}
       </Card> : null}
-      {historyClubId ? <Button secondary label="Histórico del club" onPress={() => router.push({ pathname: '/club-history', params: { view: 'history', back: '/competitions' } })} /> : null}
       {!preview ? <Button secondary label="Consultar convocatoria" onPress={() => router.push('/call-up')} /> : null}
     </>}
     {data && data.limited ? <Body>{t('VPG devuelve una ventana limitada de partidos. Esta vista puede no incluir todas las competiciones históricas.')}</Body> : null}

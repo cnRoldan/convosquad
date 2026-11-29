@@ -146,7 +146,7 @@ function EaClubContent({ scope, clubId, clubName, admin, preview = false, mode =
         : current.value?.teams.length && !match ? 'Hay varios equipos de VPG asociados. Necesitamos revisar la coincidencia.'
         : !match ? 'Todavía no encontramos un equipo de VPG con este identificador de EA. Volveremos a comprobarlo al actualizar.' : undefined;
       return <CompetitionsScreen scope={`${scope}:${eaId}`} clubName={clubName || link.ea_name} teamSlug={match?.slug} preview={preview}
-        {...(!preview && clubId ? { historyClubId: clubId } : {})} eaName={link.ea_name} eaId={link.ea_club_id} eaMetadata={current?.value?.club}
+        eaName={link.ea_name} eaId={link.ea_club_id} eaMetadata={current?.value?.club}
         discoveryNotice={discoveryNotice} discoveryCanRetry={Boolean(current?.error || current?.value?.incomplete)} discovering={discovering} onDiscover={() => setRevision(value => value + 1)}
         {...(current?.value?.source === 'vpg' ? { sourceNotice: 'EA no está disponible. El identificador de este club se ha comprobado en VPG.' } : {})} />;
     }
@@ -179,7 +179,6 @@ function EaClubContent({ scope, clubId, clubName, admin, preview = false, mode =
 
       {link ? <Button secondary label="Mantener vinculación actual" disabled={saving} onPress={() => { setEditing(false); setError(''); }} /> : null}
     </>}
-    {!preview && mode === 'competitions' ? <Button secondary label="Histórico del club" onPress={() => router.push('/club-history')} /> : null}
     {preview ? <Button secondary label="Explorar ejemplo de WABI SABI" onPress={() => setExampleMode(true)} /> : null}
   </EaPage>;
 }

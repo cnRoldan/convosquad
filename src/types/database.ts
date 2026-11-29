@@ -1925,6 +1925,12 @@ export type Database = {
         };
         Returns: Json;
       };
+      read_club_vpg_awards: {
+        Args: {
+          p_club_id: string;
+        };
+        Returns: Json;
+      };
       read_ea_club_history: {
         Args: {
           p_club_id: string;

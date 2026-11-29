@@ -60,7 +60,7 @@ function useClubRecords(clubId: string) {
   useFocusEffect(useCallback(() => { reload(); }, [reload]));
   return resource;
 }
-export function DashboardClubRecords({ clubId }: { clubId: string }) {
+export function DashboardClubRecords({ clubId, includeHonour = true }: { clubId: string; includeHonour?: boolean }) {
   useLanguage();
   const { session } = useAuth();
   const { activeClub } = useClub();
@@ -70,7 +70,7 @@ export function DashboardClubRecords({ clubId }: { clubId: string }) {
     if (error) throw error;
     return ((data as { vpgHonours?: VpgHonour[] } | null)?.vpgHonours ?? [])[0] ?? null;
   }, [clubId]);
-  const honours = useResource(`dashboard-honours:${session?.user.id}:${clubId}`, loadHonour, Boolean(session));
+  const honours = useResource(`dashboard-honours:${session?.user.id}:${clubId}`, loadHonour, Boolean(session && includeHonour));
   const { reload } = records;
   const { reload: reloadHonours } = honours;
   useFocusEffect(useCallback(() => { reloadHonours(); }, [reloadHonours]));

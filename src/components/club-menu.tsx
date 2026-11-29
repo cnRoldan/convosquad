@@ -100,6 +100,7 @@ export function ClubMenu({ clubId, name, crest }: { clubId: string; name: string
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.list}>
             {item('Estadísticas', { pathname: '/club-history', params: { view: 'stats', back } })}
+            {item('Palmarés y récords', { pathname: '/club-history', params: { view: 'awards', back } })}
             {showPerformance ? item('Valoraciones y rendimiento', '/performance') : null}
             {admin ? <>
               <Text style={styles.group} accessibilityRole="header">{t('Administrar el club')}</Text>

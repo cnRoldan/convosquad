@@ -1270,5 +1270,13 @@
   "Solo se cuentan las porterías a cero que EA acredita a un portero.": "Only clean sheets credited by EA to a goalkeeper count.",
   "Todavía no hay registros verificables de porteros.": "No verified goalkeeper records yet.",
   "El borrador se ajustó a los últimos votos. Revísalo antes de publicar.": "The draft reflects the latest votes. Review it before publishing.",
-  "Han cambiado los votos. Revisa el once antes de publicar.": "Votes have changed. Review the lineup before publishing."
+  "Han cambiado los votos. Revisa el once antes de publicar.": "Votes have changed. Review the lineup before publishing.",
+  "Palmarés y récords": "Honours and records",
+  "Reconocimientos de VPG": "VPG honours",
+  "No se pudieron cargar los reconocimientos de VPG.": "Could not load VPG honours.",
+  "Todavía no hay reconocimientos individuales verificados.": "No verified individual honours yet.",
+  "Once de la Temporada": "Team of the Season",
+  "Once del Mes": "Team of the Month",
+  "Once de la Semana": "Team of the Week",
+  "Ver publicación oficial de VPG": "View official VPG post"
 }

@@ -10,6 +10,7 @@ import { requireSupabase } from '@/lib/supabase';
 import { colors } from '@/theme';
 import { ClubTournamentRecord } from './tournament-record';
 import { ClubRecordDetails } from './dashboard';
+import { ClubAwardsScreen } from './club-awards';
 type Player = { player_id: string; name: string; goals: number | null; assists: number | null; matches: number; mvp: number; rating: number | null };
 type CallRank = { player_id: string; name: string | null; calls: number; starts: number; bench: number };
 type Match = { id: string; type: string; at: string; club: { score?: string; goals?: string }; opponents: { score?: string; goals?: string; details?: { name?: string } }[] };
@@ -17,14 +18,16 @@ type History = { eaClubId: string | null; since: string | null; totalMatches: nu
 const kinds = [{ value: 'all', label: 'Todos los partidos' }, { value: 'friendlyMatch', label: 'Amistosos' }, { value: 'leagueMatch', label: 'Liga de EA' }, { value: 'playoffMatch', label: 'Playoffs de EA' }];
 const sections = [
   { value: 'matches', label: 'Partidos' }, { value: 'players', label: 'Jugadores' },
-  { value: 'calls', label: 'Convocatorias' }, { value: 'honours', label: 'Palmarés' },
+  { value: 'calls', label: 'Convocatorias' },
 ] as const;
 const metrics = [{ value: 'goals', label: 'Goleadores' }, { value: 'assists', label: 'Asistentes' }, { value: 'matches', label: 'Participaciones en EA' }, { value: 'mvp', label: 'MVP' }, { value: 'rating', label: 'Valoración media de EA' }];
 const date = (value: string) => new Date(value).toLocaleString(intlLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 export function ClubHistoryScreen() {
-  useLanguage();
   const { view } = useLocalSearchParams<{ view?: string }>();
-  const stats = view === 'stats';
+  return view === 'awards' ? <ClubAwardsScreen /> : <ClubHistoryContent stats={view === 'stats'} />;
+}
+function ClubHistoryContent({ stats }: { stats: boolean }) {
+  useLanguage();
   const [section, setSection] = useState<(typeof sections)[number]['value']>('matches');
   const { activeClub } = useClub(); const { session, isDemo } = useAuth();
   const clubId = activeClub?.id;
@@ -48,7 +51,7 @@ export function ClubHistoryScreen() {
     {result.isLoading && !data ? <Body>{t('Cargando histórico…')}</Body> : null}
     {data ? <>
       {data.sources.length > 1 ? <Options value={source || data.eaClubId || ''} options={data.sources.map(item => ({ value: item.id, label: `${item.name} · ${item.id}` }))} onChange={value => { setSource(value); setOffset(0); }} /> : null}
-      {(!stats || section === 'honours') && clubId && session ? <ClubTournamentRecord key={`${clubId}:${source || data.eaClubId || ''}`} clubId={clubId} accountId={session.user.id} {...(data.eaClubId ? { eaClubId: data.eaClubId } : {})} /> : null}
+      {!stats && clubId && session ? <ClubTournamentRecord key={`${clubId}:${source || data.eaClubId || ''}`} clubId={clubId} accountId={session.user.id} {...(data.eaClubId ? { eaClubId: data.eaClubId } : {})} /> : null}
       {!stats || section === 'matches' ? <Card title={t('Desde la vinculación')}><Body>{data.since ? date(data.since) : t('Todavía no hay un club de EA vinculado.')}</Body>
         <Body>{t('Partidos guardados: {{n}}', { n: data.totalMatches })}</Body>
         <Body>{data.lastSync ? t('Última sincronización: {{date}}', { date: date(data.lastSync) }) : t('Esperando la primera recogida automática.')}</Body>

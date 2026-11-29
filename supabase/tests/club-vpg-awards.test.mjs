@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import { before, after, test } from 'node:test';
+import { readFile } from 'node:fs/promises';
+import { createTestDatabase, asUser } from '../../scripts/database-test-utils.mjs';
+const users=[1,2,3].map(i=>`91400000-0000-4000-8000-00000000000${i}`);
+let db,club,other;
+const sql='select public.read_club_vpg_awards($1) as awards';
+const read=async(user,id) => (await asUser(db,user,tx=>tx.query(sql,[id]))).rows[0].awards;
+before(async()=>{
+  db=await createTestDatabase();
+  for(const [i,id] of users.entries())await db.query('insert into auth.users(id,raw_user_meta_data) values($1,$2)',[id,{username:`AwardFixture${i}`}]);
+  club=(await asUser(db,users[0],tx=>tx.query("select * from public.create_club('Verified club')"))).rows[0].id;
+  other=(await asUser(db,users[2],tx=>tx.query("select * from public.create_club('Other club')"))).rows[0].id;
+  await db.query("insert into public.club_members(club_id,user_id,role) values($1,$2,'player')",[club,users[1]]);
+});
+after(async()=>{await db?.close();});
+test('verified seasonal award is idempotent, membership-scoped, and independent of the EA link',async()=>{
+  const seed=await readFile(new URL('../maintenance/wabi-sabi-vpg-season-xi.sql',import.meta.url),'utf8');
+  await assert.rejects(db.exec(seed),{code:'P0002'});
+  await db.exec('rollback');
+  await asUser(db,users[0],tx=>tx.query("select public.link_club_ea($1,'16306','Verified EA identity','common-gen5')",[club]));
+  await db.query("insert into private.club_vpg_honours values($1,36786,'quinta-division-d','Quinta División D',11,30,66)",[club]);
+  await db.exec(seed);await db.exec(seed);
+  const items=await read(users[1],club);
+  assert.equal(items.length,1);assert.deepEqual(items[0].players,['MANOLIKO91','K1MBOWX','JD1EGOO','LADEUNQUERA']);
+  assert.equal(items[0].kind,'season_xi');assert.equal(items[0].season,11);
+  assert.equal((await asUser(db,users[1],tx=>tx.query('select public.read_club_tournament_record($1) as record',[club]))).rows[0].record.titles,1);
+  assert.deepEqual(await read(users[2],other),[]);
+  await assert.rejects(read(users[2],club),{code:'42501'});
+  await assert.rejects(asUser(db,null,tx=>tx.query(sql,[club]),'anon'),{code:'42501'});
+  await assert.rejects(asUser(db,users[0],tx=>tx.query('select * from private.club_vpg_player_awards')),{code:'42501'});
+  await asUser(db,users[0],tx=>tx.query("select public.unlink_club_ea($1,'16306')",[club]));
+  assert.deepEqual(await read(users[1],club),items);
+});

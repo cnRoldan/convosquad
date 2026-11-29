@@ -1707,7 +1707,7 @@ test('linking from club settings opens the competitions dashboard with the saved
     await p.getByText('EA está vinculado, pero no se pudo consultar VPG. Tu vinculación se conserva.', { exact: true }).filter({ visible: true }).waitFor();
     assert.equal(await p.getByRole('tab', { name: 'Jornada', exact: true }).count(), 1);
     assert.equal(await p.getByRole('tab', { name: 'Ligas', exact: true }).count(), 1);
-    assert.equal(await p.getByRole('button', { name: 'Histórico del club', exact: true }).count(), 1);
+    assert.equal(await p.getByRole('button', { name: 'Histórico del club', exact: true }).count(), 0);
     assert.equal(await p.getByRole('button', { name: 'Buscar club en EA', exact: true }).count(), 0);
     assert.equal(await p.getByRole('button', { name: 'Desvincular club de EA', exact: true }).count(), 0);
     assert.equal(await p.getByText('No hay partidos en este período', { exact: true }).filter({ visible: true }).count(), 0);
@@ -1919,5 +1919,42 @@ test('Inicio preserves the next call-up, moves the EA link, shows scoped records
     await page.goto(origin+'/competitions');
     await page.getByRole('tab',{name:'Jornada',exact:true}).waitFor();
     assert.equal(await page.getByText('Club de EA vinculado',{exact:true}).filter({visible:true}).count(),0);
+  } finally {await f.close();}
+});
+
+test('menu Palmarés y récords opens the verified VPG XI with its source, separately from Estadísticas', async () => {
+  const f = await fixture({clubRole:'player'});
+  const {page}=f;
+  try {
+    const source='https://pbs.twimg.com/media/HVVNVnXW4AEntZZ.jpg';
+    await page.setViewportSize({width:320,height:690});
+    await page.addInitScript(()=>{window.open=url=>{window.__awardLink=String(url);return null;};});
+    await page.route('**/rest/v1/rpc/read_club_vpg_awards',route=>{
+      assert.equal(route.request().postDataJSON().p_club_id,'00000000-0000-4000-8000-000000000903');
+      return route.fulfill({json:[{id:'season-fixture',kind:'season_xi',league:'Quinta División D',season:11,period:'season',players:['MANOLIKO91','K1MBOWX','JD1EGOO','LADEUNQUERA'],source}]});
+    });
+    await page.route('**/rest/v1/rpc/read_ea_club_history',route=>route.fulfill({json:{sources:[],players:[],matches:[],callUps:[],totalMatches:0}}));
+    const menu=()=>page.getByRole('button',{name:'Abrir menú del club',exact:true}).click();
+    await page.goto(origin+'/home');
+    await menu();
+    await page.getByTestId('club-side-menu').getByRole('button',{name:'Palmarés y récords',exact:true}).click();
+    const mainTabs=async()=>{
+      for(const name of ['Inicio','Plantilla','Convocatoria','Competiciones']) assert.equal(await page.getByRole('tab',{name,exact:true}).count(),1);
+      for(const name of ['Estadísticas','Palmarés y récords','Histórico del club']) assert.equal(await page.getByRole('tab',{name,exact:true}).count(),0);
+    };
+    await page.waitForURL(url=>url.pathname==='/club-history'&&url.searchParams.get('view')==='awards');
+    await mainTabs();
+    await page.getByText('Once de la Temporada',{exact:true}).waitFor();
+    await page.getByText('MANOLIKO91 · K1MBOWX · JD1EGOO · LADEUNQUERA',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    await page.getByRole('button',{name:'Ver publicación oficial de VPG',exact:true}).click();
+    await page.waitForFunction(expected=>window.__awardLink===expected,source);
+    await page.getByRole('button',{name:'Volver',exact:true}).first().click();
+    await page.waitForURL('**/home');
+    await menu();
+    await page.getByTestId('club-side-menu').getByRole('button',{name:'Estadísticas',exact:true}).click();
+    await page.getByRole('tab',{name:'Partidos',exact:true}).waitFor();
+    assert.equal(await page.getByRole('tab',{name:'Palmarés',exact:true}).count(),0);
+    await mainTabs();
   } finally {await f.close();}
 });
