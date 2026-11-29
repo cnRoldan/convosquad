@@ -126,3 +126,57 @@ test('EA search and confirmation show the game crest and exact region code when 
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   } finally { await context.close(); }
 });
+
+test('standings headings stay aligned with fixed and scrolling cells on narrow and wide screens', async () => {
+  const context = await browser.newContext({ locale: 'es-ES', viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  try {
+    await page.goto(origin + '/competitions-preview');
+    await page.getByRole('button', { name: 'Explorar ejemplo de WABI SABI', exact: true }).click();
+    await page.getByRole('tab', { name: 'Ligas', exact: true }).click();
+    await page.getByRole('button', { name: 'Ver clasificación: CUARTA DIVISION B' }).click();
+    await page.getByTestId('standings-metrics-header').waitFor();
+    const measure = () => page.evaluate(() => {
+      const root = id => document.querySelector('[data-testid="' + id + '"]');
+      const bounds = node => {
+        const rect = node.getBoundingClientRect();
+        return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+      };
+      const cells = id => Array.from(root(id).children, bounds);
+      const rows = prefix => Array.from(document.querySelectorAll('[data-testid^="standings-' + prefix + '-"]:not([data-testid$="-header"])'), bounds);
+      return { fixedHeader: cells('standings-fixed-header'), metricHeader: cells('standings-metrics-header'),
+        ownFixed: cells('standings-fixed-wabisabi-eclub'), ownMetrics: cells('standings-metrics-wabisabi-eclub'),
+        fixedRows: rows('fixed'), metricRows: rows('metrics') };
+    });
+    const close = (a, b) => assert.ok(Math.abs(a-b)<=1, `${a} does not align with ${b}`);
+    const align = data => {
+      assert.equal(data.metricHeader.length, 7);
+      assert.equal(data.fixedRows.length, 18);
+      close(data.fixedHeader[2].x, data.ownFixed[2].x); // Equipo and team name, after crest space.
+      close(data.fixedHeader[3].x + data.fixedHeader[3].width, data.ownFixed[3].x + data.ownFixed[3].width); // Pts.
+      data.metricHeader.forEach((header, i) => {
+        close(header.x, data.ownMetrics[i].x);
+        close(header.width, data.ownMetrics[i].width);
+      });
+      data.fixedRows.forEach((row, i) => { close(row.y, data.metricRows[i].y); close(row.height, data.metricRows[i].height); });
+    };
+    for (const width of [320, 390, 1024]) {
+      await page.setViewportSize({ width, height: 780 });
+      await page.waitForFunction(expected => document.querySelector('[data-testid="standings-fixed-header"]')?.getBoundingClientRect().width === expected, width < 370 ? 155 : 192);
+      const scroll = page.getByTestId('standings-scroll');
+      await scroll.evaluate(element => { element.scrollLeft = 0; });
+      align(await measure());
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      if (width < 500) {
+        const before = await measure();
+        assert.ok(await scroll.evaluate(element => { element.scrollLeft = element.scrollWidth; return element.scrollLeft; }) > 0);
+        const after = await measure();
+        align(after);
+        close(before.ownFixed[3].x, after.ownFixed[3].x);
+        assert.ok(after.metricHeader.at(-1).x > after.ownFixed[3].x);
+        const scroller = await scroll.boundingBox();
+        assert.ok(after.metricHeader.at(-1).x + after.metricHeader.at(-1).width <= scroller.x + scroller.width + 1);
+      }
+    }
+  } finally { await context.close(); }
+});

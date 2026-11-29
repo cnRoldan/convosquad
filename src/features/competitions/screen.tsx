@@ -33,19 +33,25 @@ function FixtureCard({ match, onAction, actionLabel = "Ver rival" }: { match: Fi
   </Card>;
 }
 function Standings({ competition, teamSlug, ownLogo, onRival }: { competition: Competition; teamSlug: string; ownLogo?: string | null | undefined; onRival: (row: Standing) => void }) {
-  const compact = useWindowDimensions().width < 370;
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width < 370;
+  const [metricsWidth, setMetricsWidth] = useState(0);
+  const headerHeight = Math.ceil(44 * Math.max(1, fontScale));
+  const rowHeight = Math.ceil(58 * Math.max(1, fontScale));
   if (competition.tableError) return <Body>{t('La clasificación no está disponible. Prueba a actualizar.')}</Body>;
   if (!competition.table.length) return <Body>{t('VPG aún no ha publicado la clasificación.')}</Body>;
   const columns: { key: keyof Standing | 'difference'; label: string }[] = [
     { key: 'played', label: 'PJ' }, { key: 'wins', label: 'V' }, { key: 'draws', label: 'E' }, { key: 'losses', label: 'D' },
     { key: 'goalsFor', label: 'GF' }, { key: 'goalsAgainst', label: 'GC' }, { key: 'difference', label: 'DG' },
   ];
+  // Both header and data use the same widths, even when the viewport is wider than the columns.
+  const cellWidth = Math.max(Math.ceil((compact ? 42 : 45) * Math.max(1, fontScale)), metricsWidth / columns.length);
   return <View>
     <Text style={[styles.muted, { marginBottom: 10 }]}>{t('Desliza las estadísticas para ver todas las columnas.')}</Text>
     <View style={styles.table}>
       <View style={{ width: compact ? 155 : 192 }}>
-        <View style={[styles.tableHeader, styles.fixedRow]}>
-          <Text style={styles.rank}>#</Text><Text style={[styles.muted, styles.tableName]}>{t('Equipo')}</Text>
+        <View testID="standings-fixed-header" style={[styles.tableHeader, styles.fixedRow, { height: headerHeight }]}>
+          <Text style={styles.rank}>#</Text><View style={styles.crestSpace} /><Text style={[styles.muted, styles.tableName]}>{t('Equipo')}</Text>
           <Text style={[styles.points, styles.muted]}>{t('Pts')}</Text>
         </View>
         {competition.table.map(row => {
@@ -59,16 +65,19 @@ function Standings({ competition, teamSlug, ownLogo, onRival }: { competition: C
             </View>
             <Text style={[styles.points, styles.link]}>{row.points}</Text>
           </>;
-          const rowStyle = [styles.tableRow, styles.fixedRow, own && styles.ownRow];
-          return own ? <View key={row.slug} style={rowStyle}>{content}</View>
-            : <Pressable key={row.slug} accessibilityRole="button" accessibilityLabel={t('Ver equipo: {{name}}', { name: row.name })}
+          const rowStyle = [styles.tableRow, styles.fixedRow, { height: rowHeight }, own && styles.ownRow];
+          return own ? <View key={row.slug} testID={`standings-fixed-${row.slug}`} style={rowStyle}>{content}</View>
+            : <Pressable key={row.slug} testID={`standings-fixed-${row.slug}`} accessibilityRole="button" accessibilityLabel={t('Ver equipo: {{name}}', { name: row.name })}
                 onPress={() => onRival(row)} style={rowStyle}>{content}</Pressable>;
         })}
       </View>
-      <ScrollView horizontal style={{ flex: 1 }} showsHorizontalScrollIndicator accessibilityLabel={t('Estadísticas de la clasificación')}>
-        <View><View style={[styles.tableHeader, styles.metricsRow]}>{columns.map(col => <Text key={col.key} style={styles.cell}>{t(col.label)}</Text>)}</View>
-          {competition.table.map(row => <View key={row.slug} style={[styles.tableRow, styles.metricsRow, row.slug === teamSlug && styles.ownRow]}>{columns.map(col =>
-            <Text key={col.key} style={styles.cell}>{col.key === 'difference' ? row.goalsFor - row.goalsAgainst : row[col.key]}</Text>)}</View>)}
+      <ScrollView testID="standings-scroll" horizontal style={styles.tableScroll} onLayout={event => setMetricsWidth(event.nativeEvent.layout.width)} showsHorizontalScrollIndicator accessibilityLabel={t('Estadísticas de la clasificación')}>
+        <View style={{ width: columns.length * cellWidth }}>
+          <View testID="standings-metrics-header" style={[styles.tableHeader, styles.metricsRow, { height: headerHeight }]}>
+            {columns.map(col => <Text key={col.key} style={[styles.cell, { width: cellWidth }]}>{t(col.label)}</Text>)}
+          </View>
+          {competition.table.map(row => <View key={row.slug} testID={`standings-metrics-${row.slug}`} style={[styles.tableRow, styles.metricsRow, { height: rowHeight }, row.slug === teamSlug && styles.ownRow]}>{columns.map(col =>
+            <Text key={col.key} style={[styles.cell, { width: cellWidth }]}>{col.key === 'difference' ? row.goalsFor - row.goalsAgainst : row[col.key]}</Text>)}</View>)}
         </View>
       </ScrollView>
     </View>
@@ -210,15 +219,17 @@ const styles = StyleSheet.create({
   rivalName: { color: colors.text, fontSize: 20, fontWeight: '800' },
   metrics: { flexDirection: 'row', gap: 8 }, metric: { flex: 1, alignItems: 'center', padding: 12, borderRadius: 12, backgroundColor: colors.background }, metricValue: { color: colors.text, fontSize: 24, fontWeight: '800' },
   table: { flexDirection: 'row', borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: colors.border },
-  tableHeader: { backgroundColor: colors.surface, height: 44, justifyContent: 'center', paddingHorizontal: 8 },
-  tableRow: { flexDirection: 'row', alignItems: 'center', height: 58, borderTopWidth: 1, borderColor: colors.border, paddingHorizontal: 8 },
+  tableHeader: { backgroundColor: colors.surface, justifyContent: 'flex-start' },
+  tableRow: { flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderColor: colors.border },
   tableName: { flex: 1, minWidth: 0 }, teamLabel: { color: colors.text, fontSize: 12, fontWeight: '700' },
-  fixedRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 5, borderRightWidth: 1, borderColor: colors.border },
-  metricsRow: { flexDirection: 'row', alignItems: 'center' },
+  fixedRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 5, paddingHorizontal: 8, borderRightWidth: 1, borderColor: colors.border },
+  tableScroll: { flex: 1, minWidth: 0, backgroundColor: colors.background },
+  metricsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start' },
+  crestSpace: { width: 22, flexShrink: 0 },
   rank: { width: 17, color: colors.muted, fontSize: 11 }, points: { width: 29, textAlign: 'right', fontSize: 12 },
   ownLabel: { color: colors.primary, fontSize: 10, fontWeight: '700' },
   nextHeading: { color: colors.muted, fontSize: 15, fontWeight: '700' },
-  cell: { width: 45, textAlign: 'center', color: colors.text, fontSize: 12 },
+  cell: { flexShrink: 0, textAlign: 'center', fontVariant: ['tabular-nums'], color: colors.text, fontSize: 12 },
   ownRow: { backgroundColor: '#243C24' },
   previewNav: { flexDirection: 'row', paddingVertical: 16, borderTopWidth: 1, borderColor: colors.border, marginTop: 10 }, previewNavItem: { flex: 1, alignItems: 'center', gap: 5 },
 });

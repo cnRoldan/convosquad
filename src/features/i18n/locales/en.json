@@ -1245,5 +1245,7 @@
   "Estadísticas de EA disponibles en {{linked}} de {{total}} resultados oficiales.": "EA player stats available for {{linked}} of {{total}} official results.",
   "Jugador de EA": "EA player",
   "{{n}} partidos · {{goals}} goles · {{assists}} asistencias": "{{n}} matches · {{goals}} goals · {{assists}} assists",
-  "1 partido · {{goals}} goles · {{assists}} asistencias": "1 match · {{goals}} goals · {{assists}} assists"
+  "1 partido · {{goals}} goles · {{assists}} asistencias": "1 match · {{goals}} goals · {{assists}} assists",
+  "Ver tabla final en VPG": "View final VPG table",
+  "{{n}} partidos · {{points}} puntos": "{{n}} matches · {{points}} points"
 }

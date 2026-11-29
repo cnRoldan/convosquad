@@ -44,6 +44,20 @@ alter table private.club_tournament_entries enable row level security;
 alter table private.club_tournament_results enable row level security;
 revoke all on private.club_tournament_entries, private.club_tournament_results from public, anon, authenticated, service_role;
 
+-- VPG honours are tied to the continuing club, not a particular EA edition.
+create table private.club_vpg_honours (
+  club_id uuid not null references public.clubs(id) on delete cascade,
+  vpg_team_id integer not null check (vpg_team_id>0),
+  league_slug text not null check (league_slug ~ '^[a-z0-9-]{1,80}$'),
+  league_name text not null check (char_length(trim(league_name)) between 1 and 120),
+  season smallint not null check (season between 1 and 999),
+  played smallint not null check (played>0),
+  points smallint not null check (points>=0),
+  primary key (club_id,vpg_team_id,league_slug,season)
+);
+alter table private.club_vpg_honours enable row level security;
+revoke all on private.club_vpg_honours from public,anon,authenticated,service_role;
+
 create function public.read_club_tournament_record(p_club_id uuid, p_ea_club_id text default null)
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare target text;
@@ -109,8 +123,11 @@ begin
     )
     select jsonb_build_object(
       'eaClubId',target,
-      'titles',(select count(*) from entries where placement=1),
+      'titles',(select count(*) from entries where placement=1)+(select count(*) from private.club_vpg_honours where club_id=p_club_id),
       'tournamentCount',(select count(*) from entries),
+      'vpgHonours',coalesce((select jsonb_agg(jsonb_build_object('id',concat(h.vpg_team_id,':',h.league_slug,':',h.season),
+        'name',h.league_name,'slug',h.league_slug,'season',h.season,'played',h.played,'points',h.points)
+        order by h.season desc,h.league_slug,h.vpg_team_id) from private.club_vpg_honours h where h.club_id=p_club_id),'[]'),
       'officialMatches',(select count(*) from results),
       'officialWins',(select count(*) from results where goals_for>goals_against),
       'officialDraws',(select count(*) from results where goals_for=goals_against),

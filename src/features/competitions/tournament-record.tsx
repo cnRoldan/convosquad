@@ -16,6 +16,7 @@ type Record = {
   playerMatchCoverage?: number;
   officialPlayers?: { id: string; name: string | null; edition: number; platform: string; appearances: number; goals: number | null; assists: number | null }[];
   tournaments: Tournament[];
+  vpgHonours?: { id: string; name: string; slug: string; season: number; played: number; points: number }[];
 };
 const tournamentUrl = /^https:\/\/transferplay\.app\/en\/organizations\/[a-z0-9-]+\/leagues\/[a-z0-9-]+\/[a-z0-9-]+$/;
 const matchUrl = /^https:\/\/transferplay\.app\/en\/matches\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -34,15 +35,24 @@ export function ClubTournamentRecord({ clubId, accountId, eaClubId }: { clubId: 
   useFocusEffect(useCallback(() => { reload(); }, [reload]));
   if (error) return <Card title={t('Palmarés')}><Body>{t('No se pudo cargar el palmarés.')}</Body><Button secondary label="Reintentar" onPress={reload} /></Card>;
   if (isLoading && !data) return <Card title={t('Palmarés')}><Body>{t('Cargando histórico…')}</Body></Card>;
-  if (!data?.tournamentCount) return <Card title={t('Palmarés')}><Body>{t('Todavía no hay torneos verificados para este club de EA.')}</Body></Card>;
+  if (!data || !(data.tournamentCount || data.vpgHonours?.length)) return <Card title={t('Palmarés')}><Body>{t('Todavía no hay torneos verificados para este club de EA.')}</Body></Card>;
+  const vpgHonours = data.vpgHonours ?? [];
   const tournaments = data.tournaments.filter(item => filter === 'all' || item.placement === 1);
   return <>
     <Card title={t('Palmarés')}>
-      <Body>{t('Títulos verificados: {{titles}} · Torneos registrados: {{tournaments}}', { titles: data.titles, tournaments: data.tournamentCount })}</Body>
+      <Body>{t('Títulos verificados: {{titles}} · Torneos registrados: {{tournaments}}', { titles: data.titles, tournaments: data.tournamentCount + vpgHonours.length })}</Body>
       <Options asTabs value={filter} options={[{ value: 'all', label: t('Torneos') }, { value: 'titles', label: t('Solo títulos') }]} onChange={setFilter} />
-      {!tournaments.length ? <Body>{t('No hay títulos en los torneos recientes.')}</Body> : null}
+      {!tournaments.length && !vpgHonours.length ? <Body>{t('No hay títulos en los torneos recientes.')}</Body> : null}
       {data.tournamentCount > data.tournaments.length ? <Body>{t('Se muestran los 25 torneos más recientes.')}</Body> : null}
     </Card>
+    {vpgHonours.map(honour => <Card key={honour.id} title={honour.name}>
+      <Body>VPG España · {t('Temporada {{n}}', { n: honour.season })}</Body>
+      <Text style={styles.placement}>{t('Campeón')}</Text>
+      <Body>{t('{{n}} partidos · {{points}} puntos', { n: honour.played, points: honour.points })}</Body>
+      {/^[a-z0-9-]{1,80}$/.test(honour.slug) && Number.isSafeInteger(honour.season) ? <Button secondary label="Ver tabla final en VPG" onPress={() => {
+        void Linking.openURL(`https://api.virtualprogaming.com/public/leagues/${honour.slug}/table/?season=${honour.season}`).catch(() => undefined);
+      }} /> : null}
+    </Card>)}
     {data.officialMatches ? <Card title={t('Resultados oficiales')}>
       <Body>{t('{{n}} partidos · {{wins}} V · {{draws}} E · {{losses}} D · {{gf}}–{{ga}} en goles', { n: data.officialMatches, wins: data.officialWins, draws: data.officialDraws, losses: data.officialLosses, gf: data.officialGoalsFor, ga: data.officialGoalsAgainst })}</Body>
       <Body>{t('Los resultados oficiales se muestran por separado y no se suman dos veces al histórico de EA.')}</Body>

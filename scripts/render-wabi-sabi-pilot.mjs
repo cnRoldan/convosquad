@@ -82,6 +82,12 @@ begin
   if (titles,loaded,wins,draws,losses,gf,ga) is distinct from (3,21,16,2,3,43,17) then
     raise exception 'Pilot totals do not match the reviewed results';
   end if;
+  -- VPG's completed season 11 table and provider team 36786 were independently checked.
+  insert into private.club_vpg_honours(club_id,vpg_team_id,league_slug,league_name,season,played,points)
+  values(target,36786,'quinta-division-d','Quinta División D',11,30,66)
+  on conflict(club_id,vpg_team_id,league_slug,season) do update
+    set league_name=excluded.league_name,played=excluded.played,points=excluded.points;
+  raise notice 'VPG España: champion, Quinta Division D season 11 (66 points, 30 played).';
   raise notice 'Wabi Sabi FC27: 5 tournaments, % titles, % results; % wins, % draws, % losses; %-% goals.',
     titles,loaded,wins,draws,losses,gf,ga;
 end;

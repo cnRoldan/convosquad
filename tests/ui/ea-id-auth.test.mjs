@@ -1795,7 +1795,8 @@ test('Palmarés shows official tournaments and scores without adding them to the
   await p.route('**/rest/v1/rpc/read_club_tournament_record',route=>{
     assert.equal(route.request().postDataJSON().p_ea_club_id,'16306');
     return route.fulfill({json:{
-      titles:1,tournamentCount:2,officialMatches:3,officialWins:2,officialDraws:0,officialLosses:1,officialGoalsFor:4,officialGoalsAgainst:2,
+      vpgHonours:[{id:'quinta-11',name:'Quinta División D',slug:'quinta-division-d',season:11,played:30,points:66}],
+      titles:2,tournamentCount:2,officialMatches:3,officialWins:2,officialDraws:0,officialLosses:1,officialGoalsFor:4,officialGoalsAgainst:2,
       archive:{matches:2,scored:2,wins:1,draws:1,losses:0,goalsFor:4,goalsAgainst:2,linked:1},
       playerMatchCoverage:1,officialPlayers:[{id:'7',name:'Jugador de prueba',edition:27,platform:'common-gen5',appearances:1,goals:2,assists:null}],
       tournaments:[
@@ -1806,8 +1807,11 @@ test('Palmarés shows official tournaments and scores without adding them to the
   });
   await p.setViewportSize({width:320,height:700});
   await p.goto(origin+'/club-history');
-  await p.getByText('Títulos verificados: 1 · Torneos registrados: 2',{exact:true}).waitFor();
+  await p.getByText('Títulos verificados: 2 · Torneos registrados: 3',{exact:true}).waitFor();
   await p.getByText('Participación',{exact:true}).waitFor();
+  await p.getByText('Quinta División D',{exact:true}).waitFor();
+  await p.getByText('VPG España · Temporada 11',{exact:true}).waitFor();
+  await p.getByText('30 partidos · 66 puntos',{exact:true}).waitFor();
   await p.getByRole('tab',{name:'Solo títulos',exact:true}).click();
   assert.equal(await p.getByText('Relámpago 7/10',{exact:true}).count(),0);
   await p.getByRole('button',{name:'Ver resultados oficiales: Relámpago 1 (26/11)',exact:true}).click();

@@ -46,7 +46,8 @@ test('operator SQL rolls back by default and can apply only to the unique confir
   const counts=async()=> (await db.query(`select
     (select count(*)::int from private.club_tournament_entries) as tournaments,
     (select count(*)::int from private.club_tournament_results) as matches,
-    (select count(*)::int from private.club_tournament_results where ea_archive_id is not null) as linked`)).rows[0];
+    (select count(*)::int from private.club_tournament_results where ea_archive_id is not null) as linked,
+    (select count(*)::int from private.club_vpg_honours) as vpg`)).rows[0];
   const clubWithId=async (name,id)=>(await db.query(
     "insert into public.clubs(name,created_by,trial_ends_at) values($1,$2,now()+interval '7 days') returning id",[name,id])).rows[0].id;
   const attach=(id,ea)=>db.query(`insert into public.club_ea_links(club_id,ea_club_id,platform,ea_name) values($1,$2,'common-gen5','Test EA')`,[id,ea]);
@@ -59,13 +60,19 @@ test('operator SQL rolls back by default and can apply only to the unique confir
     await attach(other,'16306');
     await assert.rejects(db.exec(apply),/Expected exactly the confirmed Wabi Sabi EA link/);
     await db.exec('rollback');
-    assert.deepEqual(await counts(),{tournaments:0,matches:0,linked:0});
+    assert.deepEqual(await counts(),{tournaments:0,matches:0,linked:0,vpg:0});
     await db.query("update public.club_ea_links set ea_club_id='999' where club_id=$1",[other]);
     await db.exec(dry);
-    assert.deepEqual(await counts(),{tournaments:0,matches:0,linked:0});
+    assert.deepEqual(await counts(),{tournaments:0,matches:0,linked:0,vpg:0});
     await db.exec(apply);
     await db.exec(apply);
-    assert.deepEqual(await counts(),{tournaments:5,matches:21,linked:0});
+    assert.deepEqual(await counts(),{tournaments:5,matches:21,linked:0,vpg:1});
     assert.equal((await db.query('select count(*)::int as n from private.club_tournament_entries where club_id=$1',[other])).rows[0].n,0);
+    await db.query("insert into public.club_members(club_id,user_id,role) values($1,$2,'admin')",[target,user]);
+    const record=await asUser(db,user,async tx=>(await tx.query('select public.read_club_tournament_record($1) as record',[target])).rows[0].record);
+    assert.equal(record.titles,4);
+    assert.deepEqual(record.vpgHonours,[{id:'36786:quinta-division-d:11',name:'Quinta División D',slug:'quinta-division-d',season:11,played:30,points:66}]);
+    assert.equal(record.officialMatches,21);
+    assert.equal(record.playerMatchCoverage,0);
   } finally { await db.close(); }
 });
