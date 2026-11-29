@@ -97,8 +97,9 @@ test('EA search and confirmation show the game crest and exact region code when 
     await page.getByLabel('Escudo de Wabi Sabi en EA', { exact: true }).waitFor();
     await page.getByText('Región de EA: Sur de Europa 3 (SEU3)', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Seleccionar este club', exact: true }).click();
-    assert.equal(await page.getByText('Región de EA: Sur de Europa 3 (SEU3)', { exact: true }).count(), 2);
-    assert.equal(await page.getByLabel('Escudo de Wabi Sabi en EA', { exact: true }).count(), 2);
+    assert.equal(await page.getByText('Región de EA: Sur de Europa 3 (SEU3)', { exact: true }).count(), 1);
+    assert.equal(await page.getByLabel('Escudo de Wabi Sabi en EA', { exact: true }).count(), 1);
+    assert.equal(await page.getByRole('textbox', { name: 'Nombre del club en EA', exact: true }).count(), 0);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   } finally { await context.close(); }
 });

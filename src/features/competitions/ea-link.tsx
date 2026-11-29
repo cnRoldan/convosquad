@@ -9,6 +9,8 @@ import { requireSupabase } from '@/lib/supabase';
 import { colors } from '@/theme';
 import { t, useLanguage } from '@/features/i18n/runtime';
 import { CompetitionsScreen } from './screen';
+import { useAuth } from '@/features/auth/auth-context';
+import { invalidateEaLink, useEaLinkRevision } from './link-revision';
 
 type EaClub = EaMetadata & { id: string; name: string; platform: string; stadium: string | null };
 type EaLink = { ea_club_id: string; ea_name: string; platform: string; linked_at?: string };
@@ -26,6 +28,9 @@ function EaPage({ children, embedded }: PropsWithChildren<{ embedded: boolean }>
 export function EaClubCompetitions(props: Props) { return <EaClubContent key={props.scope} {...props} />; }
 function EaClubContent({ scope, clubId, clubName, admin, preview = false, mode = 'competitions', embedded = false }: Props) {
   useLanguage();
+  const { session } = useAuth();
+  const accountId = session?.user.id;
+  const linkGeneration = useEaLinkRevision(accountId, clubId);
   const [query, setQuery] = useState(clubName);
   const [results, setResults] = useState<{ query: string; clubs: EaClub[]; source?: string } | null>(null);
   const [searching, setSearching] = useState(false);
@@ -35,7 +40,6 @@ function EaClubContent({ scope, clubId, clubName, admin, preview = false, mode =
   const [editing, setEditing] = useState(false);
   const [previewLink, setPreviewLink] = useState<EaLink | null>(null);
   const [exampleMode, setExampleMode] = useState(false);
-  const [linkGeneration, setLinkGeneration] = useState(0);
   const [unlinkTarget, setUnlinkTarget] = useState<EaLink | null>(null);
   const [unlinkBusy, setUnlinkBusy] = useState(false);
   const [unlinkError, setUnlinkError] = useState('');
@@ -89,14 +93,16 @@ function EaClubContent({ scope, clubId, clubName, admin, preview = false, mode =
     try {
       if (preview) setPreviewLink({ ea_club_id: selected.id, ea_name: selected.name, platform: selected.platform });
       else {
-        const { error } = await requireSupabase().rpc('link_club_ea', {
+        const { data, error } = await requireSupabase().rpc('link_club_ea', {
           p_club_id: clubId!, p_ea_club_id: selected.id, p_ea_name: selected.name, p_platform: selected.platform,
           ...(link ? { p_expected_ea_id: link.ea_club_id } : {}),
         });
         if (error) throw error;
-        setLinkGeneration(value => value + 1);
+        if (!data || typeof data !== 'object' || Array.isArray(data) || data.ea_club_id !== selected.id) throw new Error('Unconfirmed EA link');
+        invalidateEaLink(accountId, clubId);
       }
-      setEditing(false); setSelected(null); setDiscovery(null); setRevision(value => value + 1);
+      setEditing(false); setSelected(null); setResults(null); setDiscovery(null); setRevision(value => value + 1);
+      if (!preview && mode === 'settings') router.replace('/competitions');
     } catch (cause) {
       if (typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'P4201') { setSelected(null); reloadLink(); }
       setError(typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'P4201'
@@ -111,7 +117,7 @@ function EaClubContent({ scope, clubId, clubName, admin, preview = false, mode =
       else {
         const { error } = await requireSupabase().rpc('unlink_club_ea', { p_club_id: clubId!, p_expected_ea_id: unlinkTarget.ea_club_id });
         if (error) throw error;
-        setLinkGeneration(value => value + 1);
+        invalidateEaLink(accountId, clubId);
       }
       setUnlinkTarget(null); setEditing(false); setSelected(null); setResults(null); setDiscovery(null); setQuery(clubName); setError('');
     } catch (cause) {
@@ -150,6 +156,15 @@ function EaClubContent({ scope, clubId, clubName, admin, preview = false, mode =
       {mode === 'settings' ? unlinkDialog : null}
     </EaPage>;
   }
+  if (selected) return <EaPage embedded={embedded}>
+    {selected ? <ConfirmDialog visible title={t('Confirmar vinculación')}
+        description={t('¿Vincular {{name}} (ID {{id}}) con tu club de ConvoSquad?', { name: selected.name, id: selected.id })}
+        confirmLabel={t('Confirmar vinculación')} busy={saving} onConfirm={() => { void confirm(); }} onCancel={() => { if (!saving) { setSelected(null); setError(''); } }}>
+        <EaIdentity name={selected.name} id={selected.id} metadata={selected} />
+        <Body>{t(preview ? 'Esta demostración no modifica la vinculación de ningún club.' : 'La vinculación estará disponible para todos los miembros del club.')}</Body>
+        {error ? <Text accessibilityRole="alert" style={{ color: colors.danger }}>{t(error)}</Text> : null}
+      </ConfirmDialog> : null}
+  </EaPage>;
   return <EaPage embedded={embedded}>{embedded ? null : <Heading title={t('Vincula tu club de EA')} subtitle={t('Busca tu club para empezar a consultar sus competiciones.')} />}
     {preview ? <Card title={t('VISTA PREVIA')}><Body>{t('Esta demostración no modifica la vinculación de ningún club.')}</Body></Card> : null}
     {!admin && !preview ? <Card><Body>{t('Un capitán debe vincular el club de EA. Después todos los miembros podrán ver las competiciones.')}</Body><Button secondary label="Actualizar" onPress={reloadLink} /></Card> : <>
@@ -160,8 +175,8 @@ function EaClubContent({ scope, clubId, clubName, admin, preview = false, mode =
       {error ? <Text accessibilityRole="alert" style={{ color: colors.danger }}>{t(error)}</Text> : null}
       {results?.source === 'vpg' ? <Card title={t('Consulta directa de EA no disponible')}><Body>{t('Mostramos clubes publicados por VPG con identificador de EA. Otros clubes pueden no aparecer.')}</Body></Card> : null}
       {results && !results.clubs.length ? <Body>{t(results.source === 'vpg' ? 'No se encontraron clubes en la alternativa de VPG. Puedes volver a intentarlo más tarde.' : 'No se encontraron clubes. Prueba el nombre tal como aparece en EA, incluidos los espacios.')}</Body> : null}
-      {results?.clubs.map(club => <Card key={club.id}><EaIdentity name={club.name} id={club.id} metadata={club} /><Body>{t('PS5 · Xbox Series X|S · PC')}</Body><Button secondary label={selected?.id === club.id ? 'Club seleccionado' : 'Seleccionar este club'} disabled={saving} onPress={() => setSelected(club)} /></Card>)}
-      {selected ? <Card title={t('Confirmar vinculación')}><EaIdentity name={selected.name} id={selected.id} metadata={selected} /><Body>{t('¿Vincular {{name}} (ID {{id}}) con tu club de ConvoSquad?', { name: selected.name, id: selected.id })}</Body><Body>{t(preview ? 'Esta demostración no modifica la vinculación de ningún club.' : 'La vinculación estará disponible para todos los miembros del club.')}</Body><Button label={saving ? 'Guardando…' : 'Confirmar vinculación'} disabled={saving} onPress={() => { void confirm(); }} /><Button secondary label="Cancelar" disabled={saving} onPress={() => setSelected(null)} /></Card> : null}
+      {results?.clubs.map(club => <Card key={club.id}><EaIdentity name={club.name} id={club.id} metadata={club} /><Body>{t('PS5 · Xbox Series X|S · PC')}</Body><Button secondary label="Seleccionar este club" disabled={saving} onPress={() => { setSelected(club); setError(''); }} /></Card>)}
+
       {link ? <Button secondary label="Mantener vinculación actual" disabled={saving} onPress={() => { setEditing(false); setError(''); }} /> : null}
     </>}
     {!preview && mode === 'competitions' ? <Button secondary label="Histórico del club" onPress={() => router.push('/club-history')} /> : null}

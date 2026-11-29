@@ -73,3 +73,7 @@ La gestión de la vinculación (cambiar/desvincular y modal) se muestra exclusiv
 ### Panel tras vincular EA
 
 Al confirmar se conserva el ID EA en la vinculación compartida. Competiciones abre siempre el panel del club vinculado con Jornada, Ligas e Histórico, incluso mientras identifica su equipo en VPG o si esa consulta falla. En esos casos se indica el estado y se puede reintentar; no se presentan ventanas aún no consultadas como calendarios vacíos. Un fallo de red al volver a identificar VPG conserva la asociación previamente comprobada y los datos ya cargados. La gestión del vínculo continúa exclusivamente en Editar información.
+
+### Confirmación visible y actualización compartida
+
+Seleccionar un resultado oculta el buscador y la lista y abre un modal centrado. Solo se puede confirmar o cancelar; el guardado permanece bloqueado hasta recibir una respuesta válida con el ID elegido. Un error mantiene el modal sin anunciar una vinculación inexistente. Tras confirmar desde Editar información se abre Competiciones automáticamente. Las mutaciones invalidan las lecturas de ambas pantallas, por cuenta y club, incluidas las pestañas que ya estaban montadas. La vista previa pública sigue sin guardar vínculos reales.
