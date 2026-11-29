@@ -2077,3 +2077,60 @@ test('ordinary members can view the active captain names, without management act
     await page.waitForURL('**/home');
   } finally { await f.close(); }
 });
+
+for (const state of ['premium', 'free', 'error']) {
+  test(`Total por jugador only shows the Prémium modal after an explicit denial (${state})`, async () => {
+    const f = await fixture({clubRole:'admin'});
+    const {page}=f;
+    let grant;
+    const waiting = new Promise(resolve => { grant = resolve; });
+    let checks=0, totals=0;
+    try {
+      await page.addInitScript(() => {
+        window.__premiumModalSeen = false;
+        const observer = new MutationObserver(() => {
+          if (document.body?.textContent?.includes('⭐ Funcionalidad Prémium')) window.__premiumModalSeen = true;
+        });
+        observer.observe(document, {childList:true, characterData:true, subtree:true});
+      });
+      await page.route(/\/rest\/v1\/rpc\/list_call_up_history(?:_ratings)?$/,route=>route.fulfill({json:[]}));
+      await page.route('**/rest/v1/rpc/read_club_premium',async route=>{
+        checks++;
+        assert.equal(route.request().postDataJSON().p_club_id,'00000000-0000-4000-8000-000000000903');
+        await waiting;
+        if(state==='error' && checks===1) return route.fulfill({status:503,json:{message:'Temporary failure'}});
+        return route.fulfill({json:state!=='free'});
+      });
+      await page.route('**/rest/v1/rpc/get_call_up_player_totals',route=>{
+        totals++;
+        return route.fulfill({json:[{player_id:'history-player',player_name:'Historial Uno',available_count:3,backup_count:1,total_call_ups:4,substitute_count:1,pending_non_backup_count:0,longest_unavailable_streak:0,average_response_seconds:60}]});
+      });
+      await page.goto(origin+'/call-up-history');
+      await page.getByRole('button',{name:'Total por jugador',exact:true}).click();
+      await page.getByText('Comprobando acceso Prémium…',{exact:true}).waitFor();
+      const modal=page.getByText('⭐ Funcionalidad Prémium',{exact:true});
+      assert.equal(await modal.count(),0);
+      assert.equal(totals,0);
+      grant();
+      if(state==='free') {
+        await modal.waitFor();
+        assert.equal(totals,0);
+        assert.equal(checks,1);
+        await page.getByRole('button',{name:'Regresar',exact:true}).click();
+        await page.waitForURL('**/call-up-history');
+        return;
+      }
+      if(state==='error') {
+        await page.getByText('No se pudo comprobar el acceso Prémium.',{exact:true}).waitFor();
+        assert.equal(await modal.count(),0);
+        assert.equal(totals,0);
+        await page.getByRole('button',{name:'Reintentar',exact:true}).click();
+      }
+      await page.getByText('Historial Uno',{exact:true}).waitFor();
+      await page.getByText('Disponibilidad: 4 de 4',{exact:true}).waitFor();
+      assert.equal(await page.evaluate(()=>window.__premiumModalSeen),false);
+      assert.equal(checks,state==='premium'?1:2);
+      assert.equal(totals,1,'rendering the data must not restart either request');
+    } finally { grant(); await f.close(); }
+  });
+}
