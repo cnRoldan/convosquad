@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadVpg } from '../netlify/functions/vpg.mjs';
 import { fixturesForPeriod } from '../src/features/competitions/model.ts';
+import { isVpgLogoUrl, teamInitials, vpgLogoUrl } from '../src/features/competitions/vpg-logo.mjs';
 
 test('local day and rolling week include completed matches and use half-open calendar boundaries', () => {
   const now = new Date(2026, 10, 28, 22);
@@ -40,4 +41,57 @@ test('a failed table does not erase the calendar or other leagues; invalid slugs
   let fetched = false;
   await assert.rejects(loadVpg('../admin', async () => { fetched = true; }), /INVALID_TEAM/);
   assert.equal(fetched, false);
+});
+
+
+test('VPG logos use official object IDs, fill the same opponent across feeds, and require no extra API requests', async () => {
+  const paths = [];
+  const commonMatch = { datetime: '2026-11-30T22:00:00Z', home_id: 1, away_id: 2, home_name: 'Wabi', away_name: 'Same name', home_slug: 'wabi', away_slug: 'rival', league_slug: 'normal', season: 12 };
+  const data = await loadVpg('wabi', async url => {
+    const parsed = new URL(url); paths.push(parsed.pathname + parsed.search);
+    if (parsed.pathname.endsWith('/teams/wabi/')) return Response.json({ id: 1, name: 'Wabi', logo_id: 'wabi_7' });
+    if (parsed.pathname.endsWith('/teams/wabi/matches/')) return Response.json({
+      data: parsed.searchParams.get('match_status') === 'scheduled' ? [
+        { ...commonMatch, id: 1, status: 'scheduled', away_logo: 'rival-id' },
+        { ...commonMatch, id: 2, status: 'scheduled', away_id: 3, away_slug: 'table-only', away_logo: 'https://attacker.invalid/badge.png' },
+        { ...commonMatch, id: 3, status: 'scheduled', away_id: 4, away_slug: 'no-logo' },
+      ] : [{ ...commonMatch, id: 1, status: 'complete' }],
+    });
+    return Response.json([
+      { team_name: 'Wabi', team_slug: 'wabi' },
+      { team_name: 'Same name', team_slug: 'rival' },
+      { team_name: 'Same name', team_slug: 'table-only', team_logo: 'team-badges/example.png' },
+      { team_name: 'Same name', team_slug: 'no-logo', team_logo: '../outside' },
+    ]);
+  });
+  const [first, second, missing] = data.matches;
+  assert.equal(first.status, 'complete');
+  assert.equal(data.team.logoUrl, 'https://virtualprogaming.com/cdn-cgi/imagedelivery/cl8ocWLdmZDs72LEaQYaYw/wabi_7/smThumb');
+  assert.equal(first.homeLogoUrl, data.team.logoUrl, 'club detail fills an omitted home logo');
+  assert.equal(first.awayLogoUrl, vpgLogoUrl('rival-id'), 'deduplication preserves the first feed’s valid logo');
+  assert.equal(second.awayLogoUrl, vpgLogoUrl('team-badges/example.png'), 'table fills the match’s untrusted logo');
+  assert.equal(missing.awayLogoUrl, null, 'same display name is not manual identity matching');
+  assert.deepEqual(data.competitions[0].table.map(row => row.logoUrl), [
+    data.team.logoUrl, first.awayLogoUrl, second.awayLogoUrl, null,
+  ]);
+  assert.equal(paths.length, 4, 'uses only the club, two match feeds, and standings');
+});
+
+test('only canonical VPG image URLs render and otherwise the badge uses readable initials', () => {
+  for (const input of [null, '', '../../outside', 'team/../outside', '//evil.test/x', 'https://evil.test/pixel', 'a?tracking=1', 'a#fragment', 'a%2Fb', 'a' + String.fromCharCode(92) + 'b', 'a' + String.fromCharCode(10), {}]) {
+    assert.equal(vpgLogoUrl(input), null);
+  }
+  const crest = vpgLogoUrl('team_123');
+  assert.equal(isVpgLogoUrl(crest), true);
+  for (const input of [
+    crest.replace('https:', 'http:'), crest.replace('virtualprogaming.com/', 'virtualprogaming.com.evil.test/'),
+    crest.replace('virtualprogaming.com/', 'virtualprogaming.com@evil.test/'), crest + '?campaign=test',
+    crest.replace('team_123', '../other'), crest.replace('smThumb', 'public'),
+  ]) {
+    assert.equal(isVpgLogoUrl(input), false);
+  }
+  assert.equal(teamInitials('  WABI SABI  '), 'WS');
+  assert.equal(teamInitials('Águilas'), 'ÁG');
+  assert.equal(teamInitials('R10 ESPORTS'), 'RE');
+  assert.equal(teamInitials('★★'), '—');
 });

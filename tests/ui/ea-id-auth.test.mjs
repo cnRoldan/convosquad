@@ -1541,7 +1541,7 @@ test('captain explicitly confirms an EA club and the shared link is read back on
  await p.route('**/.netlify/functions/ea-clubs?*',route=>{const url=new URL(route.request().url());return route.fulfill({json:url.searchParams.has('q')?{clubs:[{id:'16306',name:'Wabi Sabi',platform:'common-gen5',stadium:'Siempre Wabi'}]}:{club:{id:'16306',name:'Wabi Sabi',platform:'common-gen5'},teams:[],incomplete:false}});});
  await p.goto(origin+'/competitions');await p.getByRole('textbox',{name:'Nombre del club en EA',exact:true}).fill('Wabi Sabi');
  await p.getByRole('button',{name:'Buscar club en EA',exact:true}).click();await p.getByRole('button',{name:'Seleccionar este club',exact:true}).click();assert.equal(writes.length,0);
- await p.getByRole('button',{name:'Confirmar vinculación',exact:true}).click();await p.getByText('La vinculación está compartida con los miembros del club.',{exact:true}).waitFor();
+ await p.getByRole('button',{name:'Confirmar vinculación',exact:true}).click();await p.getByRole('button',{name:/Club de EA vinculado/}).click();await p.getByText('La vinculación está compartida con los miembros del club.',{exact:true}).waitFor();
  assert.equal(writes.length,1);assert.equal(writes[0].p_club_id,'00000000-0000-4000-8000-000000000903');assert.equal(writes[0].p_ea_club_id,'16306');
  await p.reload();await p.getByText('Club de EA vinculado',{exact:true}).waitFor();assert.equal(await p.getByRole('textbox',{name:'Nombre del club en EA',exact:true}).count(),0);assert.equal(writes.length,1);
  }finally{await f.close();}
@@ -1714,7 +1714,7 @@ test('linking from club settings opens the competitions dashboard with the saved
     await p.getByText('EA está vinculado, pero no se pudo consultar VPG. Tu vinculación se conserva.', { exact: true }).filter({ visible: true }).waitFor();
     await p.getByRole('button', { name: 'Ver clasificación: CUARTA DIVISION B', exact: true }).click();
     await p.getByText('Desliza las estadísticas para ver todas las columnas.', { exact: true }).filter({ visible: true }).waitFor();
-    assert.equal(await p.getByRole('button', { name: /^Ver equipo:/ }).count(), 18);
+    assert.equal(await p.getByRole('button', { name: /^Ver equipo:/ }).count(), 17);
     assert.equal(writes.length, 1, 'reading competitions never relinks the club');
     await p.setViewportSize({ width: 320, height: 700 });
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
@@ -1738,5 +1738,42 @@ test('EA confirmation cannot leave the dialog or show a linked club until the se
     assert.equal(await p.getByText('Club de EA vinculado', { exact: true }).count(), 0);
     await p.getByRole('button', { name: 'Cancelar', exact: true }).click();
     await p.getByRole('button', { name: 'Buscar club en EA', exact: true }).waitFor();
+  } finally { await f.close(); }
+});
+
+test('Hoy muestra todos los partidos del club de ese día, incluidos los ya disputados', async () => {
+  const f=await fixture({clubRole:'player'});
+  const sample=JSON.parse(readFileSync('src/features/competitions/example.json','utf8'));
+  const [m]=sample.matches;
+  const match=(id, date, status, away, league)=>({...m,id,date,status,away,league,awaySlug:`rival-${id}`,homeScore:status==='complete'?2:null,awayScore:status==='complete'?1:null});
+  sample.matches=[
+    match(4,'2026-11-30T22:40:00Z','scheduled','Rival tarde hoy','Liga B'),
+    match(5,'2026-12-01T17:00:00Z','scheduled','Rival de mañana','Liga B'),
+    match(2,'2026-11-30T18:00:00Z','complete','Rival ya jugado','Liga A'),
+    match(3,'2026-11-30T19:00:00Z','scheduled','Rival pronto hoy','Liga A'),
+  ];
+  const logoRoot='https://virtualprogaming.com/cdn-cgi/imagedelivery/cl8ocWLdmZDs72LEaQYaYw/';
+  sample.matches[0].awayLogoUrl=logoRoot+'logo-unavailable/smThumb';
+  sample.matches[2].awayLogoUrl=logoRoot+'logo-available/smThumb';
+  try {
+    const p=f.page;
+    await p.route(logoRoot+'**',route=>route.request().url().includes('logo-unavailable')
+      ? route.fulfill({status:404,body:'not found'}) : route.fulfill({path:path.resolve('assets/images/icon.png'),contentType:'image/png'}));
+    await p.clock.install({time:new Date('2026-11-30T18:30:00Z')});
+    await p.route('**/rest/v1/rpc/read_club_ea_link',r=>r.fulfill({json:{ea_club_id:'16306',ea_name:'Wabi Sabi',platform:'common-gen5'}}));
+    await p.route('**/.netlify/functions/ea-clubs?*',r=>r.fulfill({json:{club:{id:'16306',name:'Wabi Sabi',platform:'common-gen5'},teams:[sample.team],incomplete:false}}));
+    await p.route('**/.netlify/functions/vpg?*',r=>r.fulfill({json:sample}));
+    await p.goto(origin+'/competitions');
+    await p.getByText('Rival tarde hoy',{exact:true}).waitFor();
+    const today=await p.getByText(/^Rival (ya jugado|pronto hoy|tarde hoy)$/).allTextContents();
+    assert.deepEqual(today,['Rival ya jugado','Rival pronto hoy','Rival tarde hoy']);
+    assert.equal(await p.getByText('Rival de mañana',{exact:true}).count(),0);
+    assert.equal(await p.getByText('Próximo partido',{exact:true}).count(),0);
+    assert.equal(await p.getByText('2 – 1',{exact:true}).count(),1);
+    await p.waitForFunction(url=>[...document.images].some(image=>image.src===url && image.naturalWidth>0),logoRoot+'logo-available/smThumb');
+    await p.getByText('RT',{exact:true}).waitFor();
+    assert.equal(await p.getByRole('tab',{name:'Hoy',exact:true}).getAttribute('aria-selected'),'true');
+    await p.getByRole('tab',{name:'Esta semana',exact:true}).click();
+    await p.getByText('Rival de mañana',{exact:true}).waitFor();
   } finally { await f.close(); }
 });

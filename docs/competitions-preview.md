@@ -77,3 +77,11 @@ Al confirmar se conserva el ID EA en la vinculación compartida. Competiciones a
 ### Confirmación visible y actualización compartida
 
 Seleccionar un resultado oculta el buscador y la lista y abre un modal centrado. Solo se puede confirmar o cancelar; el guardado permanece bloqueado hasta recibir una respuesta válida con el ID elegido. Un error mantiene el modal sin anunciar una vinculación inexistente. Tras confirmar desde Editar información se abre Competiciones automáticamente. Las mutaciones invalidan las lecturas de ambas pantallas, por cuenta y club, incluidas las pestañas que ya estaban montadas. La vista previa pública sigue sin guardar vínculos reales.
+
+## Lectura de la jornada en móvil
+
+En Jornada → Hoy se muestran, por hora local y en orden cronológico, todos los partidos del club de ese día que devuelve VPG: tanto los programados como los disputados, aunque sean de competiciones diferentes. Sólo si hoy está vacío se ofrece el próximo encuentro. La vinculación EA se puede desplegar al final de Jornada o Ligas y no ocupa espacio al abrir la clasificación o un rival.
+
+En la clasificación, el nombre, el escudo y los puntos quedan fijos al deslizar el resto de métricas; «Tu club» identifica la fila sin depender del color. En los enfrentamientos del rival, «Ver competición» abre esa liga y no se muestra si el calendario no trae una liga accesible.
+
+Los escudos usan los identificadores publicados por VPG en el equipo, los partidos y la clasificación, con el mismo destino HTTPS de imágenes de su web. Se reutilizan por slug exacto sin añadir peticiones a la API de competiciones. Si falta el identificador o no carga la imagen, se conservan las iniciales.

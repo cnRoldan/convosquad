@@ -17,7 +17,7 @@ before(async () => {
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   origin = `http://127.0.0.1:${server.address().port}`;
-  browser = await chromium.launch({ headless: true, executablePath: '/usr/bin/chromium', args: ['--no-sandbox'] });
+  browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || '/usr/bin/chromium', args: ['--no-sandbox'] });
 });
 after(async () => { await browser?.close(); await new Promise(resolve => server?.close(resolve)); });
 test('mobile preview shows matchday, full standings and opponent without page overflow', async () => {
@@ -29,7 +29,7 @@ test('mobile preview shows matchday, full standings and opponent without page ov
     await page.getByRole('button', { name: 'Explorar ejemplo de WABI SABI', exact: true }).click();
     await page.getByText('Jornada de hoy', { exact: true }).waitFor();
     await page.getByText('Próximo partido', { exact: true }).waitFor();
-    assert.equal(await page.getByText('No hay partidos en este período', { exact: true }).count(), 1);
+    assert.equal(await page.getByText('No hay partidos en este período', { exact: true }).count(), 0);
     await page.getByRole('tab', { name: 'Esta semana', exact: true }).click();
     assert.ok(await page.getByRole('button', { name: 'Ver rival →' }).count() >= 2);
     mkdirSync('/workspace/shared/competitions-preview', { recursive: true });
@@ -37,13 +37,17 @@ test('mobile preview shows matchday, full standings and opponent without page ov
     await page.getByRole('tab', { name: 'Ligas', exact: true }).click();
     await page.getByRole('button', { name: 'Ver clasificación: CUARTA DIVISION B' }).click();
     await page.getByText('Desliza las estadísticas para ver todas las columnas.', { exact: true }).waitFor();
-    assert.equal(await page.getByRole('button', { name: /^Ver equipo:/ }).count(), 18);
+    assert.equal(await page.getByRole('button', { name: /^Ver equipo:/ }).count(), 17);
+    assert.equal(await page.getByText('Tu club', { exact: true }).count(), 1);
     await page.setViewportSize({ width: 320, height: 700 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await page.screenshot({ path: '/workspace/shared/competitions-preview/clasificacion.png' });
     await page.getByRole('button', { name: 'Ver equipo: R10 ESPORTS', exact: true }).click();
     await page.getByText('El rival', { exact: true }).waitFor();
     await page.getByText('Partidos contra nuestro club', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Ver rival →' }).count(), 0);
+    await page.getByRole('button', { name: 'Ver competición →', exact: true }).first().click();
+    await page.getByRole('tab', { name: 'Clasificación', exact: true }).waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
@@ -88,7 +92,7 @@ test('EA search requires explicit confirmation, discovers VPG and keeps cached d
 test('EA search and confirmation show the game crest and exact region code when provided', async () => {
   const context = await browser.newContext({ locale: 'es-ES', viewport: { width: 320, height: 700 } }); const page = await context.newPage();
   const crestUrl = 'https://eafc24.content.easports.com/fifa/fltOnlineAssets/24B23FDE-7835-41C2-87A2-F453DFDB2E82/2024/fcweb/crests/256x256/l99160628.png';
-  await page.route('https://eafc24.content.easports.com/**', route => route.fulfill({ path: '/workspace/convosquad/assets/images/icon.png', contentType: 'image/png' }));
+  await page.route('https://eafc24.content.easports.com/**', route => route.fulfill({ path: path.resolve('assets/images/icon.png'), contentType: 'image/png' }));
   await page.route('**/.netlify/functions/ea-clubs?*', route => route.fulfill({ json: { source: 'ea', clubs: [{ id: '16306', name: 'Wabi Sabi', platform: 'common-gen5', stadium: 'Siempre Wabi', crestUrl, regionCode: 'SEU3', regionId: '1397052723' }] } }));
   try {
     await page.goto(origin + '/competitions-preview');
