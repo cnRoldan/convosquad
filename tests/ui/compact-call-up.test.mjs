@@ -567,6 +567,7 @@ test('reiniciar pide confirmación, cancelar no escribe y confirmar elimina voto
     await page.getByRole('button', {name: 'Administrar convocatoria', exact: true}).click();
     await page.getByRole('button', {name: 'Reiniciar convocatoria', exact: true}).click();
     await page.getByText(/¿Deseas reiniciar la convocatoria\? Se eliminarán los votos sin «Mantener decisión» activo/).waitFor();
+    assert.equal(await page.getByText('Las pruebas y ayudas tendrán que confirmarse de nuevo.',{exact:true}).count(),1);
     await page.getByRole('button', {name: 'Cancelar', exact: true}).click();
     assert.equal(f.data.restarts, 0);
     await page.getByRole('button', {name: 'Reiniciar convocatoria', exact: true}).click();
@@ -862,6 +863,7 @@ test('editar convocatoria: panel largo desplaza hasta valoración y botones sin 
   const {page}=f;await page.setViewportSize({width:320,height:568});
   await page.getByRole('button',{name:'Administrar convocatoria',exact:true}).click();
   await page.getByRole('button',{name:'Modificar fecha y hora',exact:true}).click();
+    assert.equal(await page.getByText('Si cambias el día, tendrás que volver a confirmar las pruebas y ayudas.',{exact:true}).count(),1);
   await page.getByLabel('Habilitar valoración de jugadores',{exact:true}).click();
   await page.getByLabel('Hora de finalización (HH:mm)',{exact:true}).fill('23:55');
   const cancel=page.getByRole('button',{name:'Cancelar',exact:true});await cancel.scrollIntoViewIfNeeded();
