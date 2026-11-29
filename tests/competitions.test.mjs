@@ -12,6 +12,20 @@ test('local day and rolling week include completed matches and use half-open cal
   assert.deepEqual(fixturesForPeriod(matches, 'week', now).map(m => m.id), [2, 3]);
   assert.deepEqual(fixturesForPeriod(matches, 'all', now).map(m => m.id), [1, 2, 3, 4]);
 });
+test('club time zones define the calendar independently of device time and handle the fall DST transition', () => {
+  const fixture = (id, date) => ({ id, date });
+  const midnight = [fixture(1,'2026-11-29T22:40:00Z'), fixture(2,'2026-11-30T21:40:00Z'), fixture(3,'2026-11-30T22:20:00Z')];
+  const now = new Date('2026-11-30T04:30:00Z');
+  assert.deepEqual(fixturesForPeriod(midnight,'today',now,'Europe/Madrid').map(m => m.id),[2,3]);
+  assert.deepEqual(fixturesForPeriod(midnight,'today',now,'America/New_York').map(m => m.id),[1]);
+  const transition = [
+    fixture(0,'2026-10-24T21:59:59Z'), fixture(1,'2026-10-24T22:00:00Z'),
+    fixture(2,'2026-10-25T22:59:59Z'), fixture(3,'2026-10-25T23:00:00Z'), fixture(4,'2026-10-31T23:00:00Z'),
+  ];
+  const sunday = new Date('2026-10-25T12:00:00Z');
+  assert.deepEqual(fixturesForPeriod(transition,'today',sunday,'Europe/Madrid').map(m => m.id),[1,2]);
+  assert.deepEqual(fixturesForPeriod(transition,'week',sunday,'Europe/Madrid').map(m => m.id),[1,2,3]);
+});
 function upstream({ thirdLeague = false, tableFailure = false } = {}) {
   const paths = [];
   const match = (id, league, season, status = 'scheduled') => ({ id, datetime: '2026-11-30T22:00:00Z', home_id: 1, away_id: 2, home_name: 'Wabi', away_name: 'Rival', home_slug: 'wabi', away_slug: 'rival', home_score: 0, away_score: 0, status, league_slug: league, league_name: league, community_name: 'VPG', season, match_day: 1 });

@@ -87,3 +87,7 @@ En la clasificación, el nombre, el escudo y los puntos quedan fijos al deslizar
 Los escudos usan los identificadores publicados por VPG en el equipo, los partidos y la clasificación, con el mismo destino HTTPS de imágenes de su web. Se reutilizan por slug exacto sin añadir peticiones a la API de competiciones. Si falta el identificador o no carga la imagen, se conservan las iniciales.
 
 La pantalla utiliza las tarjetas, botones secundarios, filtros y botón de vuelta compartidos con Plantilla, Convocatoria y el Histórico del club. Se actualiza al deslizar hacia abajo desde arriba en móvil (también en la web táctil); mantiene su actualización periódica automática y solo ofrece «Reintentar» ante fallos de carga.
+
+## Hora de la jornada
+
+En Competiciones de un club registrado, «Hoy» y «Esta semana» siguen la zona horaria configurada del club. Las fechas y horas de los partidos usan esa misma zona y la tarjeta la identifica. La vista previa sin un club seleccionado sigue usando la hora local del dispositivo. El filtro usa la fecha del inicio programado de cada partido, no reúne automáticamente encuentros de fechas distintas solo por compartir el número de jornada del organizador.

@@ -25,11 +25,11 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await new Promise(resolve => server?.close(resolve)); });
 
-async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRoster = false, logoutFailure = false, deletionBlocked = false, deletionRace = false, confirmed = true, available = true, clubRole = null, creator = false, wrongPassword = false, failCrestUploadOnce = false, rosterTrials = false, failTrialContacts = false, failTrialPromotion = false, performance = false, ratingFuture = false, ratingAgeHours = 1, multipleRatingCalls = false, ratingConflict = false, ratingsVisibility = 'captains', seedRatings = false, pendingJoinRequests = false, ratingAvailability = ['available', 'available'], ratingStarters = [0,1], ratingPublished = true, browserLanguage = 'es-ES', profileLanguage = null, renameAccount = false, renameError = null, inactiveLinkedPlayer = false, staleUnlinkOnce = false, hasTouch = false } = {}) {
-  const context = await browser.newContext({ locale: browserLanguage, viewport: { width: 390, height: 844 }, hasTouch });
+async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRoster = false, logoutFailure = false, deletionBlocked = false, deletionRace = false, confirmed = true, available = true, clubRole = null, creator = false, wrongPassword = false, failCrestUploadOnce = false, rosterTrials = false, failTrialContacts = false, failTrialPromotion = false, performance = false, ratingFuture = false, ratingAgeHours = 1, multipleRatingCalls = false, ratingConflict = false, ratingsVisibility = 'captains', seedRatings = false, pendingJoinRequests = false, ratingAvailability = ['available', 'available'], ratingStarters = [0,1], ratingPublished = true, browserLanguage = 'es-ES', profileLanguage = null, renameAccount = false, renameError = null, inactiveLinkedPlayer = false, staleUnlinkOnce = false, hasTouch = false, timezoneId, clubTimeZone = 'UTC' } = {}) {
+  const context = await browser.newContext({ locale: browserLanguage, viewport: { width: 390, height: 844 }, hasTouch, ...(timezoneId ? { timezoneId } : {}) });
   const userId = '00000000-0000-4000-8000-000000000901';
   const candidateId = '00000000-0000-4000-8000-000000000902';
-  const club = { id: '00000000-0000-4000-8000-000000000903', name: 'Club de prueba', timezone: 'UTC', ratings_visibility: ratingsVisibility, created_by: creator ? userId : '00000000-0000-4000-8000-000000000904', reminder_minutes: null };
+  const club = { id: '00000000-0000-4000-8000-000000000903', name: 'Club de prueba', timezone: clubTimeZone, ratings_visibility: ratingsVisibility, created_by: creator ? userId : '00000000-0000-4000-8000-000000000904', reminder_minutes: null };
   const accounts = [
     { id: 'own', club_id: club.id, user_id: userId, role: clubRole, is_active: true, profiles: { username: 'EA-Player_9' } },
     { id: 'candidate', club_id: club.id, user_id: candidateId, role: 'player', is_active: true, profiles: { username: 'Candidate' } },
@@ -1750,16 +1750,17 @@ test('EA confirmation cannot leave the dialog or show a linked club until the se
   } finally { await f.close(); }
 });
 
-test('Hoy muestra todos los partidos del club de ese día, incluidos los ya disputados', async () => {
-  const f=await fixture({clubRole:'player'});
+for (const timezoneId of ['Europe/Madrid','America/New_York']) test(`Hoy muestra todos los partidos del club y su hora desde ${timezoneId}`, async () => {
+  const f=await fixture({clubRole:'player',timezoneId,clubTimeZone:'Europe/Madrid'});
   const sample=JSON.parse(readFileSync('src/features/competitions/example.json','utf8'));
   const [m]=sample.matches;
   const match=(id, date, status, away, league)=>({...m,id,date,status,away,league,awaySlug:`rival-${id}`,homeScore:status==='complete'?2:null,awayScore:status==='complete'?1:null});
   sample.matches=[
     match(4,'2026-11-30T22:40:00Z','scheduled','Rival tarde hoy','Liga B'),
     match(5,'2026-12-01T17:00:00Z','scheduled','Rival de mañana','Liga B'),
-    match(2,'2026-11-30T18:00:00Z','complete','Rival ya jugado','Liga A'),
+    match(2,'2026-11-30T02:00:00Z','complete','Rival ya jugado','Liga A'),
     match(3,'2026-11-30T19:00:00Z','scheduled','Rival pronto hoy','Liga A'),
+    match(1,'2026-11-29T22:40:00Z','complete','Rival de ayer','Liga A'),
   ];
   const logoRoot='https://virtualprogaming.com/cdn-cgi/imagedelivery/cl8ocWLdmZDs72LEaQYaYw/';
   sample.matches[0].awayLogoUrl=logoRoot+'logo-unavailable/smThumb';
@@ -1768,7 +1769,7 @@ test('Hoy muestra todos los partidos del club de ese día, incluidos los ya disp
     const p=f.page;
     await p.route(logoRoot+'**',route=>route.request().url().includes('logo-unavailable')
       ? route.fulfill({status:404,body:'not found'}) : route.fulfill({path:path.resolve('assets/images/icon.png'),contentType:'image/png'}));
-    await p.clock.install({time:new Date('2026-11-30T18:30:00Z')});
+    await p.clock.install({time:new Date('2026-11-30T04:30:00Z')});
     await p.route('**/rest/v1/rpc/read_club_ea_link',r=>r.fulfill({json:{ea_club_id:'16306',ea_name:'Wabi Sabi',platform:'common-gen5'}}));
     await p.route('**/.netlify/functions/ea-clubs?*',r=>r.fulfill({json:{club:{id:'16306',name:'Wabi Sabi',platform:'common-gen5'},teams:[sample.team],incomplete:false}}));
     await p.route('**/.netlify/functions/vpg?*',r=>r.fulfill({json:sample}));
@@ -1777,6 +1778,9 @@ test('Hoy muestra todos los partidos del club de ese día, incluidos los ya disp
     const today=await p.getByText(/^Rival (ya jugado|pronto hoy|tarde hoy)$/).allTextContents();
     assert.deepEqual(today,['Rival ya jugado','Rival pronto hoy','Rival tarde hoy']);
     assert.equal(await p.getByText('Rival de mañana',{exact:true}).count(),0);
+    assert.equal(await p.getByText('Rival de ayer',{exact:true}).count(),0);
+    assert.equal(await p.getByText('23:40',{exact:true}).count(),1);
+    assert.equal(await p.getByText(/Hora del club: Europe\/Madrid/).count(),3);
     assert.equal(await p.getByText('Próximo partido',{exact:true}).count(),0);
     assert.equal(await p.getByText('2 – 1',{exact:true}).count(),1);
     await p.waitForFunction(url=>[...document.images].some(image=>image.src===url && image.naturalWidth>0),logoRoot+'logo-available/smThumb');

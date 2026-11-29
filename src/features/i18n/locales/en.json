@@ -1248,5 +1248,6 @@
   "1 partido · {{goals}} goles · {{assists}} asistencias": "1 match · {{goals}} goals · {{assists}} assists",
   "Ver tabla final en VPG": "View final VPG table",
   "{{n}} partidos · {{points}} puntos": "{{n}} matches · {{points}} points",
-  "Ir a diferencia de goles": "Go to goal difference"
+  "Ir a diferencia de goles": "Go to goal difference",
+  "Hora del club: {{zone}}": "Club time: {{zone}}"
 }

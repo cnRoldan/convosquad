@@ -1248,5 +1248,6 @@
   "1 partido · {{goals}} goles · {{assists}} asistencias": "1 Spiel · {{goals}} Tore · {{assists}} Vorlagen",
   "Ver tabla final en VPG": "VPG-Abschlusstabelle ansehen",
   "{{n}} partidos · {{points}} puntos": "{{n}} Spiele · {{points}} Punkte",
-  "Ir a diferencia de goles": "Zur Tordifferenz"
+  "Ir a diferencia de goles": "Zur Tordifferenz",
+  "Hora del club: {{zone}}": "Vereinszeit: {{zone}}"
 }

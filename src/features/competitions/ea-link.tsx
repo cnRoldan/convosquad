@@ -15,7 +15,7 @@ import { invalidateEaLink, useEaLinkRevision } from './link-revision';
 type EaClub = EaMetadata & { id: string; name: string; platform: string; stadium: string | null };
 type EaLink = { ea_club_id: string; ea_name: string; platform: string; linked_at?: string };
 type Discovery = { source?: string; club: EaMetadata & { id: string; name: string; platform: string }; teams: { slug: string; name: string; id: number }[]; incomplete: boolean };
-type Props = { scope: string; clubId?: string; clubName: string; admin: boolean; preview?: boolean; mode?: 'competitions' | 'settings'; embedded?: boolean };
+type Props = { scope: string; clubId?: string; clubTimeZone?: string; clubName: string; admin: boolean; preview?: boolean; mode?: 'competitions' | 'settings'; embedded?: boolean };
 const base = Platform.OS === 'web' ? '' : 'https://convosquad.com';
 async function getEa<T>(query: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(`${base}/.netlify/functions/ea-clubs?${query}`, { signal: signal ?? AbortSignal.timeout(30000) });
@@ -26,7 +26,7 @@ function EaPage({ children, embedded, onRefresh, refreshing }: PropsWithChildren
   return embedded ? <View style={{ gap: 16 }}>{children}</View> : <Screen onRefresh={onRefresh} refreshing={refreshing ?? false} webPullToRefresh={Boolean(onRefresh)}>{children}</Screen>;
 }
 export function EaClubCompetitions(props: Props) { return <EaClubContent key={props.scope} {...props} />; }
-function EaClubContent({ scope, clubId, clubName, admin, preview = false, mode = 'competitions', embedded = false }: Props) {
+function EaClubContent({ scope, clubId, clubTimeZone, clubName, admin, preview = false, mode = 'competitions', embedded = false }: Props) {
   useLanguage();
   const { session } = useAuth();
   const accountId = session?.user.id;
@@ -146,7 +146,7 @@ function EaClubContent({ scope, clubId, clubName, admin, preview = false, mode =
         : current.value?.teams.length && !match ? 'Hay varios equipos de VPG asociados. Necesitamos revisar la coincidencia.'
         : !match ? 'Todavía no encontramos un equipo de VPG con este identificador de EA. Volveremos a comprobarlo al actualizar.' : undefined;
       return <CompetitionsScreen scope={`${scope}:${eaId}`} clubName={clubName || link.ea_name} teamSlug={match?.slug} preview={preview}
-        {...(!preview && clubId ? { historyClubId: clubId } : {})} eaName={link.ea_name} eaId={link.ea_club_id} eaMetadata={current?.value?.club}
+        {...(!preview && clubId ? { historyClubId: clubId, clubTimeZone } : {})} eaName={link.ea_name} eaId={link.ea_club_id} eaMetadata={current?.value?.club}
         discoveryNotice={discoveryNotice} discoveryCanRetry={Boolean(current?.error || current?.value?.incomplete)} discovering={discovering} onDiscover={() => setRevision(value => value + 1)}
         {...(current?.value?.source === 'vpg' ? { sourceNotice: 'EA no está disponible. El identificador de este club se ha comprobado en VPG.' } : {})} />;
     }
