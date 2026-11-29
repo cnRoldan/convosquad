@@ -8,6 +8,7 @@ import { t, intlLocale, useLanguage } from '@/features/i18n/runtime';
 import { useResource } from '@/hooks/use-resource';
 import { requireSupabase } from '@/lib/supabase';
 import { colors } from '@/theme';
+import { ClubTournamentRecord } from './tournament-record';
 type Player = { player_id: string; name: string; goals: number | null; assists: number | null; matches: number; mvp: number; rating: number | null };
 type CallRank = { player_id: string; name: string | null; calls: number; starts: number; bench: number };
 type Match = { id: string; type: string; at: string; club: { score?: string; goals?: string }; opponents: { score?: string; goals?: string; details?: { name?: string } }[] };
@@ -38,6 +39,7 @@ export function ClubHistoryScreen() {
     {result.isLoading && !data ? <Body>{t('Cargando histórico…')}</Body> : null}
     {data ? <>
       {data.sources.length > 1 ? <Options value={source || data.eaClubId || ''} options={data.sources.map(item => ({ value: item.id, label: `${item.name} · ${item.id}` }))} onChange={value => { setSource(value); setOffset(0); }} /> : null}
+      {clubId && session ? <ClubTournamentRecord key={`${clubId}:${source || data.eaClubId || ''}`} clubId={clubId} accountId={session.user.id} {...(data.eaClubId ? { eaClubId: data.eaClubId } : {})} /> : null}
       <Card title={t('Desde la vinculación')}><Body>{data.since ? date(data.since) : t('Todavía no hay un club de EA vinculado.')}</Body>
         <Body>{t('Partidos guardados: {{n}}', { n: data.totalMatches })}</Body>
         <Body>{data.lastSync ? t('Última sincronización: {{date}}', { date: date(data.lastSync) }) : t('Esperando la primera recogida automática.')}</Body>

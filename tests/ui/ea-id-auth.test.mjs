@@ -104,6 +104,7 @@ async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRos
     const endpoint = url.pathname.split('/').at(-1); const body = req.postData() ? req.postDataJSON() : null;
     requests.push({ endpoint, body, ...(endpoint === 'logout' ? { scope: url.searchParams.get('scope') } : {}) });
     if (endpoint === 'read_club_ea_link') return route.fulfill({json:null});
+    if (endpoint === 'read_club_tournament_record') return route.fulfill({json:{titles:0,tournamentCount:0,tournaments:[]}});
     if (endpoint === 'read_player_linked_account') {
       assert.equal(clubRole,'admin');
       assert.equal(body.p_club_id,club.id);
@@ -1784,4 +1785,35 @@ test('Hoy muestra todos los partidos del club de ese día, incluidos los ya disp
     await p.getByRole('tab',{name:'Esta semana',exact:true}).click();
     await p.getByText('Rival de mañana',{exact:true}).waitFor();
   } finally { await f.close(); }
+});
+
+test('Palmarés shows official tournaments and scores without adding them to the EA match count',async()=>{
+ const f=await fixture({clubRole:'player'});
+ try {
+  const p=f.page;
+  await p.route('**/rest/v1/rpc/read_ea_club_history', route=>route.fulfill({json:{eaClubId:'16306',since:'2026-11-29T01:47:00Z',totalMatches:2,lastSync:null,warning:false,active:true,sources:[{id:'16306',name:'Wabi Sabi'}],players:[],callUps:[],matches:[]}}));
+  await p.route('**/rest/v1/rpc/read_club_tournament_record',route=>{
+    assert.equal(route.request().postDataJSON().p_ea_club_id,'16306');
+    return route.fulfill({json:{
+      titles:1,tournamentCount:2,officialMatches:3,officialWins:2,officialDraws:0,officialLosses:1,officialGoalsFor:4,officialGoalsAgainst:2,
+      archive:{matches:2,scored:2,wins:1,draws:1,losses:0,goalsFor:4,goalsAgainst:2,linked:1},
+      tournaments:[
+        {id:'1',edition:27,organizer:'DAEMON LEGENDS',name:'Relámpago 1 (26/11)',day:'2026-11-26',placement:1,sourceUrl:'https://transferplay.app/en/organizations/daemon-legends-1/leagues/relampagos-daemon/relampago-1-2611',matches:[{id:'pijadores',opponent:'PIJADORES FC',goalsFor:3,goalsAgainst:1,sourceUrl:'https://transferplay.app/en/matches/190d711c-5322-4231-bd59-186a86a3e76e',linked:true}]},
+        {id:'2',edition:27,organizer:'Comunidad AST',name:'Relámpago 7/10',day:'2026-10-07',placement:null,sourceUrl:'https://transferplay.app/en/organizations/comunidad-ast-relampago-y-liga/leagues/relampago-fc27/relampago-710',matches:[]},
+      ],
+    }});
+  });
+  await p.setViewportSize({width:320,height:700});
+  await p.goto(origin+'/club-history');
+  await p.getByText('Títulos verificados: 1 · Torneos registrados: 2',{exact:true}).waitFor();
+  await p.getByText('Participación',{exact:true}).waitFor();
+  await p.getByRole('tab',{name:'Solo títulos',exact:true}).click();
+  assert.equal(await p.getByText('Relámpago 7/10',{exact:true}).count(),0);
+  await p.getByRole('button',{name:'Ver resultados oficiales: Relámpago 1 (26/11)',exact:true}).click();
+  await p.getByText('3–1 · PIJADORES FC',{exact:true}).waitFor();
+  await p.getByText('Enlazado con el archivo de EA',{exact:true}).waitFor();
+  await p.getByText('Partidos guardados: 2',{exact:true}).waitFor();
+  await p.getByText('3 partidos · 2 V · 0 E · 1 D · 4–2 en goles',{exact:true}).waitFor();
+  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+ } finally {await f.close();}
 });

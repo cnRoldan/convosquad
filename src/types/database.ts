@@ -1912,6 +1912,13 @@ export type Database = {
         };
         Returns: boolean;
       };
+      read_club_tournament_record: {
+        Args: {
+          p_club_id: string;
+          p_ea_club_id?: string;
+        };
+        Returns: Json;
+      };
       read_ea_club_history: {
         Args: {
           p_club_id: string;
