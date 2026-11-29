@@ -1,6 +1,6 @@
 import type { RosterCategory } from '@/features/players/categories';
 
-export type Candidate = { id: string; name: string; eligible: boolean; active: boolean; manual?: boolean; jerseyNumber?: number | null | undefined; category?: RosterCategory | undefined };
+export type Candidate = { id: string; name: string; eligible: boolean; active: boolean; unavailable?: boolean; manual?: boolean; jerseyNumber?: number | null | undefined; category?: RosterCategory | undefined };
 export type Slot = { id: number; x: number; y: number; playerId: string | null };
 export type Formation = '4-3-3' | '4-4-2' | '4-2-3-1' | '3-5-2';
 export type Preset = Formation | '3-5-2-one-pivot' | '3-5-2-two-pivots' | '4-4-2-diamond';
@@ -81,9 +81,18 @@ export function canPublish(lineup: Lineup): boolean {
 }
 
 export function reconcileLineup(lineup: Lineup, candidates: Candidate[]): Lineup {
-  const manualIds = (lineup.manualIds ?? []).filter(id => candidates.some(c => c.id === id && c.active));
+  const selectable = new Set(candidates.filter(c => c.active && !c.unavailable).map(c => c.id));
+  const manualIds = (lineup.manualIds ?? []).filter(id => selectable.has(id));
   const excludedIds = (lineup.excludedIds ?? []).filter(id => candidates.some(c => c.id === id && c.active));
-  const eligibleCandidates = candidates.map(c => ({...c,eligible:(c.eligible || manualIds.includes(c.id)) && !excludedIds.includes(c.id)}));
+  const eligibleCandidates = candidates.map(c => ({...c,eligible:selectable.has(c.id) && (c.eligible || manualIds.includes(c.id)) && !excludedIds.includes(c.id)}));
   const result = inheritLineup(lineup, eligibleCandidates);
   return {...result,manualIds,excludedIds};
+}
+
+export function refreshDraftAvailability(lineup: Lineup, candidates: Candidate[]): Lineup {
+  const next = reconcileLineup(lineup, candidates);
+  const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id, index) => id === b[index]);
+  return next.slots.every((slot, i) => slot.playerId === lineup.slots[i]?.playerId)
+    && same(next.bench, lineup.bench) && same(next.manualIds ?? [], lineup.manualIds ?? [])
+    && same(next.excludedIds ?? [], lineup.excludedIds ?? []) ? lineup : next;
 }

@@ -21,18 +21,18 @@ before(async () => {
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   origin = `http://127.0.0.1:${server.address().port}`;
-  const executablePath = existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined;
+  const executablePath = process.env.CHROMIUM_EXECUTABLE_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined);
   browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}), args: ['--no-sandbox'] });
 });
 after(async () => { await browser?.close(); await new Promise(resolve => server?.close(resolve)); });
 
-async function fixture({ route = '/lineup', role = 'admin', notificationStatus = 'enabled', race = false, expiresSoon = false, suggestions = false, historyError = false, posterExample = false, lineupPlayers = 11, noPublishedLineup = false, seedInstructions = false, withCrest = false, ratingMeans = false, withHistory = false, historyTeamAverage = null, benchSelection = false, rosterFixes = false, viewport = { width: 390, height: 844 } } = {}) {
+async function fixture({ route = '/lineup', role = 'admin', notificationStatus = 'enabled', race = false, expiresSoon = false, suggestions = false, historyError = false, posterExample = false, lineupPlayers = 11, noPublishedLineup = false, seedInstructions = false, withCrest = false, ratingMeans = false, withHistory = false, historyTeamAverage = null, benchSelection = false, alternateDraft = false, rosterFixes = false, viewport = { width: 390, height: 844 } } = {}) {
   const context = await browser.newContext({ viewport, locale: 'es-ES' });
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
   const now = Date.now();
   if (expiresSoon || ratingMeans) await page.clock.install({ time: now });
-  const errors = [], unexpected = [], publications = [];
+  const errors = [], unexpected = [], publications = [], channels = [];
   const state = { activityWrites: 0, unlinkedRemoved: [], incidentReads: 0, incidentDeletes: [], recorded: [], ratings: 0, ratingChanges: [], averageScore: 7.5, historicalRatingReads: 0, lineupReads: 0, lineupAccessReads: 0, publishedReads: 0, guests: [], helperRemovals: [], trialWithdrawals: [], instructionSaves: [], instructionReads: 0, instructionDeletes: [] };
   page.on('pageerror', error => errors.push(error.message));
   const club = { id: clubId, name: 'Incidents club', ...(withCrest ? {crest_path:`${clubId}/crest.png`} : {}), timezone: 'Europe/Madrid', ratings_visibility: 'captains' };
@@ -49,7 +49,7 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
   const rosterHelpers=rosterFixes?[{id:uuid(400),name:'Ayuda de plantilla'}]:[];
   const trialRows=rosterFixes?Array.from({length:9},(_,i)=>({id:uuid(300+i),club_id:clubId,ea_id:i===8?'Prueba activa':`Prueba archivo ${i+1}`,status:i===8?'active':'withdrawn',created_at:past.starts_at,resolved_at:i===8?null:past.starts_at,sort_order:i,player_id:null,position:null})):[];
   const entries = roster.map((player, i) => ({ id: uuid(30 + i), call_up_id: pastId, club_id: clubId, source_player_id: player.id, ea_id_snapshot: player.ea_id, user_id: player.user_id, availability: 'available', category_snapshot: player.category, position_snapshot: 'MC', jersey_number_snapshot: i + 1, sort_order_snapshot: i }));
-  if(benchSelection)for(const entry of entries.slice(12))entry.availability='unavailable';
+  if(benchSelection)for(const entry of entries.slice(12))entry.availability='unanswered';
   if(route==='/call-up-ratings') entries[0].availability='unavailable';
   const positions = posterExample ? [[.5,.9],[.25,.72],[.5,.72],[.75,.72],[.16,.45],[.5,.56],[.34,.34],[.66,.34],[.84,.45],[.36,.15],[.64,.15]] : [[.5,.9],[.2,.72],[.4,.72],[.6,.72],[.8,.72],[.2,.43],[.4,.43],[.6,.43],[.8,.43],[.36,.15],[.64,.15]];
   let document = { formation: posterExample ? '3-5-2' : '4-4-2', slots: positions.map(([x,y], id) => ({ id, x, y, playerId: id < lineupPlayers ? roster[id].id : null })), bench: [roster[11].id], ...(benchSelection?{excludedIds:[roster[13].id,roster[14].id]}:{}) };
@@ -65,7 +65,22 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
   const expiry = Math.floor(now / 1000) + 7200;
   const jwt = `${Buffer.from('{}').toString('base64url')}.${Buffer.from(JSON.stringify({ sub: userId, exp: expiry })).toString('base64url')}.fixture`;
   await context.addInitScript(({ user, jwt, expiry }) => localStorage.setItem('sb-auth-auth-token', JSON.stringify({ access_token: jwt, refresh_token: 'fixture-refresh', token_type: 'bearer', expires_at: expiry, user })), { user, jwt, expiry });
-  await context.routeWebSocket('**/realtime/v1/websocket*', socket => { socket.onMessage(() => {}); });
+  await context.routeWebSocket('**/realtime/v1/websocket*', socket => socket.onMessage(message => {
+    const raw=JSON.parse(String(message));
+    const frame=Array.isArray(raw)?{join_ref:raw[0],ref:raw[1],topic:raw[2],event:raw[3],payload:raw[4]}:raw;
+    const send=(event,payload)=>socket.send(JSON.stringify(Array.isArray(raw)?[frame.join_ref,frame.ref,frame.topic,event,payload]:{...frame,event,payload}));
+    if(frame.event==='phx_join'){
+      const bindings=frame.payload.config.postgres_changes.map((binding,index)=>({...binding,id:index+1}));
+      channels.push({ bindings,send }); send('phx_reply',{status:'ok',response:{postgres_changes:bindings}});
+    } else if(frame.event==='heartbeat'||frame.event==='phx_leave')send('phx_reply',{status:'ok',response:{}});
+  }));
+  function updateAvailability(index,availability){
+    entries[index].availability=availability;
+    for(const {bindings,send} of channels){
+      const binding=bindings.find(binding=>binding.table==='call_up_players'&&binding.event==='UPDATE');
+      if(binding)send('postgres_changes',{ids:[binding.id],data:{schema:'public',table:'call_up_players',type:'UPDATE',record:entries[index],old_record:{},columns:[],commit_timestamp:new Date().toISOString()}});
+    }
+  }
   await context.route('**/*', async route => {
     const request = route.request(), url = new URL(request.url()), endpoint = url.pathname.split('/').at(-1);
     if (url.origin === origin) return route.continue();
@@ -154,7 +169,7 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
       result={allowed:true,snapshot:noPublishedLineup?null:{clubName:club.name,crestPath:withCrest?club.crest_path:null,lineup:document,candidates:roster.map(p=>({id:p.id,name:p.ea_id,jerseyNumber:p.jersey_number,active:true,eligible:true})),shirtColor:'#4C000B',numberColor:'#B3FF61',goalkeeperColor:'#F4A83A'}};
     } else if (endpoint === 'read_lineup_access') { state.lineupAccessReads++; assert.equal(role,'admin'); result = { allowed: true, premium: true, activated: true, remaining: 6 }; }
     else if (endpoint === 'read_lineup') { state.lineupReads++; assert.equal(role,'admin'); result = { document, revision: 0, inherited: false }; }
-    else if (endpoint === 'list_lineup_drafts') result = draft ? [draft] : [];
+    else if (endpoint === 'list_lineup_drafts') result = draft ? (alternateDraft ? [{...draft,id:uuid(89),title:'Otra propuesta',ordinal:1},draft] : [draft]) : [];
     else if (endpoint === 'set_lineup_position_lock') { positionLocked=body.p_locked; result=positionLocked; }
     else if (endpoint === 'read_lineup_preference') result = { playerColor: '#4C000B', jerseyColor: '#B3FF61', goalkeeperColor: '#F4A83A', positionLocked };
     else if (endpoint === 'list_rating_call_ups') result = [past];
@@ -187,7 +202,7 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
   });
   await page.goto(`${origin}${route}${route === '/lineup' ? `?id=${nextId}` : route === '/call-up-ratings' ? `?id=${pastId}` : ''}`);
   async function close() { await context.close(); assert.deepEqual(errors, []); assert.deepEqual(unexpected, []); }
-  return { page, state, incidents, publications, close };
+  return { page, state, incidents, publications, close, updateAvailability };
 }
 
 for(const mean of [null,0,7.33]) test(`history shows only available Premium team ratings: ${mean}`,async()=>{
@@ -863,4 +878,43 @@ test('only captains see notification warnings and can open their reason', async(
 test('unknown notification status is distinct from a confirmed block',async()=>{
  const f=await fixture({route:'/roster',notificationStatus:'unknown'});
  try{await f.page.getByRole('button',{name:'Notificaciones de Selu: Estado de notificaciones desconocido',exact:true}).click();await f.page.getByText('Sin comprobaciones de dispositivo disponibles.',{exact:true}).waitFor();}finally{await f.close();}
+});
+
+test('a captain resumes the last draft and receives live withdrawals and new votes without rewriting it', async () => {
+  const f=await fixture({benchSelection:true,alternateDraft:true});
+  const {page}=f;
+  try {
+    await page.getByRole('button',{name:'Guardar borrador',exact:true}).click();
+    await page.getByRole('textbox',{name:'Título del borrador',exact:true}).fill('El once de hoy');
+    await page.getByRole('button',{name:'Guardar',exact:true}).click();
+    await page.getByText('Borrador guardado.',{exact:true}).waitFor();
+    const writes=f.state.instructionSaves.length;
+    // Reload represents re-entering the same call without a draft in the route.
+    await page.reload();
+    await page.getByRole('button',{name:'Otra propuesta',exact:true}).waitFor();
+    await page.getByText(/El once de hoy · revisión/).waitFor();
+    const bench=name=>page.getByRole('button',{name:`Gestionar ${name} en el banquillo`,exact:true});
+    const positive=bench('Jugador_13');
+    assert.equal(await positive.count(),0);
+    f.updateAvailability(0,'unavailable');
+    f.updateAvailability(12,'available');
+    await positive.waitFor({timeout:4000});
+    await page.getByText('El borrador se ajustó a los últimos votos. Revísalo antes de publicar.',{exact:true}).waitFor();
+    await page.getByText('Completa las once posiciones para publicar.',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Publicar 11',exact:true}).isDisabled(),true);
+    assert.equal(f.state.instructionSaves.length,writes);
+    assert.equal(f.publications.length,0);
+    assert.equal(await page.getByText('Tienes cambios sin guardar.',{exact:true}).count(),0);
+    await page.getByRole('button',{name:'Guardar borrador',exact:true}).click();
+    await page.getByRole('button',{name:'Guardar',exact:true}).click();
+    await page.getByText('Borrador guardado.',{exact:true}).waitFor();
+    const saved=f.state.instructionSaves.at(-1).p_document;
+    assert.equal(saved.slots[0].playerId,null);
+    assert.ok(saved.bench.includes(uuid(22)));
+    assert.ok(!saved.bench.includes(uuid(10)));
+    await page.getByRole('button',{name:'Sin borrador',exact:true}).click();
+    await page.reload();
+    await page.getByRole('button',{name:'Sin borrador',exact:true}).waitFor();
+    assert.equal(await page.getByText(/El once de hoy · revisión/).count(),0);
+  } finally {await f.close();}
 });

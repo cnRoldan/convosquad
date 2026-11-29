@@ -1,3 +1,5 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useCallUpSync } from '@/features/call-ups/use-call-up-sync';
 import { router, useFocusEffect } from 'expo-router';
 import { activeIncidents, lineupIncidents } from '@/features/incidents/model';
 import { listPlayerIncidents, type PlayerIncident } from '@/features/incidents/service';
@@ -30,7 +32,7 @@ import { shareLineupImage } from './share-image';
 import { requireSupabase } from '@/lib/supabase';
 import { unwrap } from '@/lib/backend-result';
 import { deleteLineupDraft, deleteLineupPreference, listLineupDrafts, loadLineup, publishLineupDraft, saveLineupDraft, saveLineupPreference, setLineupPlayerColors, setLineupPositionLock, voteLineupDraft, type LineupDraft } from './service';
-import { applyLayout, applyPreset, assignPlayer, canPublish, layoutFromLineup, preset, reconcileLineup, removeFromBench, sendToBench, type Candidate, type Preset, type Lineup, type LineupLayout } from './model';
+import { applyLayout, applyPreset, assignPlayer, canPublish, layoutFromLineup, preset, refreshDraftAvailability, removeFromBench, sendToBench, type Candidate, type Preset, type Lineup, type LineupLayout } from './model';
 
 type SelectedPreset = Preset | 'custom' | null;
 const formationPresets: { id: Preset; label: string }[] = [
@@ -85,6 +87,8 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [active,setActive]=useState(false);
+  const [focused,setFocused]=useState(false);
+  const [autoAdjusted,setAutoAdjusted]=useState(false);
   const [dragging,setDragging]=useState(false);
   const [layoutChanged,setLayoutChanged]=useState(false);
   const [positionLocked,setPositionLocked]=useState(false);
@@ -98,10 +102,13 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
   const [drafts,setDrafts]=useState<LineupDraft[]>([]);
   const [activeDraftId,setActiveDraftIdState]=useState<string | null>(initialDraftId ?? null);
   const activeDraftIdRef = useRef<string | null>(initialDraftId ?? null);
-  const setActiveDraftId = useCallback((id: string | null) => {
+  const savedSelectionKey = session?.user.id && captain ? `convosquad:lineup-selection:${session.user.id}:${clubId}:${callId}` : null;
+  const hydratedSelection = useRef(false);
+  const setActiveDraftId = useCallback((id: string | null, remember = false) => {
     activeDraftIdRef.current = id;
     setActiveDraftIdState(id);
-  }, []);
+    if (remember && savedSelectionKey) void AsyncStorage.setItem(savedSelectionKey, id ?? 'none').catch(() => undefined);
+  }, [savedSelectionKey]);
   const [draftMode,setDraftMode]=useState<'save'|'send'|'suggest'|null>(null);
   const [draftTitle,setDraftTitle]=useState('');
   const [confirmPublish,setConfirmPublish]=useState(false);
@@ -124,6 +131,10 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
       if (Platform.OS === 'web') window.removeEventListener('beforeunload', beforeUnload);
     };
   }, [leaveGuard, captain, dirty]));
+  useFocusEffect(useCallback(() => {
+    setFocused(true);
+    return () => setFocused(false);
+  }, []));
   function discardAndLeave() {
     setDocument(baseline.current);
     setInstructions(baselineInstructions.current);
@@ -143,7 +154,7 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
   function undo() {
     const previous = history.at(-1);
     if (!previous) return;
-    setDocument(previous);
+    setDocument(active ? refreshDraftAvailability(previous, candidates) : previous);
     setHistory(current => current.slice(0, -1));
     setDirty(true);
     setSelectedPreset(null);
@@ -154,8 +165,17 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
     setBusy(true);
     try {
       const [data, rows] = await Promise.all([loadLineup(clubId, callId, captain), captain ? listLineupDrafts(callId) : Promise.resolve([])]);
-      const requested = rows.find(draft => draft.id === activeDraftIdRef.current);
-      const loadedDocument = requested?.document ?? data.document;
+      let requested = rows.find(draft => draft.id === activeDraftIdRef.current);
+      if (!hydratedSelection.current) {
+        hydratedSelection.current = true;
+        if (!requested && savedSelectionKey) {
+          const remembered = await AsyncStorage.getItem(savedSelectionKey).catch(() => null);
+          requested = rows.find(draft => draft.id === remembered) ?? (!remembered && rows.length === 1 && !rows[0]?.published ? rows[0] : undefined);
+        }
+      }
+      const raw = requested?.document ?? data.document;
+      const loadedDocument = raw && data.active && !requested?.published ? refreshDraftAvailability(raw, data.candidates) : raw;
+      setAutoAdjusted(Boolean(requested && loadedDocument !== raw));
       const preset = presetFor(loadedDocument, data.preference);
       baseline.current = loadedDocument;
       const notes = requested?.instructions ?? rows.find(row => row.published)?.instructions ?? {};
@@ -166,28 +186,47 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
       setDrafts(rows); setActiveDraftId(requested?.id ?? null);
     } catch { setMessage('No se pudo cargar el once.'); }
     finally { setBusy(false); }
-  }, [clubId, callId, captain, setActiveDraftId, setDirty, setIncidents]);
+  }, [clubId, callId, captain, savedSelectionKey, setActiveDraftId, setDirty, setIncidents]);
   useEffect(() => { const timer=setTimeout(()=>void reload(),0);return ()=>clearTimeout(timer); }, [reload]);
   useEffect(() => { void listClubMembers(clubId).then(rows => setCaptainCount(rows.filter(row => row.role === 'admin' && row.is_active).length)).catch(() => undefined); }, [clubId]);
-  useEffect(()=>{
-    let live=true;
-    const timer=setInterval(()=>{
-      if(busy||dragging||adding||slot!==null||benchPlayer!==null) return;
-      const selectedId = activeDraftIdRef.current;
-      void Promise.all([loadLineup(clubId,callId,captain), captain ? listLineupDrafts(callId) : Promise.resolve([])]).then(([data, rows])=>{
-        if(!live || selectedId !== activeDraftIdRef.current) return;
-        const selected = rows.find(draft => draft.id === selectedId);
-        const refreshedDocument = selected?.document ?? data.document;
-        setDrafts(rows); setIncidents(data.incidents);
-        setActive(data.active);setCandidates(data.candidates);
-        if(dirty){
-          if(selectedId ? !selected || selected.revision !== activeDraft?.revision : data.revision!==revision){setConflict(true);setMessage('Otro capitán ha cambiado el once. Recarga antes de continuar.');}
-          else setDocument(current=>current?reconcileLineup(current,data.candidates):current);
-        }else{const notes=selected?.instructions??rows.find(row=>row.published)?.instructions??{};baselineInstructions.current=notes;setInstructions(notes);baseline.current=refreshedDocument;const preset=presetFor(refreshedDocument,data.preference);setDocument(refreshedDocument);setActiveDraftId(selected?.id ?? null);setHistory([]);setRevision(data.revision);setPreference(data.preference);setPlayerColor(data.playerColor);setJerseyColor(data.jerseyColor);setGoalkeeperColor(data.goalkeeperColor);setPositionLocked(data.positionLocked);setSelectedPreset(preset);setLayoutChanged(false);}
-      }).catch(()=>undefined);
-    },10000);
-    return ()=>{live=false;clearInterval(timer);};
-  },[clubId,callId,captain,busy,dragging,adding,slot,benchPlayer,dirty,revision,activeDraftId,activeDraft?.revision,setActiveDraftId]);
+  const refreshVersion = useRef(0);
+  const refreshInBackground = useCallback(() => {
+    if (!focused || busy || dragging || adding || slot !== null || benchPlayer !== null) return;
+    const version = ++refreshVersion.current;
+    const selectedId = activeDraftIdRef.current;
+    void Promise.all([loadLineup(clubId,callId,captain), captain ? listLineupDrafts(callId) : Promise.resolve([])]).then(([data, rows]) => {
+      if (version !== refreshVersion.current || selectedId !== activeDraftIdRef.current) return;
+      const selected = rows.find(draft => draft.id === selectedId);
+      setDrafts(rows); setIncidents(data.incidents); setActive(data.active); setCandidates(data.candidates);
+      const editedElsewhere = selectedId ? !selected || selected.revision !== activeDraft?.revision : data.revision !== revision;
+      if (dirty && editedElsewhere) {
+        setConflict(true); setMessage('Otro capitán ha cambiado el once. Recarga antes de continuar.');
+        return;
+      }
+      if (dirty || (selected && !editedElsewhere)) {
+        if (data.active && (!selected?.published || dirty)) {
+          const reconciled = document ? refreshDraftAvailability(document, data.candidates) : null;
+          if (reconciled !== document) { setDocument(reconciled); setAutoAdjusted(Boolean(selected) || autoAdjusted); }
+        }
+        return;
+      }
+      const raw = selected?.document ?? data.document;
+      const next = raw && data.active && !selected?.published ? refreshDraftAvailability(raw, data.candidates) : raw;
+      const notes = selected?.instructions ?? rows.find(row => row.published)?.instructions ?? {};
+      baselineInstructions.current = notes; setInstructions(notes); baseline.current = next;
+      setDocument(next); setAutoAdjusted(Boolean(selected && next !== raw)); setActiveDraftId(selected?.id ?? null); setHistory([]);
+      setRevision(data.revision); setPreference(data.preference); setPlayerColor(data.playerColor);
+      setJerseyColor(data.jerseyColor); setGoalkeeperColor(data.goalkeeperColor); setPositionLocked(data.positionLocked);
+      setSelectedPreset(presetFor(next,data.preference)); setLayoutChanged(false);
+    }).catch(() => undefined);
+  }, [focused,busy,dragging,adding,slot,benchPlayer,clubId,callId,captain,dirty,revision,activeDraft?.revision,document,autoAdjusted,setActiveDraftId,setIncidents]);
+  useEffect(() => () => { refreshVersion.current++; }, [refreshInBackground]);
+  useCallUpSync(`lineup:${session?.user.id}:${clubId}:${callId}`, clubId, captain && focused && Boolean(document), refreshInBackground);
+  useEffect(() => {
+    if (!focused) return;
+    const timer = setInterval(refreshInBackground, 10000);
+    return () => clearInterval(timer);
+  }, [focused, refreshInBackground]);
   function openDraft(mode: 'save' | 'send' | 'suggest') { setMessage(''); setDraftMode(mode); setDraftTitle(mode === 'send' && (!activeDraft || activeDraft.submittedAt) ? `Borrador #${drafts.length + 1}` : activeDraft?.title ?? `Borrador #${drafts.length + 1}`); }
   async function saveDraft() {
     if (!document || !draftMode || !draftTitle.trim()) return;
@@ -196,14 +235,14 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
     const sendsExisting = mode === 'send' && Boolean(activeDraft && !activeDraft.submittedAt);
     if (mode === 'send' && !sendsExisting && drafts.some(draft => draft.title.trim().toLocaleLowerCase() === draftTitle.trim().toLocaleLowerCase())) { setMessage('Ya existe un borrador con ese nombre.'); return; }
     setBusy(true);
-    try { const saved = await saveLineupDraft(callId, saveAsNew || (mode === 'send' && !sendsExisting) ? null : activeDraft, draftTitle.trim(), document, mode !== 'save', mode === 'suggest' && activeDraft ? countLineupChanges(activeDraft.document, document) : 0, instructions); setActiveDraftId(saved.id); setDraftMode(null); setDirty(false); await reload(); setMessage(mode === 'send' ? (sendsExisting ? 'Borrador enviado para valoración.' : 'Nuevo borrador enviado para valoración.') : mode === 'suggest' ? 'Cambios enviados a valoración.' : 'Borrador guardado.'); if (leaving) leaveGuard.proceed(); }
+    try { const saved = await saveLineupDraft(callId, saveAsNew || (mode === 'send' && !sendsExisting) ? null : activeDraft, draftTitle.trim(), document, mode !== 'save', mode === 'suggest' && activeDraft ? countLineupChanges(activeDraft.document, document) : 0, instructions); setActiveDraftId(saved.id, true); setDraftMode(null); setDirty(false); await reload(); setMessage(mode === 'send' ? (sendsExisting ? 'Borrador enviado para valoración.' : 'Nuevo borrador enviado para valoración.') : mode === 'suggest' ? 'Cambios enviados a valoración.' : 'Borrador guardado.'); if (leaving) leaveGuard.proceed(); }
     catch { setMessage('No se pudo guardar el borrador.'); }
     finally { setBusy(false); }
   }
   async function vote(approved: boolean) { if (!activeDraft) return; setBusy(true); try { await voteLineupDraft(activeDraft.id, approved); await reload(); } catch { setMessage('No se pudo registrar la valoración.'); } finally { setBusy(false); } }
-  async function removeDraft() { if (!activeDraft) return; setBusy(true); try { await deleteLineupDraft(activeDraft.id); setActiveDraftId(null); setConfirmDeleteDraft(false); await reload(); setMessage('Borrador eliminado.'); } catch { setMessage('No se pudo eliminar el borrador.'); } finally { setBusy(false); } }
+  async function removeDraft() { if (!activeDraft) return; setBusy(true); try { await deleteLineupDraft(activeDraft.id); setActiveDraftId(null, true); setConfirmDeleteDraft(false); await reload(); setMessage('Borrador eliminado.'); } catch { setMessage('No se pudo eliminar el borrador.'); } finally { setBusy(false); } }
   async function requestPublish() {
-    if (busy || !document) return;
+    if (busy || conflict || !active || !document || !canPublish(document)) return;
     setBusy(true); setPublishError('');
     try {
       const fresh = await listPlayerIncidents(clubId);
@@ -212,12 +251,20 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
     finally { setBusy(false); }
   }
   async function publishDraft() {
-    if (!document || busy) return;
+    if (!document || busy || conflict || !active || !canPublish(document)) return;
     setBusy(true); setPublishError('');
     try {
-      const saved = !activeDraft || dirty ? await saveLineupDraft(callId, activeDraft, activeDraft?.title ?? `Borrador #${drafts.length + 1}`, document, false, 0, instructions) : activeDraft;
+      const latest = await loadLineup(clubId, callId, captain);
+      if (!latest.active) { setActive(false); setConfirmPublish(false); return; }
+      const updated = refreshDraftAvailability(document, latest.candidates);
+      if (updated !== document) {
+        setCandidates(latest.candidates); setDocument(updated); setAutoAdjusted(Boolean(activeDraft));
+        setConfirmPublish(false); setMessage(t('Han cambiado los votos. Revisa el once antes de publicar.'));
+        return;
+      }
+      const saved = !activeDraft || dirty || autoAdjusted ? await saveLineupDraft(callId, activeDraft, activeDraft?.title ?? `Borrador #${drafts.length + 1}`, document, false, 0, instructions) : activeDraft;
       // Preserve the new draft even if publication requires another confirmation.
-      setActiveDraftId(saved.id);
+      setActiveDraftId(saved.id, true);
       await publishLineupDraft(saved.id, activeIncidents(publishIncidents, Date.now()).map(incident => incident.id));
       setPublished(true); setDirty(false); setConfirmPublish(false); await reload(); setMessage('Once publicado.');
     } catch (error) {
@@ -297,7 +344,7 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
     finally { posterReadiness.current?.cancel(); posterReadiness.current = null; setRenderingPoster(false); setSharing(false); }
   }
   function include(ids: string[]) {
-    const selected = new Set(ids.filter(id => !document?.slots.some(slot => slot.playerId === id)));
+    const selected = new Set(ids.filter(id => !candidates.some(player => player.id === id && player.unavailable) && !document?.slots.some(slot => slot.playerId === id)));
     if (document && selected.size) change({...document,bench:[...new Set([...document.bench,...selected])],manualIds:[...new Set([...(document.manualIds??[]),...selected])],excludedIds:document.excludedIds?.filter(id=>!selected.has(id))});
     setAdding(false);
   }
@@ -307,6 +354,7 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
   }
   return <Screen wide scrollEnabled={!dragging} onRefresh={() => { ratingHistory.reload(); void reload(); }} refreshing={busy}>
     {message ? <Body>{message}</Body> : null}
+    {autoAdjusted && activeDraft && !activeDraft.published ? <Body>{t('El borrador se ajustó a los últimos votos. Revísalo antes de publicar.')}</Body> : null}
     {busy ? <Body>Cargando…</Body> : null}
     {document ? <>
       {captain ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
@@ -319,7 +367,7 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
           <IconButton icon={showRatings ? 'star-check' : 'star-x'} muted={!showRatings} label={t(showRatings ? 'Ocultar valoraciones' : 'Mostrar valoraciones')} onPress={() => setShowRatings(current => !current)} />
         </View>
       </View> : null}
-      {captain && drafts.length ? <><Text style={{ color: colors.muted, fontSize: 18, fontWeight: '600' }}>Revisa tus borradores</Text><ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ gap: 6, paddingTop: 9, paddingRight: 9 }}><PresetChip label="Sin borrador" selected={!activeDraftId} disabled={!editable} onPress={() => { setActiveDraftId(null); void reload(); }} />{drafts.map(draft => <PresetChip key={draft.id} label={draft.title} selected={activeDraftId === draft.id} published={draft.published} disabled={!editable} onPress={() => { setActiveDraftId(draft.id); baseline.current = draft.document; baselineInstructions.current = draft.instructions ?? {}; setInstructions(draft.instructions ?? {}); setDocument(draft.document); setSelectedPreset(presetFor(draft.document, preference)); setHistory([]); setDirty(false); setLayoutChanged(false); }} />)}</ScrollView></> : null}
+      {captain && drafts.length ? <><Text style={{ color: colors.muted, fontSize: 18, fontWeight: '600' }}>Revisa tus borradores</Text><ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ gap: 6, paddingTop: 9, paddingRight: 9 }}><PresetChip label="Sin borrador" selected={!activeDraftId} disabled={!editable} onPress={() => { setActiveDraftId(null, true); void reload(); }} />{drafts.map(draft => <PresetChip key={draft.id} label={draft.title} selected={activeDraftId === draft.id} published={draft.published} disabled={!editable} onPress={() => { setActiveDraftId(draft.id, true); const opened = active && !draft.published ? refreshDraftAvailability(draft.document, candidates) : draft.document; setAutoAdjusted(opened !== draft.document); baseline.current = opened; baselineInstructions.current = draft.instructions ?? {}; setInstructions(draft.instructions ?? {}); setDocument(opened); setSelectedPreset(presetFor(opened, preference)); setHistory([]); setDirty(false); setLayoutChanged(false); }} />)}</ScrollView></> : null}
       {captain && activeDraft ? <Card title={`${activeDraft.title} · revisión ${activeDraft.revision}`}>{activeDraft.published ? <><Body>Creado por: {activeDraft.createdBy}</Body><Body>Publicado por: {activeDraft.publishedBy ?? activeDraft.updatedBy}</Body></> : <Body>Modificado por: {activeDraft.updatedBy}</Body>}{activeDraft.suggestedBy && activeDraft.suggestedChanges > 0 ? <Body>{activeDraft.suggestedBy} ha sugerido {activeDraft.suggestedChanges} {activeDraft.suggestedChanges === 1 ? 'cambio' : 'cambios'}.</Body> : null}{!activeDraft.submittedAt ? <Body>Este borrador todavía no se ha enviado a valoración.</Body> : null}<View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>{activeDraft.submittedAt ? <View style={{ flexDirection: 'row', gap: 8 }}><Button label={`👍 ${activeDraft.upVotes}`} disabled={busy} onPress={() => void vote(true)} /><Button secondary label={`👎 ${activeDraft.downVotes}`} disabled={busy} onPress={() => void vote(false)} /></View> : null}<IconButton icon="trash" label="Eliminar borrador" danger size={52} disabled={busy} onPress={() => setConfirmDeleteDraft(true)} /></View></Card> : null}
       {captain && showRatings && ratingHistory.error ? <><Body>{t('No se pudieron consultar las medias históricas.')}</Body><Button secondary label={t('Reintentar')} onPress={ratingHistory.reload} /></> : null}
       <View testID="lineup-workspace" style={{ flexDirection: tablet ? 'row' : 'column', alignItems: 'stretch', gap: 20 }}>
@@ -340,7 +388,7 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
       </View>
       </View>
     </> : !busy ? <Body>El capitán todavía está preparando el 11.</Body> : null}
-    {adding && document ? <AddLineupPlayer incidentPlayerIds={incidentPlayerIds} playerColor={playerColor} jerseyColor={jerseyColor} candidates={candidates.filter(p=>!document.bench.includes(p.id)&&!document.slots.some(s=>s.playerId===p.id))} select={include} create={create} close={()=>setAdding(false)} /> : null}
+    {adding && document ? <AddLineupPlayer incidentPlayerIds={incidentPlayerIds} playerColor={playerColor} jerseyColor={jerseyColor} candidates={candidates.filter(p=>!p.unavailable && !document.bench.includes(p.id)&&!document.slots.some(s=>s.playerId===p.id))} select={include} create={create} close={()=>setAdding(false)} /> : null}
     <Modal transparent visible={slot !== null && instructionTarget === null} onRequestClose={() => setSlot(null)}>
       <View style={{ flex: 1, justifyContent: 'center', padding: 24, backgroundColor: 'rgba(0,0,0,0.75)' }}><ScrollView style={{ maxHeight: '80%' }}><Card title="Cambiar jugador">
         {document && slot !== null ? <>
@@ -421,7 +469,7 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
       <Button secondary label="Salir sin guardar" disabled={busy} onPress={discardAndLeave} />
     </ConfirmDialog>
     {captain && showIncidents ? <LineupIncidentsModal incidents={selectedIncidents} onDeleted={id => { setIncidents(current => current.filter(incident => incident.id !== id)); setPublishIncidents(current => current.filter(incident => incident.id !== id)); }} close={() => setShowIncidents(false)} /> : null}
-    <ConfirmDialog visible={confirmPublish && !showIncidents} title="Publicar 11" description={currentPublishIncidents.length ? t('Vas a publicar una alineación con jugadores que tienen incidencias.') : activeDraft?.submittedAt ? `Publicarás ${activeDraft.title}. Los jugadores verán este once oficialmente.` : 'Vas a publicar esta alineación sin haberla sometido a valoración con el resto de capitanes. ¿Deseas continuar?'} confirmLabel="Publicar 11" busy={busy} onCancel={() => setConfirmPublish(false)} onConfirm={() => void publishDraft()}>
+    <ConfirmDialog visible={confirmPublish && !showIncidents} title="Publicar 11" description={currentPublishIncidents.length ? t('Vas a publicar una alineación con jugadores que tienen incidencias.') : activeDraft?.submittedAt ? `Publicarás ${activeDraft.title}. Los jugadores verán este once oficialmente.` : 'Vas a publicar esta alineación sin haberla sometido a valoración con el resto de capitanes. ¿Deseas continuar?'} confirmLabel="Publicar 11" busy={busy} disabled={!document || !canPublish(document) || conflict || !active} onCancel={() => setConfirmPublish(false)} onConfirm={() => void publishDraft()}>
       {currentPublishIncidents.length ? <Button secondary label="Consultar incidencias de jugadores" disabled={busy} onPress={() => setShowIncidents(true)} /> : null}
       {publishError ? <Body>{t(publishError)}</Body> : null}
     </ConfirmDialog>

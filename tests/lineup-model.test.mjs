@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {applyLayout,inheritLineup,assignPlayer,layoutFromLineup,moveSlot,removeFromBench,sendToBench,preset,reconcileLineup} from '../src/features/lineups/model.ts';
+import {applyLayout,inheritLineup,assignPlayer,layoutFromLineup,moveSlot,removeFromBench,sendToBench,preset,reconcileLineup,refreshDraftAvailability} from '../src/features/lineups/model.ts';
 test('seven previous starters retain exact coordinates; eight others remain on bench',()=>{
  const candidates=Array.from({length:15},(_,i)=>({id:String(i),name:String(i),active:true,eligible:true}));
  const previous={formation:'4-3-3',slots:preset('4-3-3').map((s,i)=>({...s,playerId:i<7?String(i):'old'+i})),bench:['7']};
@@ -22,4 +22,20 @@ test('unavailable players leave vacant slots while explicit manual selections su
  assert.equal(reconcileLineup(lineup,candidates).slots[1].playerId,null);
  assert.equal(reconcileLineup({...lineup,manualIds:['a']},candidates).slots[1].playerId,'a');
  assert.deepEqual(reconcileLineup(lineup,candidates).bench,['b']);
+});
+
+test('a saved draft keeps formation and exclusions while new votes update the bench', () => {
+ const lineup={formation:'4-3-3',slots:preset('4-3-3').map((s,i)=>({...s,playerId:i===0?'absent':i===1?'stays':null})),bench:['guest'],manualIds:['absent','guest'],excludedIds:['excluded']};
+ const candidates=[
+   {id:'absent',active:true,eligible:false,unavailable:true}, {id:'stays',active:true,eligible:true},
+   {id:'new',active:true,eligible:true}, {id:'guest',active:true,eligible:false}, {id:'excluded',active:true,eligible:true},
+ ].map(p=>({...p,name:p.id}));
+ const adjusted=refreshDraftAvailability(lineup,candidates);
+ assert.equal(adjusted.slots[0].playerId,null);
+ assert.deepEqual(adjusted.slots[1],lineup.slots[1]);
+ assert.deepEqual(adjusted.bench,['guest','new']);
+ assert.deepEqual(adjusted.manualIds,['guest']);
+ assert.deepEqual(adjusted.excludedIds,['excluded']);
+ assert.strictEqual(refreshDraftAvailability(adjusted,candidates),adjusted);
+ assert.equal(lineup.slots[0].playerId,'absent','the saved input is never mutated');
 });
