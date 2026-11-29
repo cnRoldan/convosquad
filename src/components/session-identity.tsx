@@ -1,7 +1,7 @@
 import { useLanguage } from '@/features/i18n/runtime';
 import { LanguageSelector } from '@/features/i18n/language-selector';
 import { useSegments } from 'expo-router';
-import { ClubCrest } from '@/features/clubs/club-crest';
+import { ClubMenu } from './club-menu';
 import { StyleSheet, View } from 'react-native';
 import { useAuth } from '@/features/auth/auth-context';
 import { useClub } from '@/features/clubs/club-context';
@@ -17,7 +17,7 @@ export function SessionIdentity({ compact }: { compact: boolean }) {
   const eaId = accountEaId ?? (typeof username === 'string' && eaIdPattern.test(username) ? username : null);
   if (!session || isDemo || !eaId) return null;
   return <View style={[styles.row, compact && styles.compact]}>
-    <View>{activeClub && segments.some(segment => segment === '(club)' || segment === '(manage)') ? <ClubCrest path={activeClub.crestPath} name={activeClub.name} size={32} /> : null}</View>
+    <View>{activeClub && segments.some(segment => segment === '(club)' || segment === '(manage)') ? <ClubMenu key={activeClub.id} clubId={activeClub.id} crest={activeClub.crestPath} name={activeClub.name} /> : null}</View>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 }}><SessionMenu eaId={eaId} /><LanguageSelector /></View>
   </View>;
 }

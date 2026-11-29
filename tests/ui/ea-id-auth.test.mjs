@@ -570,7 +570,7 @@ test('editar información desde inicio: nombre, descripción, visibilidad y zona
   const f = await fixture({ clubRole: 'admin' });
   try {
     await f.page.goto(`${origin}/home`);
-    await f.page.getByRole('button', { name: 'Editar información', exact: true }).click();
+    await f.page.getByRole('button',{name:'Abrir menú del club',exact:true}).click();await f.page.getByRole('button', { name: 'Editar información', exact: true }).click();
     await f.page.getByLabel('Nombre del club', { exact: true }).fill('Nuevo nombre');
     await f.page.getByLabel('Descripción (opcional)', { exact: true }).fill('Nueva descripción');
     await f.page.getByLabel('Zona horaria', { exact: true }).selectOption('Atlantic/Canary');
@@ -683,7 +683,7 @@ test('idioma junto al ID cambia en modal, se conserva al recargar y no cambia no
 test('escudos reutilizan URL al navegar y se invalidan al guardar una sustitución', async () => {
  const f=await fixture({clubRole:'admin'});
  try {
-  const {page}=f;await page.goto(`${origin}/home`);await page.getByRole('button',{name:'Editar información',exact:true}).click();
+  const {page}=f;await page.goto(`${origin}/home`);await page.getByRole('button',{name:'Abrir menú del club',exact:true}).click();await page.getByRole('button',{name:'Editar información',exact:true}).click();
   const choosing=page.waitForEvent('filechooser');await page.getByRole('button',{name:'Añadir escudo (opcional)',exact:true}).click();
   await (await choosing).setFiles({name:'escudo.png',mimeType:'image/png',buffer:f.crestFixture});
   await page.getByRole('button',{name:'Guardar escudo',exact:true}).click();await page.getByText('Escudo actualizado.',{exact:true}).waitFor();
@@ -858,7 +858,7 @@ test('valoraciones: capitán guarda cero y No convocado, consulta media e histor
   const f=await fixture({clubRole:'admin',performance:true});
   try {
     const {page}=f;await page.goto(`${origin}/home`);
-    await page.getByRole('button',{name:'Valoraciones y rendimiento',exact:true}).click();
+    await page.getByRole('button',{name:'Abrir menú del club',exact:true}).click();await page.getByRole('button',{name:'Valoraciones y rendimiento',exact:true}).click();
     await page.getByRole('button',{name:/^Valorar convocatoria del /}).click();
     await page.getByText('Solo los capitanes del club pueden ver estas valoraciones.',{exact:true}).filter({visible:true}).waitFor();
     await page.getByLabel('Valoración de EA-Player_9',{exact:true}).selectOption('0');
@@ -880,7 +880,7 @@ test('valoraciones: capitán guarda cero y No convocado, consulta media e histor
 test('valoraciones: hora futura bloquea notas y jugadores no entran a la gestión',async()=>{
   const f=await fixture({clubRole:'admin',performance:true,ratingFuture:true});
   try {
-    await f.page.goto(`${origin}/home`);await f.page.getByRole('button',{name:'Valoraciones y rendimiento',exact:true}).click();
+    await f.page.goto(`${origin}/home`);await f.page.getByRole('button',{name:'Abrir menú del club',exact:true}).click();await f.page.getByRole('button',{name:'Valoraciones y rendimiento',exact:true}).click();
     assert.equal(await f.page.getByRole('button',{name:/^Valorar convocatoria del /}).count(),0);
     await f.page.goto(`${origin}/call-up-ratings?id=00000000-0000-4000-8000-000000000906`);
     await f.page.getByText('Solo puedes valorar la última convocatoria finalizada durante las 24 horas siguientes a su finalización.',{exact:true}).waitFor();
@@ -988,7 +988,7 @@ test('crear convocatoria programa finalización tras medianoche y activa las val
 test('visibilidad: por defecto privada, capitán puede compartir y el modo personal filtra las notas',async()=>{
   const captain=await fixture({clubRole:'admin',performance:true});
   try {
-    const {page}=captain;await page.goto(`${origin}/home`);await page.getByRole('button',{name:'Valoraciones y rendimiento',exact:true}).click();
+    const {page}=captain;await page.goto(`${origin}/home`);await page.getByRole('button',{name:'Abrir menú del club',exact:true}).click();await page.getByRole('button',{name:'Valoraciones y rendimiento',exact:true}).click();
     await page.getByRole('button',{name:'Todos los miembros del club',exact:true}).click();
     await page.getByRole('button',{name:'Guardar visibilidad',exact:true}).click();
     await page.getByText('Los miembros del club pueden ver las valoraciones.',{exact:true}).waitFor();
@@ -997,7 +997,7 @@ test('visibilidad: por defecto privada, capitán puede compartir y el modo perso
   for (const visibility of ['self','members']) {
     const f=await fixture({clubRole:'player',performance:true,ratingsVisibility:visibility,seedRatings:true});
     try {
-      const {page}=f;await page.goto(`${origin}/home`);await page.getByRole('button',{name:'Ver rendimiento del club',exact:true}).click();
+      const {page}=f;await page.goto(`${origin}/home`);await page.getByRole('button',{name:'Abrir menú del club',exact:true}).click();await page.getByRole('button',{name:'Valoraciones y rendimiento',exact:true}).click();
       await page.getByText('Media: 8 / 10',{exact:true}).waitFor();
       assert.equal(await page.getByText('Media: 4 / 10',{exact:true}).count(),visibility==='self'?0:1);
       assert.equal(await page.getByRole('button',{name:'Guardar visibilidad',exact:true}).count(),0);
@@ -1128,7 +1128,7 @@ test('navegación móvil: rendimiento vuelve al club sin perder sesión y hay re
  const f=await fixture({clubRole:'admin',performance:true});
  try {
   const {page}=f; await page.goto(`${origin}/home`);
-  await page.getByRole('button',{name:'Valoraciones y rendimiento',exact:true}).click();
+  await page.getByRole('button',{name:'Abrir menú del club',exact:true}).click();await page.getByRole('button',{name:'Valoraciones y rendimiento',exact:true}).click();
   await page.waitForURL('**/performance');
   await page.getByRole('button',{name:'Volver al club',exact:true}).first().click();
   await page.waitForURL('**/home');
@@ -1688,7 +1688,7 @@ test('linking from club settings opens the competitions dashboard with the saved
     await p.goto(origin + '/competitions');
     await p.getByRole('button', { name: 'Buscar club en EA', exact: true }).waitFor();
     await p.getByRole('tab', { name: 'Inicio', exact: true }).click();
-    await p.getByRole('button', { name: 'Editar información', exact: true }).click();
+    await p.getByRole('button',{name:'Abrir menú del club',exact:true}).click();await p.getByRole('button', { name: 'Editar información', exact: true }).click();
     await p.getByRole('button', { name: 'Buscar club en EA', exact: true }).click();
     await p.getByRole('button', { name: 'Seleccionar este club', exact: true }).click();
     const confirmButton = p.getByRole('button', { name: 'Confirmar vinculación', exact: true });
@@ -1824,4 +1824,63 @@ test('Palmarés shows official tournaments and scores without adding them to the
   await p.getByText('1 partido · 2 goles · — asistencias',{exact:true}).waitFor();
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  } finally {await f.close();}
+});
+
+test('club drawer moves admin shortcuts out of Inicio and opens Playoffs from Estadísticas', async () => {
+  const f = await fixture({ clubRole: 'admin' });
+  const { page } = f;
+  try {
+    await page.setViewportSize({ width: 320, height: 660 });
+    await page.route('**/rest/v1/rpc/read_ea_club_history', route => route.fulfill({ json: {
+      eaClubId: '16306', since: '2026-11-29T01:47:00Z', totalMatches: 1, lastSync: '2026-11-29T16:00:00Z', active: true, warning: false,
+      sources: [{ id: '16306', name: 'Club de prueba' }], players: [], callUps: [],
+      matches: [{ id: 'fixture-playoff', type: 'playoffMatch', at: '2026-11-29T15:30:00Z', club: { score: '5' }, opponents: [{ score: '3', details: { name: 'Rival Playoff' } }] }],
+    } }));
+    await page.goto(origin + '/home');
+    await page.getByRole('button',{name:'Ver plantilla',exact:true}).waitFor();
+    assert.equal(await page.getByText('Administrar el club',{exact:true}).count(),0);
+    assert.equal(await page.getByRole('button',{name:'Cambiar de club',exact:true}).count(),0);
+    const trigger = page.getByRole('button',{name:'Abrir menú del club',exact:true});
+    await trigger.click();
+    const drawer = page.getByTestId('club-side-menu');
+    await drawer.waitFor();
+    await drawer.getByRole('button',{name:'Editar información',exact:true}).waitFor();
+    await drawer.getByRole('button',{name:'Cambiar de club',exact:true}).waitFor();
+    const box = await drawer.boundingBox();
+    assert.equal(box.x,0);
+    assert.ok(box.width < 320);
+    await page.keyboard.press('Escape');
+    await drawer.waitFor({state:'hidden'});
+    await trigger.click();
+    await drawer.getByRole('button',{name:'Estadísticas',exact:true}).click();
+    await page.waitForURL('**/club-history?*');
+    await drawer.waitFor({state:'hidden'});
+    await page.getByRole('tab',{name:'Partidos',exact:true}).waitFor();
+    assert.equal(await page.getByRole('tab',{name:'Partidos',exact:true}).getAttribute('aria-selected'),'true');
+    const filtered = page.waitForRequest(request => request.url().includes('/rpc/read_ea_club_history') && request.postDataJSON()?.p_match_type === 'playoffMatch');
+    await page.getByRole('button',{name:'Playoffs de EA',exact:true}).click();
+    await filtered;
+    await page.getByText('5 – 3 · Rival Playoff',{exact:true}).waitFor();
+    await page.getByRole('tab',{name:'Jugadores',exact:true}).click();
+    await page.getByText('Clasificaciones históricas',{exact:true}).waitFor();
+    assert.equal(await page.getByText('5 – 3 · Rival Playoff',{exact:true}).count(),0);
+    await page.getByRole('button',{name:'Volver',exact:true}).first().click();
+    await page.waitForURL('**/home');
+  } finally { await f.close(); }
+});
+
+test('club drawer keeps captain tools and private request reads out of the member view', async () => {
+  const f = await fixture({clubRole:'player',ratingsVisibility:'captains'});
+  try {
+    await f.page.goto(origin+'/home');
+    await f.page.getByRole('button',{name:'Abrir menú del club',exact:true}).click();
+    const drawer=f.page.getByTestId('club-side-menu');
+    await drawer.getByRole('button',{name:'Estadísticas',exact:true}).waitFor();
+    await drawer.getByRole('button',{name:'Cambiar de club',exact:true}).waitFor();
+    assert.equal(await drawer.getByRole('button',{name:'Editar información',exact:true}).count(),0);
+    assert.equal(await drawer.getByRole('button',{name:'Valoraciones y rendimiento',exact:true}).count(),0);
+    assert.equal(f.requests.some(r=>r.endpoint==='list_player_link_requests'),false);
+    await drawer.getByRole('button',{name:'Cerrar menú del club',exact:true}).click();
+    await drawer.waitFor({state:'hidden'});
+  } finally { await f.close(); }
 });

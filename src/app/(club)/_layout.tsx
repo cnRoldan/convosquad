@@ -21,7 +21,12 @@ export default function ClubLayout() {
       <Tabs.Screen name="roster" options={{ title: t("Plantilla"), tabBarAccessibilityLabel: t("Plantilla"), tabBarIcon: ({ color }) => <NavigationIcon name="shirt" color={color} /> }} />
       <Tabs.Screen name="call-up" options={{ title: t("Convocatoria"), tabBarAccessibilityLabel: t("Convocatoria"), tabBarIcon: ({ color }) => <NavigationIcon name="user-round-check" color={color} /> }} />
       <Tabs.Screen name="competitions" options={{ title: t("Competiciones"), tabBarAccessibilityLabel: t("Competiciones"), tabBarIcon: ({ color }) => <NavigationIcon name="trophy" color={color} /> }} />
-      <Tabs.Screen name="club-history" options={{ href: null, title: t('Histórico del club'), headerShown: true, ...headerBackOptions(() => router.replace('/competitions'), t('Competiciones')) }} />
+      <Tabs.Screen name="club-history" options={({ route }) => {
+        const params = route.params as { view?: string; back?: string } | undefined;
+        const destination = (['/home','/roster','/call-up','/competitions'] as const).find(path => path === params?.back) ?? '/competitions';
+        return { href: null, title: t(params?.view === 'stats' ? 'Estadísticas' : 'Histórico del club'), headerShown: true,
+          ...headerBackOptions(() => router.navigate(destination), t('Volver')) };
+      }} />
       <Tabs.Screen name="lineup" options={{
         href: null,
         title: t('Convocatoria actual'),

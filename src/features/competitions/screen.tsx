@@ -212,7 +212,7 @@ function CompetitionsContent({ scope, clubName, preview = false, teamSlug, examp
           {onChangeEa ? <Button secondary label="Cambiar club de EA" onPress={onChangeEa} /> : null}
         </>}
       </Card> : null}
-      {historyClubId ? <Button secondary label="Histórico del club" onPress={() => router.push('/club-history')} /> : null}
+      {historyClubId ? <Button secondary label="Histórico del club" onPress={() => router.push({ pathname: '/club-history', params: { view: 'history', back: '/competitions' } })} /> : null}
       {!preview ? <Button secondary label="Consultar convocatoria" onPress={() => router.push('/call-up')} /> : null}
     </>}
     {data && data.limited ? <Body>{t('VPG devuelve una ventana limitada de partidos. Esta vista puede no incluir todas las competiciones históricas.')}</Body> : null}
