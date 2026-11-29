@@ -5,6 +5,7 @@ import { useAuth } from '@/features/auth/auth-context';
 import { t, intlLocale, useLanguage } from '@/features/i18n/runtime';
 import { useResource } from '@/hooks/use-resource';
 import { requireSupabase } from '@/lib/supabase';
+import { isRelayTournament } from './model';
 
 type Match = { id: string; opponent: string; goalsFor: number; goalsAgainst: number };
 type RelayFixture = { id: string; opponent: string; kickoffAt: string };
@@ -26,7 +27,7 @@ export function RelaysSection({ scope, clubId, eaId, revision, timeZone }: { sco
     });
     if (error) throw error;
     return ((data as { tournaments?: Relay[] } | null)?.tournaments ?? [])
-      .filter(relay => /\brel[aá]mpagos?\b/i.test(relay.name));
+      .filter(relay => isRelayTournament(relay.name));
   }, [clubId, eaId]);
   const result = useResource(`relays:${scope}:${revision}`, load, Boolean(session && clubId));
   const loadSchedules = useCallback(async () => {

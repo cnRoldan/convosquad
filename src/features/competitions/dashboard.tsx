@@ -103,20 +103,13 @@ export function DashboardClubRecords({ clubId, includeHonour = true }: { clubId:
   </Card>;
 }
 
-export function ClubRecordDetails({ clubId, kind }: { clubId: string; kind: 'goalkeepers' | 'calls' }) {
+export function ClubRecordDetails({ clubId }: { clubId: string }) {
   useLanguage();
   const result = useClubRecords(clubId);
-  return <Card title={t(kind === 'calls' ? 'Convocados en ConvoSquad' : 'Porterías a cero')}>
+  return <Card title={t('Porterías a cero')}>
     {result.error ? <><Body>{t('No se pudieron cargar los récords del club.')}</Body><Button secondary label="Reintentar" onPress={result.reload} /></> : null}
     {result.isLoading && !result.data ? <Body>{t('Cargando histórico…')}</Body> : null}
-    {result.data && kind === 'calls' ? <>
-      <Body>{t('Las convocatorias cuentan titulares y suplentes de alineaciones publicadas.')}</Body>
-      {!result.data.callRank.length ? <Body>{t('Todavía no hay convocatorias finalizadas con alineación publicada en este período.')}</Body> : null}
-      {result.data.callRank.map(player => <View key={player.id} style={styles.record}>
-        <Text style={styles.value}>{player.name}</Text><Text style={styles.detail}>{t('Convocatorias')}: {player.value}</Text>
-      </View>)}
-    </> : null}
-    {result.data && kind === 'goalkeepers' ? <>
+    {result.data ? <>
       <Body>{t('Solo se cuentan las porterías a cero que EA acredita a un portero.')}</Body>
       {!result.data.goalkeepers.length ? <Body>{t('Todavía no hay registros verificables de porteros.')}</Body> : null}
       {result.data.goalkeepers.map(player => <View key={player.player_id} style={styles.record}>

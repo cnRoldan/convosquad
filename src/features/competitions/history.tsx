@@ -10,7 +10,7 @@ import { requireSupabase } from '@/lib/supabase';
 import { colors } from '@/theme';
 import { ClubTournamentRecord } from './tournament-record';
 import { ClubRecordDetails } from './dashboard';
-import { ClubAwardsScreen } from './club-awards';
+import { ClubAwardsScreen, PlayerAwards } from './club-awards';
 type Player = { player_id: string; name: string; goals: number | null; assists: number | null; matches: number; mvp: number; rating: number | null };
 type CallRank = { player_id: string; name: string | null; calls: number; starts: number; bench: number };
 type Match = { id: string; type: string; at: string; club: { score?: string; goals?: string }; opponents: { score?: string; goals?: string; details?: { name?: string } }[] };
@@ -18,7 +18,6 @@ type History = { eaClubId: string | null; since: string | null; totalMatches: nu
 const kinds = [{ value: 'all', label: 'Todos los partidos' }, { value: 'friendlyMatch', label: 'Amistosos' }, { value: 'leagueMatch', label: 'Liga de EA' }, { value: 'playoffMatch', label: 'Playoffs de EA' }];
 const sections = [
   { value: 'matches', label: 'Partidos' }, { value: 'players', label: 'Jugadores' },
-  { value: 'calls', label: 'Convocatorias' },
 ] as const;
 const metrics = [{ value: 'goals', label: 'Goleadores' }, { value: 'assists', label: 'Asistentes' }, { value: 'matches', label: 'Participaciones en EA' }, { value: 'mvp', label: 'MVP' }, { value: 'rating', label: 'Valoración media de EA' }];
 const date = (value: string) => new Date(value).toLocaleString(intlLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -59,13 +58,12 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
         {!data.active && data.since ? <Body>{t('Vinculación cerrada. El histórico guardado se conserva.')}</Body> : null}
         {data.warning ? <Text style={{ color: colors.danger }}>{t('La recogida pudo estar incompleta en algún período. No podemos reconstruir partidos que EA ya no devuelve.')}</Text> : null}
       </Card> : null}
-      {!stats || section === 'matches' || section === 'players' ? <Options value={kind} options={kinds.map(item => ({ ...item, label: t(item.label) }))} onChange={value => { setKind(value); setOffset(0); }} /> : null}
+      <Options value={kind} options={kinds.map(item => ({ ...item, label: t(item.label) }))} onChange={value => { setKind(value); setOffset(0); }} />
       {!stats || section === 'players' ? <Card title={t('Clasificaciones históricas')}><Options value={metric} options={metrics.map(item => ({ ...item, label: t(item.label) }))} onChange={setMetric} />
         {!ranked.length ? <Body>{t('Los primeros jugadores aparecerán cuando se registren nuevos partidos desde la vinculación.')}</Body> : null}
         {ranked.slice(0, 50).map((player, index) => <View key={player.player_id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, borderColor: colors.border, paddingVertical: 12 }}><Text style={{ color: colors.muted, width: 24 }}>{index + 1}</Text><View style={{ flex: 1 }}><Text style={{ color: colors.text, fontWeight: '700' }}>{player.name}</Text><Text style={{ color: colors.muted, fontSize: 12 }}>{t('{{n}} registros de partido', { n: player.matches })}</Text></View><Text style={{ color: colors.primary, fontSize: 23, fontWeight: '800' }}>{player[metric as keyof Player] ?? '—'}</Text></View>)}
       </Card> : null}
-      {stats && section === 'players' && clubId ? <ClubRecordDetails clubId={clubId} kind="goalkeepers" /> : null}
-      {stats && section === 'calls' && clubId ? <ClubRecordDetails clubId={clubId} kind="calls" /> : null}
+      {stats && section === 'players' && clubId ? <ClubRecordDetails clubId={clubId} /> : null}
       {!stats ? <Card title={t('Convocados en ConvoSquad')}><Body>{t('Según los once y suplentes de alineaciones publicadas en convocatorias finalizadas. Son registros distintos de los partidos de EA.')}</Body>
         {!data.callUps.length ? <Body>{t('Todavía no hay convocatorias finalizadas con alineación publicada en este período.')}</Body> : null}
         {data.callUps.slice(0, 50).map(player => <View key={player.player_id} style={{ gap: 5, paddingVertical: 8 }}><Text style={{ color: colors.text, fontWeight: '700' }}>{player.name ?? t('Jugador retirado')}</Text><Body>{t('{{calls}} convocatorias · {{starts}} como titular · {{bench}} como suplente', player)}</Body></View>)}
@@ -76,5 +74,6 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
         {offset + data.matches.length < data.totalMatches ? <Button secondary label="Siguiente" onPress={() => setOffset(value => value + 50)} /> : null}
       </Card> : null}
     </> : null}
+    {stats && section === 'players' && clubId && session && !isDemo ? <PlayerAwards clubId={clubId} accountId={session.user.id} /> : null}
   </Screen>;
 }

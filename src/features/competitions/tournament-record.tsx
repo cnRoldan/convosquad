@@ -1,14 +1,16 @@
 import { useCallback, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { Body, Button, Card, Options } from '@/components/ui';
+import { Body, Button, Card, Options, styles as uiStyles } from '@/components/ui';
 import { intlLocale, t, useLanguage } from '@/features/i18n/runtime';
 import { useResource } from '@/hooks/use-resource';
 import { requireSupabase } from '@/lib/supabase';
 import { colors } from '@/theme';
+import { isRelayTournament } from './model';
 
 type Match = { id: string; opponent: string; goalsFor: number; goalsAgainst: number; sourceUrl: string | null; linked: boolean };
 type Tournament = { id: string; edition: number; organizer: string; name: string; day: string; placement: number | null; sourceUrl: string; matches: Match[] };
+type VpgHonour = { id: string; name: string; slug: string; season: number; played: number; points: number };
 type Record = {
   titles: number; tournamentCount: number; officialMatches: number; officialWins: number; officialDraws: number; officialLosses: number;
   officialGoalsFor: number; officialGoalsAgainst: number;
@@ -16,23 +18,71 @@ type Record = {
   playerMatchCoverage?: number;
   officialPlayers?: { id: string; name: string | null; edition: number; platform: string; appearances: number; goals: number | null; assists: number | null }[];
   tournaments: Tournament[];
-  vpgHonours?: { id: string; name: string; slug: string; season: number; played: number; points: number }[];
+  vpgHonours?: VpgHonour[];
 };
 const tournamentUrl = /^https:\/\/transferplay\.app\/en\/organizations\/[a-z0-9-]+\/leagues\/[a-z0-9-]+\/[a-z0-9-]+$/;
 const matchUrl = /^https:\/\/transferplay\.app\/en\/matches\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const dayLabel = (value: string) => new Intl.DateTimeFormat(intlLocale(), { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value));
 
-export function ClubTournamentRecord({ clubId, accountId, eaClubId }: { clubId: string; accountId: string; eaClubId?: string }) {
-  useLanguage();
-  const [filter, setFilter] = useState<'all' | 'titles'>('all');
-  const [openId, setOpenId] = useState<string | null>(null);
+type TournamentRecordProps = { clubId: string; accountId: string; eaClubId?: string };
+function useClubTournamentRecord({ clubId, accountId, eaClubId }: TournamentRecordProps) {
   const load = useCallback(async () => {
     const { data, error } = await requireSupabase().rpc('read_club_tournament_record', { p_club_id: clubId, ...(eaClubId ? { p_ea_club_id: eaClubId } : {}) });
     if (error) throw error;
     return data as Record | null;
   }, [clubId, eaClubId]);
-  const { data, error, isLoading, reload } = useResource(`club-tournaments:${accountId}:${clubId}:${eaClubId ?? ''}`, load, true);
+  const result = useResource(`club-tournaments:${accountId}:${clubId}:${eaClubId ?? ''}`, load);
+  const { reload } = result;
   useFocusEffect(useCallback(() => { reload(); }, [reload]));
+  return result;
+}
+
+function VpgHonourCard({ honour }: { honour: VpgHonour }) {
+  return <Card title={honour.name}>
+    <Body>VPG España · {t('Temporada {{n}}', { n: honour.season })}</Body>
+    <Text style={styles.placement}>{t('Campeón')}</Text>
+    <Body>{t('{{n}} partidos · {{points}} puntos', { n: honour.played, points: honour.points })}</Body>
+    {/^[a-z0-9-]{1,80}$/.test(honour.slug) && Number.isSafeInteger(honour.season) ? <Button secondary label="Ver tabla final en VPG" onPress={() => {
+      void Linking.openURL(`https://api.virtualprogaming.com/public/leagues/${honour.slug}/table/?season=${honour.season}`).catch(() => undefined);
+    }} /> : null}
+  </Card>;
+}
+function TransferPlayHonourCard({ item }: { item: Tournament }) {
+  return <Card title={item.name}>
+    <Body>{item.organizer} · FC {item.edition} · {dayLabel(item.day)}</Body>
+    <Text style={styles.placement}>{t(item.placement === 1 ? 'Campeón' : item.placement === 2 ? 'Subcampeón' : '{{n}}.º puesto', { n: item.placement })}</Text>
+    {tournamentUrl.test(item.sourceUrl) ? <Button secondary label="Ver torneo en TransferPlay" onPress={() => { void Linking.openURL(item.sourceUrl).catch(() => undefined); }} /> : null}
+  </Card>;
+}
+
+export function ClubPalmares(props: TournamentRecordProps) {
+  useLanguage();
+  const { data, error, isLoading, reload } = useClubTournamentRecord(props);
+  if (error) return <Card><Body>{t('No se pudo cargar el palmarés.')}</Body><Button secondary label="Reintentar" onPress={reload} /></Card>;
+  if (isLoading && !data) return <Body>{t('Cargando histórico…')}</Body>;
+  const vpg = data?.vpgHonours ?? [];
+  const podiums = (data?.tournaments ?? []).filter(row => row.placement !== null && row.placement >= 1 && row.placement <= 3);
+  const relays = podiums.filter(row => isRelayTournament(row.name));
+  const others = podiums.filter(row => !isRelayTournament(row.name));
+  return <>
+    <Body>{t('Títulos y podios verificados del club.')}</Body>
+    <Text accessibilityRole="header" style={uiStyles.cardTitle}>VPG</Text>
+    {vpg.length ? vpg.map(honour => <VpgHonourCard key={honour.id} honour={honour} />) : <Card><Body>{t('Todavía no hay títulos de VPG verificados.')}</Body></Card>}
+    <Text accessibilityRole="header" style={uiStyles.cardTitle}>{t('Relámpagos de TransferPlay')}</Text>
+    {relays.length ? relays.map(item => <TransferPlayHonourCard key={item.id} item={item} />) : <Card><Body>{t('Todavía no hay podios verificados en relámpagos.')}</Body></Card>}
+    {others.length ? <>
+      <Text accessibilityRole="header" style={uiStyles.cardTitle}>{t('Otros torneos de TransferPlay')}</Text>
+      {others.map(item => <TransferPlayHonourCard key={item.id} item={item} />)}
+    </> : null}
+    {data && data.tournamentCount > data.tournaments.length ? <Body>{t('Se muestran los podios de los 25 torneos más recientes.')}</Body> : null}
+  </>;
+}
+
+export function ClubTournamentRecord(props: TournamentRecordProps) {
+  useLanguage();
+  const [filter, setFilter] = useState<'all' | 'titles'>('all');
+  const [openId, setOpenId] = useState<string | null>(null);
+  const { data, error, isLoading, reload } = useClubTournamentRecord(props);
   if (error) return <Card title={t('Palmarés')}><Body>{t('No se pudo cargar el palmarés.')}</Body><Button secondary label="Reintentar" onPress={reload} /></Card>;
   if (isLoading && !data) return <Card title={t('Palmarés')}><Body>{t('Cargando histórico…')}</Body></Card>;
   if (!data || !(data.tournamentCount || data.vpgHonours?.length)) return <Card title={t('Palmarés')}><Body>{t('Todavía no hay torneos verificados para este club de EA.')}</Body></Card>;
@@ -45,14 +95,7 @@ export function ClubTournamentRecord({ clubId, accountId, eaClubId }: { clubId: 
       {!tournaments.length && !vpgHonours.length ? <Body>{t('No hay títulos en los torneos recientes.')}</Body> : null}
       {data.tournamentCount > data.tournaments.length ? <Body>{t('Se muestran los 25 torneos más recientes.')}</Body> : null}
     </Card>
-    {vpgHonours.map(honour => <Card key={honour.id} title={honour.name}>
-      <Body>VPG España · {t('Temporada {{n}}', { n: honour.season })}</Body>
-      <Text style={styles.placement}>{t('Campeón')}</Text>
-      <Body>{t('{{n}} partidos · {{points}} puntos', { n: honour.played, points: honour.points })}</Body>
-      {/^[a-z0-9-]{1,80}$/.test(honour.slug) && Number.isSafeInteger(honour.season) ? <Button secondary label="Ver tabla final en VPG" onPress={() => {
-        void Linking.openURL(`https://api.virtualprogaming.com/public/leagues/${honour.slug}/table/?season=${honour.season}`).catch(() => undefined);
-      }} /> : null}
-    </Card>)}
+    {vpgHonours.map(honour => <VpgHonourCard key={honour.id} honour={honour} />)}
     {data.officialMatches ? <Card title={t('Resultados oficiales')}>
       <Body>{t('{{n}} partidos · {{wins}} V · {{draws}} E · {{losses}} D · {{gf}}–{{ga}} en goles', { n: data.officialMatches, wins: data.officialWins, draws: data.officialDraws, losses: data.officialLosses, gf: data.officialGoalsFor, ga: data.officialGoalsAgainst })}</Body>
       <Body>{t('Los resultados oficiales se muestran por separado y no se suman dos veces al histórico de EA.')}</Body>

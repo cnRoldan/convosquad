@@ -105,6 +105,7 @@ async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRos
     requests.push({ endpoint, body, ...(endpoint === 'logout' ? { scope: url.searchParams.get('scope') } : {}) });
     if (endpoint === 'read_club_ea_link') return route.fulfill({json:null});
     if (endpoint === 'read_club_dashboard_records') return route.fulfill({json:{since:null,leaders:{},goalkeepers:[],callRank:[]}});
+    if (endpoint === 'read_club_vpg_awards') return route.fulfill({json:[]});
     if (endpoint === 'read_club_tournament_record') return route.fulfill({json:{titles:0,tournamentCount:0,tournaments:[]}});
     if (endpoint === 'read_player_linked_account') {
       assert.equal(clubRole,'admin');
@@ -1846,7 +1847,7 @@ test('club drawer moves admin shortcuts out of Inicio and opens Playoffs from Es
     await drawer.waitFor();
     await drawer.getByRole('button',{name:'Editar información del club',exact:true}).waitFor();
     assert.deepEqual((await drawer.getByRole('button').allTextContents()).filter(Boolean).slice(0,5),[
-      'Editar información del club','Capitanes','Historial de convocatorias','Palmarés y récords','Estadísticas de jugadores',
+      'Editar información del club','Capitanes','Historial de convocatorias','Palmarés','Estadísticas de jugadores',
     ]);
     assert.equal(await drawer.getByText('Administrar el club',{exact:true}).count(),0);
     const version=drawer.getByText(/^ConvoSquad \d+\.\d+\.\d+(?: \(build42\))? · Web$/);
@@ -1927,47 +1928,74 @@ test('Inicio preserves the next call-up, moves the EA link, shows scoped records
     await page.getByRole('button',{name:'Ver estadísticas',exact:true}).click();
     await page.getByRole('tab',{name:'Jugadores',exact:true}).click();
     await page.getByText('Solo se cuentan las porterías a cero que EA acredita a un portero.',{exact:true}).waitFor();
-    await page.getByRole('tab',{name:'Convocatorias',exact:true}).click();
-    await page.getByText('Convocatorias: 11',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('tab',{name:'Convocatorias',exact:true}).count(),0);
+    await page.getByRole('tab',{name:'Convocatoria',exact:true}).waitFor();
     await page.goto(origin+'/competitions');
     await page.getByRole('tab',{name:'Jornada',exact:true}).waitFor();
     assert.equal(await page.getByText('Club de EA vinculado',{exact:true}).filter({visible:true}).count(),0);
   } finally {await f.close();}
 });
 
-test('menu Palmarés y récords opens the verified VPG XI with its source, separately from Estadísticas', async () => {
+test('Palmarés groups club honours, while the verified VPG XI lives in Estadísticas de jugadores', async () => {
   const f = await fixture({clubRole:'player'});
   const {page}=f;
   try {
     const source='https://pbs.twimg.com/media/HVVNVnXW4AEntZZ.jpg';
     await page.setViewportSize({width:320,height:690});
     await page.addInitScript(()=>{window.open=url=>{window.__awardLink=String(url);return null;};});
+    let awardReads=0;
     await page.route('**/rest/v1/rpc/read_club_vpg_awards',route=>{
+      awardReads++;
       assert.equal(route.request().postDataJSON().p_club_id,'00000000-0000-4000-8000-000000000903');
       return route.fulfill({json:[{id:'season-fixture',kind:'season_xi',league:'Quinta División D',season:11,period:'season',players:['MANOLIKO91','K1MBOWX','JD1EGOO','LADEUNQUERA'],source}]});
     });
+    await page.route('**/rest/v1/rpc/read_club_tournament_record',route=>route.fulfill({json:{
+      tournamentCount:4, officialMatches:3,
+      vpgHonours:[{id:'quinta-11',name:'Quinta División D',slug:'quinta-division-d',season:11,played:30,points:66}],
+      tournaments:[
+        {id:'relay-win',name:'Relámpago 1 (26/11)',organizer:'DAEMON LEGENDS',day:'2026-11-26',edition:27,placement:1,matches:[],sourceUrl:'https://transferplay.app/en/organizations/daemon-legends-1/leagues/relampagos-daemon/relampago-1-2611'},
+        {id:'relay-second',name:'Relampago 1 (12/11)',organizer:'DAEMON LEGENDS',day:'2026-11-12',edition:27,placement:2,matches:[],sourceUrl:''},
+        {id:'other-win',name:'Torneo de 16/10',organizer:'TORNEITOS NIVEL80',day:'2026-10-16',edition:27,placement:1,matches:[],sourceUrl:''},
+        {id:'unknown',name:'Relámpago sin podio',organizer:'DAEMON LEGENDS',day:'2026-10-07',edition:27,placement:null,matches:[],sourceUrl:''},
+      ],
+    }}));
     await page.route('**/rest/v1/rpc/read_ea_club_history',route=>route.fulfill({json:{sources:[],players:[],matches:[],callUps:[],totalMatches:0}}));
     const menu=()=>page.getByRole('button',{name:'Abrir menú del club',exact:true}).click();
     await page.goto(origin+'/home');
     await menu();
-    await page.getByTestId('club-side-menu').getByRole('button',{name:'Palmarés y récords',exact:true}).click();
+    await page.getByTestId('club-side-menu').getByRole('button',{name:'Palmarés',exact:true}).click();
     const mainTabs=async()=>{
       for(const name of ['Inicio','Plantilla','Convocatoria','Competiciones','Analista']) assert.equal(await page.getByRole('tab',{name,exact:true}).count(),1);
-      for(const name of ['Estadísticas','Palmarés y récords','Histórico del club']) assert.equal(await page.getByRole('tab',{name,exact:true}).count(),0);
+      for(const name of ['Estadísticas','Palmarés','Histórico del club']) assert.equal(await page.getByRole('tab',{name,exact:true}).count(),0);
     };
     await page.waitForURL(url=>url.pathname==='/club-history'&&url.searchParams.get('view')==='awards');
     await mainTabs();
-    await page.getByText('Once de la Temporada',{exact:true}).waitFor();
-    await page.getByText('MANOLIKO91 · K1MBOWX · JD1EGOO · LADEUNQUERA',{exact:true}).waitFor();
+    await page.getByRole('heading',{name:'Palmarés',exact:true}).first().waitFor();
+    const titleCard = page.getByRole('button',{name:'Ver tabla final en VPG',exact:true}).locator('..');
+    const honoursContent=titleCard.locator('..');
+    await titleCard.getByText('Quinta División D',{exact:true}).waitFor();
+    await page.getByRole('heading',{name:'Relámpagos de TransferPlay',exact:true}).waitFor();
+    await page.getByText('Relámpago 1 (26/11)',{exact:true}).waitFor();
+    await page.getByText('Subcampeón',{exact:true}).waitFor();
+    await page.getByRole('heading',{name:'Otros torneos de TransferPlay',exact:true}).waitFor();
+    await page.getByText('Torneo de 16/10',{exact:true}).waitFor();
+    for(const label of ['Hitos y récords','Once de la Temporada','Resultados oficiales','Relámpago sin podio']) {
+      assert.equal(await honoursContent.getByText(label,{exact:true}).count(),0,label);
+    }
+    assert.equal(awardReads,0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-    await page.getByRole('button',{name:'Ver publicación oficial de VPG',exact:true}).click();
-    await page.waitForFunction(expected=>window.__awardLink===expected,source);
     await page.getByRole('button',{name:'Volver',exact:true}).first().click();
     await page.waitForURL('**/home');
     await menu();
     await page.getByTestId('club-side-menu').getByRole('button',{name:'Estadísticas de jugadores',exact:true}).click();
-    await page.getByRole('tab',{name:'Partidos',exact:true}).waitFor();
-    assert.equal(await page.getByRole('tab',{name:'Palmarés',exact:true}).count(),0);
+    await page.getByRole('tab',{name:'Jugadores',exact:true}).waitFor();
+    await page.getByText('Once de la Temporada',{exact:true}).waitFor();
+    await page.getByText('MANOLIKO91 · K1MBOWX · JD1EGOO · LADEUNQUERA',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Ver publicación oficial de VPG',exact:true}).click();
+    await page.waitForFunction(expected=>window.__awardLink===expected,source);
+    assert.equal(await page.getByText('Relámpagos de TransferPlay',{exact:true}).count(),0);
+    await page.getByRole('tab',{name:'Partidos',exact:true}).click();
+    assert.equal(await page.getByText('Once de la Temporada',{exact:true}).count(),0);
     await mainTabs();
   } finally {await f.close();}
 });

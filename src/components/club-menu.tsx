@@ -99,7 +99,7 @@ export function ClubMenu({ clubId, name, crest }: { clubId: string; name: string
             {admin ? item('Editar información del club', '/club-info') : null}
             {item('Capitanes', '/club-settings')}
             {admin ? item('Historial de convocatorias', '/call-up-history') : null}
-            {item('Palmarés y récords', { pathname: '/club-history', params: { view: 'awards', back } })}
+            {item('Palmarés', { pathname: '/club-history', params: { view: 'awards', back } })}
             {item('Estadísticas de jugadores', { pathname: '/club-history', params: { view: 'stats', tab: 'players', back } })}
             <View style={styles.separator} />
             {showPerformance ? item('Valoraciones y rendimiento', '/performance') : null}

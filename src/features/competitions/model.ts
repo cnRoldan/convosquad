@@ -53,3 +53,5 @@ export function calendarGroups(matches: Fixture[]) {
   }
   return [...groups].map(([round,fixtures])=>({round,fixtures}));
 }
+
+export function isRelayTournament(name: string) { return /\brel[aá]mpagos?\b/i.test(name); }
