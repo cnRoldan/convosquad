@@ -1253,5 +1253,9 @@
   "El resumen completo supera los {{limit}} caracteres. Acórtalo para abrirlo en WhatsApp o copia el texto entero.": "El resumen completo supera los {{limit}} caracteres. Acórtalo para abrirlo en WhatsApp o copia el texto entero.",
   "Partidos seleccionados: {{count}} de {{total}}.": "Partidos seleccionados: {{count}} de {{total}}.",
   "Hay cambios sin guardar en la selección.": "Hay cambios sin guardar en la selección.",
-  "Restablecer selección": "Restablecer selección"
+  "Restablecer selección": "Restablecer selección",
+  "Copiar resumen": "Copiar resumen",
+  "Compartir texto completo": "Compartir texto completo",
+  "Resumen copiado.": "Resumen copiado.",
+  "Puedes seleccionar y copiar el texto desde el editor.": "Puedes seleccionar y copiar el texto desde el editor."
 }

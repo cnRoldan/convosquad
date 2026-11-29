@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Linking } from 'react-native';
+import { Linking, Platform, Share } from 'react-native';
 import { Body, Button, Card, Field, Message } from '@/components/ui';
 import { intlLocale, t, useLanguage } from '@/features/i18n/runtime';
 
@@ -68,6 +68,8 @@ export function EaChronicle({ groups, date }: { groups: ChronicleGroup[]; date: 
   const preview = [`${title} · ${date}`, ...groups.map(group => groupLines(group, multipleClubs, formatter)), t(coverageNotice)].join('\n\n');
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState(false);
+  const [handoff, setHandoff] = useState<'idle' | 'opening' | 'copied' | 'failed'>('idle');
+  const web = Platform.OS === 'web';
   const shareable = draft?.trim() ?? '';
   const tooLong = shareable.length > shareLimit;
   const share = async () => {
@@ -77,14 +79,31 @@ export function EaChronicle({ groups, date }: { groups: ChronicleGroup[]; date: 
     catch { setError(true); }
   };
 
+  async function shareFullDraft() {
+    if (!draft?.trim() || handoff === 'opening') return;
+    setHandoff('opening');
+    try {
+      if (web) {
+        await navigator.clipboard.writeText(draft);
+        setHandoff('copied');
+      } else {
+        await Share.share({ message: draft });
+        setHandoff('idle');
+      }
+    } catch { setHandoff('failed'); }
+  }
+
   return <Card title={t('Crónica del club')}>
     <Body>{t(coverageNotice)}</Body>
     {draft !== null ? <>
-      <Field label={title} value={draft} onChangeText={value => { setDraft(value); setError(false); }} multiline style={{ minHeight: 160, textAlignVertical: 'top' }} />
+      <Field label={title} value={draft} onChangeText={value => { setDraft(value); setError(false); setHandoff('idle'); }} editable={handoff !== 'opening'} multiline style={{ minHeight: 160, textAlignVertical: 'top' }} />
       {tooLong ? <Message>{t('El resumen completo supera los {{limit}} caracteres. Acórtalo para abrirlo en WhatsApp o copia el texto entero.', { limit: formatter.format(shareLimit) })}</Message> : null}
-      <Button label={t('Abrir en WhatsApp')} disabled={!shareable || tooLong} onPress={() => { void share(); }} />
+      <Button label={t('Abrir en WhatsApp')} disabled={!shareable || tooLong || handoff === 'opening'} onPress={() => { void share(); }} />
       {error ? <Message error>{t('No se pudo abrir WhatsApp. Puedes copiar el texto del resumen.')}</Message> : null}
-      <Button secondary label={t('Cancelar')} onPress={() => { setError(false); setDraft(null); }} />
+      <Button secondary label={t(web ? 'Copiar resumen' : 'Compartir texto completo')} disabled={!shareable || handoff === 'opening'} onPress={() => { void shareFullDraft(); }} />
+      {handoff === 'copied' ? <Message>{t('Resumen copiado.')}</Message> : null}
+      {handoff === 'failed' ? <Message error>{t('Puedes seleccionar y copiar el texto desde el editor.')}</Message> : null}
+      <Button secondary label={t('Cancelar')} disabled={handoff === 'opening'} onPress={() => { setError(false); setHandoff('idle'); setDraft(null); }} />
     </> : <>
       {groups.map(group => <Body key={`${group.eaClubId}:${group.platform}:${group.mode}`}>{groupLines(group, multipleClubs, formatter)}</Body>)}
       <Button secondary label={t('Compartir resumen postconvocatoria')} onPress={() => setDraft(preview)} />

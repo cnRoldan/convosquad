@@ -1253,5 +1253,9 @@
   "El resumen completo supera los {{limit}} caracteres. Acórtalo para abrirlo en WhatsApp o copia el texto entero.": "Il riepilogo supera i {{limit}} caratteri. Accorcialo per aprirlo in WhatsApp o copia tutto il testo.",
   "Partidos seleccionados: {{count}} de {{total}}.": "Partite selezionate: {{count}} su {{total}}.",
   "Hay cambios sin guardar en la selección.": "La selezione contiene modifiche non salvate.",
-  "Restablecer selección": "Ripristina selezione"
+  "Restablecer selección": "Ripristina selezione",
+  "Copiar resumen": "Copia riepilogo",
+  "Compartir texto completo": "Condividi tutto il testo",
+  "Resumen copiado.": "Riepilogo copiato.",
+  "Puedes seleccionar y copiar el texto desde el editor.": "Puoi selezionare e copiare il testo dall’editor."
 }

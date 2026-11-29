@@ -1253,5 +1253,9 @@
   "El resumen completo supera los {{limit}} caracteres. Acórtalo para abrirlo en WhatsApp o copia el texto entero.": "The full summary is over {{limit}} characters. Shorten it to open it in WhatsApp, or copy the full text.",
   "Partidos seleccionados: {{count}} de {{total}}.": "Selected matches: {{count}} of {{total}}.",
   "Hay cambios sin guardar en la selección.": "There are unsaved changes to the selection.",
-  "Restablecer selección": "Reset selection"
+  "Restablecer selección": "Reset selection",
+  "Copiar resumen": "Copy summary",
+  "Compartir texto completo": "Share full text",
+  "Resumen copiado.": "Summary copied.",
+  "Puedes seleccionar y copiar el texto desde el editor.": "You can select and copy the text from the editor."
 }

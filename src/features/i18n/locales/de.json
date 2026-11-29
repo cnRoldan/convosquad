@@ -1253,5 +1253,9 @@
   "El resumen completo supera los {{limit}} caracteres. Acórtalo para abrirlo en WhatsApp o copia el texto entero.": "Die Zusammenfassung hat mehr als {{limit}} Zeichen. Kürze sie für WhatsApp oder kopiere den ganzen Text.",
   "Partidos seleccionados: {{count}} de {{total}}.": "Ausgewählte Spiele: {{count}} von {{total}}.",
   "Hay cambios sin guardar en la selección.": "Die Auswahl enthält ungespeicherte Änderungen.",
-  "Restablecer selección": "Auswahl zurücksetzen"
+  "Restablecer selección": "Auswahl zurücksetzen",
+  "Copiar resumen": "Zusammenfassung kopieren",
+  "Compartir texto completo": "Vollständigen Text teilen",
+  "Resumen copiado.": "Zusammenfassung kopiert.",
+  "Puedes seleccionar y copiar el texto desde el editor.": "Du kannst den Text im Editor auswählen und kopieren."
 }

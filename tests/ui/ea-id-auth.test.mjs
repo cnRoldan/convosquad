@@ -1791,7 +1791,15 @@ test('EA match review lets a captain adjust suggestions and persist only the con
   const callId='00000000-0000-4000-8000-000000000906';
   const p=f.page;
   let saved=null;
-  await p.addInitScript(() => { window.open = url => { window.__outbound = String(url); return null; }; });
+  await p.addInitScript(() => {
+    window.open = url => { window.__outbound = String(url); return null; };
+    Object.defineProperty(navigator, 'clipboard', { value: {
+      async writeText(text) {
+        if (window.__denyCopy) throw new Error('write denied');
+        window.__copied = text;
+      },
+    } });
+  });
   const matches=[
     {id:'before-midnight',played_at:'2026-11-15T22:45:00Z',match_type:'leagueMatch',opponent:'Rival nocturno',goals_for:2,goals_against:1,suggested:true},
     {id:'after-midnight',played_at:'2026-11-15T23:15:00Z',match_type:'friendlyMatch',opponent:'Rival de madrugada',goals_for:1,goals_against:1,suggested:true},
@@ -1852,11 +1860,22 @@ test('EA match review lets a captain adjust suggestions and persist only the con
     assert.match(await editor.inputValue(),/pueden incluir resultados administrativos/);
     assert.equal(await p.evaluate(()=>window.__outbound),undefined);
     const openWhatsApp = p.getByRole('button',{name:'Abrir en WhatsApp',exact:true});
-    const longDraft = 'a'.repeat(3001);
+    const longDraft = '  Crónica: acción y posesión ⚽\n'.repeat(140) + 'Última línea.  ';
     await editor.fill(longDraft);
     await p.getByText(/El resumen completo supera los/).waitFor();
     assert.equal(await editor.inputValue(),longDraft);
     assert.equal(await openWhatsApp.isDisabled(),true);
+    assert.equal(await p.evaluate(()=>window.__outbound),undefined);
+    const copy = p.getByRole('button',{name:'Copiar resumen',exact:true});
+    await p.evaluate(()=>{window.__denyCopy=true;});
+    await copy.click();
+    await p.getByText('Puedes seleccionar y copiar el texto desde el editor.',{exact:true}).waitFor();
+    assert.equal(await editor.inputValue(),longDraft);
+    assert.equal(await p.evaluate(()=>window.__copied),undefined);
+    await p.evaluate(()=>{window.__denyCopy=false;});
+    await copy.click();
+    await p.getByText('Resumen copiado.',{exact:true}).waitFor();
+    assert.equal(await p.evaluate(()=>window.__copied),longDraft);
     assert.equal(await p.evaluate(()=>window.__outbound),undefined);
     await editor.fill('Resumen revisado por el capitán');
     await openWhatsApp.click();
