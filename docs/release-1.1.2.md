@@ -1,7 +1,8 @@
 # ConvoSquad 1.1.2 — cambios acumulados
 
-Versión en preparación. No se ha compilado ni enviado a las tiendas; la 1.1.1
-aprobada se mantiene independiente.
+Versión en preparación para TestFlight por solicitud del usuario del 29/11/2026.
+La 1.1.1 pública se mantiene independiente. Esta carga de prueba no solicita
+la publicación de 1.1.2 en App Store ni cambia la versión de Google Play.
 
 - Corrección del ID de acceso con contraseña actual, conservando la cuenta y
   su historial. Ya disponible en la web y el servidor. Detalles y validación en
@@ -63,3 +64,7 @@ La gestión EA se integra en Menú → Editar información, solo para capitanes.
 ## Histórico EA
 
 Histórico independiente de VPG desde la vinculación del club: partidos de liga EA, playoffs y amistosos (incluidos Relámpagos), clasificaciones de goles, asistencias, participaciones, MVP y valoración; convocatorias publicadas contabilizadas aparte. Recogida programada en servidor y conservación de archivos al desvincular. Ver `ea-history.md` para límites y operación. No se han generado binarios nuevos.
+
+## Preparación de TestFlight
+
+Incluye los cambios acumulados de EA/Competiciones, confirmación visible y actualización del vínculo entre pantallas, además de las mejoras de gestión de cuentas de jugadores. Perfil EAS `production`, destino iOS/App Store Connect (TestFlight), incremento remoto del número de compilación.
