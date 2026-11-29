@@ -69,3 +69,7 @@ El 28/11/2026 el usuario aportó la petición del navegador. Una prueba temporal
 El conector aplica las cabeceras compatibles únicamente al host EA, sin credenciales ni cookies. VPG mantiene su petición habitual y continúa como alternativa identificada si EA falla. La búsqueda incorpora además partidos, victorias y mejor división del resultado histórico de EA, cuando existen, para distinguir clubes homónimos. No son estadísticas del histórico propio de ConvoSquad.
 
 La gestión de la vinculación (cambiar/desvincular y modal) se muestra exclusivamente en Menú → Editar información para capitanes. Ambos accesos comparten el mismo buscador y la misma RPC; Competiciones solo inicia la vinculación cuando falta y después consulta los datos.
+
+### Panel tras vincular EA
+
+Al confirmar se conserva el ID EA en la vinculación compartida. Competiciones abre siempre el panel del club vinculado con Jornada, Ligas e Histórico, incluso mientras identifica su equipo en VPG o si esa consulta falla. En esos casos se indica el estado y se puede reintentar; no se presentan ventanas aún no consultadas como calendarios vacíos. Un fallo de red al volver a identificar VPG conserva la asociación previamente comprobada y los datos ya cargados. La gestión del vínculo continúa exclusivamente en Editar información.

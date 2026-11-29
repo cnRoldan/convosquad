@@ -1648,3 +1648,59 @@ test('cuenta vinculada: la ficha inactiva sigue inactiva y una confirmación obs
     ]);
   } finally { await f.close(); }
 });
+
+test('linking from club settings opens the competitions dashboard with the saved EA ID even while VPG is unavailable', async () => {
+  const f = await fixture({ clubRole: 'admin' });
+  let saved = null, unavailable = true, release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const writes = [];
+  const sample = JSON.parse(readFileSync('src/features/competitions/example.json', 'utf8'));
+  try {
+    const p = f.page;
+    await p.route('**/rest/v1/rpc/read_club_ea_link', route => route.fulfill({ json: saved }));
+    await p.route('**/rest/v1/rpc/link_club_ea', route => {
+      const body = route.request().postDataJSON(); writes.push(body);
+      saved = { ea_club_id: body.p_ea_club_id, ea_name: body.p_ea_name, platform: body.p_platform };
+      return route.fulfill({ json: saved });
+    });
+    await p.route('**/.netlify/functions/ea-clubs?*', async route => {
+      if (new URL(route.request().url()).searchParams.has('q')) return route.fulfill({ json: { clubs: [{ id: '16306', name: 'Wabi Sabi', platform: 'common-gen5' }] } });
+      if (unavailable) return route.fulfill({ status: 503, json: { error: 'SOURCE_UNAVAILABLE' } });
+      await pending;
+      return route.fulfill({ json: { club: { id: '16306', name: 'Wabi Sabi', platform: 'common-gen5' }, teams: [{ slug: sample.team.slug, name: sample.team.name, id: 36786 }], incomplete: false } });
+    });
+    await p.route('**/.netlify/functions/vpg?*', route => route.fulfill({ json: sample }));
+    await p.goto(origin + '/club-info');
+    await p.getByRole('button', { name: 'Buscar club en EA', exact: true }).click();
+    await p.getByRole('button', { name: 'Seleccionar este club', exact: true }).click();
+    await p.getByRole('button', { name: 'Confirmar vinculación', exact: true }).click();
+    await p.getByText('Club de EA vinculado', { exact: true }).waitFor();
+    await p.getByText('ID 16306', { exact: true }).waitFor();
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0].p_ea_club_id, '16306');
+    await p.goto(origin + '/competitions');
+    await p.getByText('EA está vinculado, pero no se pudo consultar VPG. Tu vinculación se conserva.', { exact: true }).waitFor();
+    await p.getByText('ID 16306', { exact: true }).waitFor();
+    assert.equal(await p.getByRole('tab', { name: 'Jornada', exact: true }).count(), 1);
+    assert.equal(await p.getByRole('tab', { name: 'Ligas', exact: true }).count(), 1);
+    assert.equal(await p.getByRole('button', { name: 'Histórico del club', exact: true }).count(), 1);
+    assert.equal(await p.getByRole('button', { name: 'Buscar club en EA', exact: true }).count(), 0);
+    assert.equal(await p.getByRole('button', { name: 'Desvincular club de EA', exact: true }).count(), 0);
+    assert.equal(await p.getByText('No hay partidos en este período', { exact: true }).count(), 0);
+    unavailable = false;
+    await p.getByRole('button', { name: 'Reintentar', exact: true }).click();
+    await p.getByText('Buscando tus competiciones en VPG…', { exact: true }).waitFor();
+    await p.getByRole('tab', { name: 'Ligas', exact: true }).click();
+    release();
+    await p.getByRole('button', { name: 'Ver clasificación: CUARTA DIVISION B', exact: true }).waitFor();
+    unavailable = true;
+    await p.getByRole('button', { name: 'Actualizar', exact: true }).click();
+    await p.getByText('EA está vinculado, pero no se pudo consultar VPG. Tu vinculación se conserva.', { exact: true }).waitFor();
+    await p.getByRole('button', { name: 'Ver clasificación: CUARTA DIVISION B', exact: true }).click();
+    await p.getByText('Desliza las estadísticas para ver todas las columnas.', { exact: true }).waitFor();
+    assert.equal(await p.getByRole('button', { name: /^Ver equipo:/ }).count(), 18);
+    assert.equal(writes.length, 1, 'reading competitions never relinks the club');
+    await p.setViewportSize({ width: 320, height: 700 });
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  } finally { release(); await f.close(); }
+});

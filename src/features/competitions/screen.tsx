@@ -58,14 +58,14 @@ function Standings({ competition, teamSlug, rivalSlug, onRival }: { competition:
 }
 
 const subscribeHydration = () => () => undefined;
-type ScreenProps = { scope: string; clubName: string; preview?: boolean; teamSlug?: string; exampleMode?: boolean; historyClubId?: string; eaName?: string; eaId?: string; eaMetadata?: EaMetadata | undefined; sourceNotice?: string; onChangeEa?: () => void };
+type ScreenProps = { scope: string; clubName: string; preview?: boolean; teamSlug?: string | undefined; exampleMode?: boolean; historyClubId?: string; eaName?: string; eaId?: string; eaMetadata?: EaMetadata | undefined; sourceNotice?: string; discoveryNotice?: string | undefined; discovering?: boolean; onDiscover?: () => void; onChangeEa?: () => void };
 export function CompetitionsScreen(props: ScreenProps) {
   const hydrated = useSyncExternalStore(subscribeHydration, () => true, () => false);
   // Local dates and times must be rendered on the device, not frozen into the static web export.
   if (!hydrated) return <Screen><ActivityIndicator color={colors.primary} /></Screen>;
   return <CompetitionsContent key={props.scope} {...props} />;
 }
-function CompetitionsContent({ scope, clubName, preview = false, teamSlug, exampleMode = false, historyClubId, eaName, eaId, eaMetadata, sourceNotice, onChangeEa }: ScreenProps) {
+function CompetitionsContent({ scope, clubName, preview = false, teamSlug, exampleMode = false, historyClubId, eaName, eaId, eaMetadata, sourceNotice, discoveryNotice, discovering = false, onDiscover, onChangeEa }: ScreenProps) {
   useLanguage();
   const [state, setState] = useState<{ slug: string; data?: CompetitionData; error?: string; revision: number } | null>(null);
   const [reload, setReload] = useState(0);
@@ -92,7 +92,7 @@ function CompetitionsContent({ scope, clubName, preview = false, teamSlug, examp
     let cancelled = false;
     return () => { cancelled = true; clearTimeout(timer); controller.abort(); };
   }, [slug, exampleMode, reload]);
-  // Refresh only while this screen is mounted; this first version does not collect a server history.
+  // VPG refreshes here; EA history is collected independently on the server.
   useEffect(() => {
     if (!slug || exampleMode) return;
     const timer = setInterval(() => setReload(n => n + 1), 300000);
@@ -103,7 +103,8 @@ function CompetitionsContent({ scope, clubName, preview = false, teamSlug, examp
   const competition = data?.competitions.find(item => item.key === leagueKey);
   const rivalLeague = data?.competitions.find(item => item.key === rival?.leagueKey);
   const rivalRow = rivalLeague?.table.find(row => row.slug === rival?.slug);
-  const loading = !exampleMode && Boolean(slug) && (!live || live.revision !== reload);
+  const loading = discovering || (!exampleMode && Boolean(slug) && (!live || live.revision !== reload));
+  function refresh() { onDiscover?.(); setReload(n => n + 1); }
   function showRival(match: Fixture) {
     const ownHome = match.homeSlug === data?.team.slug;
     setRival({ name: ownHome ? match.away : match.home, slug: ownHome ? match.awaySlug : match.homeSlug,
@@ -113,13 +114,14 @@ function CompetitionsContent({ scope, clubName, preview = false, teamSlug, examp
   const dayMatches = data ? fixturesForPeriod(data.matches, period, now) : [];
   const nextMatch = data?.matches.filter(item => item.status === 'scheduled' && Date.parse(item.date) >= now.getTime()).sort((a, b) => Date.parse(a.date) - Date.parse(b.date))[0];
   const back = () => { if (rival) setRival(null); else setLeagueKey(null); };
-  return <Screen key={`${leagueKey ?? 'home'}:${rival?.slug ?? ''}`} footer={preview ? <View style={styles.previewNav}>{(['house', 'shirt', 'user-round-check', 'trophy'] as const).map((name, index) => <View key={name} style={styles.previewNavItem}><NavigationIcon name={name} color={index === 3 ? colors.primary : colors.muted} /><Text style={{ color: index === 3 ? colors.primary : colors.muted, fontSize: 10 }}>{t(['Inicio', 'Plantilla', 'Convocatoria', 'Competiciones'][index]!)}</Text></View>)}</View> : undefined} onRefresh={() => setReload(n => n + 1)} refreshing={loading}>
+  return <Screen key={`${leagueKey ?? 'home'}:${rival?.slug ?? ''}`} footer={preview ? <View style={styles.previewNav}>{(['house', 'shirt', 'user-round-check', 'trophy'] as const).map((name, index) => <View key={name} style={styles.previewNavItem}><NavigationIcon name={name} color={index === 3 ? colors.primary : colors.muted} /><Text style={{ color: index === 3 ? colors.primary : colors.muted, fontSize: 10 }}>{t(['Inicio', 'Plantilla', 'Convocatoria', 'Competiciones'][index]!)}</Text></View>)}</View> : undefined} onRefresh={refresh} refreshing={loading}>
     <View style={styles.row}><View style={{ flex: 1 }}><Heading title={t(rival ? 'El rival' : competition ? competition.name : 'Competiciones')} subtitle={data?.team.name ?? clubName} /></View><NavigationIcon name="trophy" color={colors.primary} /></View>
     {preview ? <View style={styles.notice}><Text style={styles.eyebrow}>{t('VISTA PREVIA')}</Text><Text style={styles.muted}>{t(exampleMode ? 'Ejemplo con datos de VPG guardados el 28/11/2026. No es una conexión a tu club.' : 'Esta demostración no modifica la vinculación de ningún club.')}</Text></View> : null}
     {historyClubId ? <Button secondary label="Histórico del club" onPress={() => router.push('/club-history')} /> : null}
-    {eaName ? <Card title={t('Club de EA vinculado')}>{eaId ? <EaIdentity name={eaName} id={eaId} metadata={eaMetadata} /> : <Body>{eaName}</Body>}{sourceNotice ? <Body>{t(sourceNotice)}</Body> : null}{onChangeEa ? <Button secondary label="Cambiar club de EA" onPress={onChangeEa} /> : null}</Card> : null}
+    {eaName ? <Card title={t('Club de EA vinculado')}>{eaId ? <EaIdentity name={eaName} id={eaId} metadata={eaMetadata} /> : <Body>{eaName}</Body>}{!preview ? <Body>{t('La vinculación está compartida con los miembros del club.')}</Body> : null}{sourceNotice ? <Body>{t(sourceNotice)}</Body> : null}{onChangeEa ? <Button secondary label="Cambiar club de EA" onPress={onChangeEa} /> : null}</Card> : null}
     {(competition || rival) ? <Button label="Volver" secondary onPress={back} /> : null}
-    {!competition && !rival ? <View style={styles.row}><View style={{ flex: 1 }}><Text style={styles.muted}>{data ? t('Datos de VPG · {{date}}', { date: new Date(data.fetchedAt).toLocaleString(intlLocale()) }) : t('Consulta las ligas y partidos de tu equipo.')}</Text></View>{loading ? <ActivityIndicator color={colors.primary} /> : <Button secondary label="Actualizar" disabled={exampleMode} onPress={() => setReload(n => n + 1)} />}</View> : null}
+    {!competition && !rival ? <View style={styles.row}><View style={{ flex: 1 }}><Text style={styles.muted}>{data ? t('Datos de VPG · {{date}}', { date: new Date(data.fetchedAt).toLocaleString(intlLocale()) }) : t('Consulta las ligas y partidos de tu equipo.')}</Text></View>{loading ? <ActivityIndicator color={colors.primary} /> : <Button secondary label="Actualizar" disabled={exampleMode} onPress={refresh} />}</View> : null}
+    {discoveryNotice ? <Card><Body>{t(discoveryNotice)}</Body>{!discovering ? <Button secondary label="Reintentar" onPress={refresh} /> : null}</Card> : null}
     {!exampleMode && live?.error ? <Card><Text accessibilityRole="alert" style={styles.error}>{t(live.error)}</Text>{data ? <Body>{t('Se muestran los últimos datos cargados; pueden estar desactualizados.')}</Body> : null}<Button label="Reintentar" onPress={() => setReload(n => n + 1)} /></Card> : null}
     {data && data.limited ? <Body>{t('VPG devuelve una ventana limitada de partidos. Esta vista puede no incluir todas las competiciones históricas.')}</Body> : null}
     {data && rival ? <>
@@ -134,22 +136,22 @@ function CompetitionsContent({ scope, clubName, preview = false, teamSlug, examp
       <Tabs items={[{ key: 'table', label: 'Clasificación' }, { key: 'matches', label: 'Partidos' }]} value={leagueTab} select={setLeagueTab} />
       {leagueTab === 'table' ? <Standings competition={competition} teamSlug={data.team.slug} onRival={row => setRival({ name: row.name, slug: row.slug, leagueKey: competition.key })} /> : fixturesForPeriod(data.matches.filter(match => `${match.leagueSlug}:${match.season}` === competition.key), 'all').map(match => <FixtureCard key={match.id} match={match} onRival={() => showRival(match)} />)}
       <Button label="Ver competición en VPG" secondary onPress={() => { void Linking.openURL(`https://virtualprogaming.com/league/${competition.slug}`); }} />
-    </> : data ? <>
+    </> : <>
       <Tabs items={[{ key: 'day', label: 'Jornada' }, { key: 'leagues', label: 'Ligas' }]} value={section} select={setSection} />
       {section === 'day' ? <>
         <Text accessibilityRole="header" style={styles.sectionTitle}>{t(period === 'today' ? 'Jornada de hoy' : period === 'week' ? 'Esta semana' : 'Calendario')}</Text>
         <Tabs items={periods} value={period} select={setPeriod} />
-        {!dayMatches.length ? <Card title={t('No hay partidos en este período')}><Body>{t('Puedes consultar el calendario completo o el próximo encuentro.')}</Body></Card> : null}
+        {data && !dayMatches.length ? <Card title={t('No hay partidos en este período')}><Body>{t('Puedes consultar el calendario completo o el próximo encuentro.')}</Body></Card> : null}
         {dayMatches.map(match => <FixtureCard key={match.id} match={match} onRival={() => showRival(match)} />)}
         {!dayMatches.length && nextMatch && period !== 'all' ? <><Text style={styles.sectionTitle}>{t('Próximo partido')}</Text><FixtureCard match={nextMatch} onRival={() => showRival(nextMatch)} /></> : null}
       </> : <>
         <Text style={styles.sectionTitle}>{t('Ligas de tu club')}</Text><Body>{t('Competiciones encontradas en los partidos publicados por VPG. Se vuelven a consultar al actualizar.')}</Body>
-        {!data.competitions.length ? <Body>{t('No se encontraron ligas en el calendario consultado.')}</Body> : null}
-        {data.competitions.map(item => { const own = item.table.find(row => row.slug === data.team.slug); return <Pressable accessibilityRole="button" accessibilityLabel={`${t('Ver clasificación')}: ${item.name}`} key={item.key} onPress={() => { setLeagueKey(item.key); setLeagueTab('table'); }} style={styles.fixture}><Text style={styles.eyebrow}>{item.community}</Text><View style={styles.row}><View style={{ flex: 1 }}><Text style={styles.rivalName}>{item.name}</Text><Text style={styles.muted}>{t('Temporada {{n}}', { n: item.season ?? '—' })}</Text></View><Text style={styles.link}>→</Text></View>{own ? <Text style={styles.link}>{t('{{rank}}.º puesto · {{points}} puntos', { rank: own.rank, points: own.points })}</Text> : <Text style={styles.muted}>{t('Ver clasificación')}</Text>}</Pressable>; })}
+        {data && !data.competitions.length ? <Body>{t('No se encontraron ligas en el calendario consultado.')}</Body> : null}
+        {data?.competitions.map(item => { const own = item.table.find(row => row.slug === data.team.slug); return <Pressable accessibilityRole="button" accessibilityLabel={`${t('Ver clasificación')}: ${item.name}`} key={item.key} onPress={() => { setLeagueKey(item.key); setLeagueTab('table'); }} style={styles.fixture}><Text style={styles.eyebrow}>{item.community}</Text><View style={styles.row}><View style={{ flex: 1 }}><Text style={styles.rivalName}>{item.name}</Text><Text style={styles.muted}>{t('Temporada {{n}}', { n: item.season ?? '—' })}</Text></View><Text style={styles.link}>→</Text></View>{own ? <Text style={styles.link}>{t('{{rank}}.º puesto · {{points}} puntos', { rank: own.rank, points: own.points })}</Text> : <Text style={styles.muted}>{t('Ver clasificación')}</Text>}</Pressable>; })}
       </>}
       {!preview ? <Button secondary label="Consultar convocatoria" onPress={() => router.push('/call-up')} /> : null}
-    </> : null}
-    <Text style={styles.muted}>{t('Fuente de las competiciones: Virtual Pro Gaming.')}</Text>
+    </>}
+    {slug ? <Text style={styles.muted}>{t('Fuente de las competiciones: Virtual Pro Gaming.')}</Text> : null}
 
   </Screen>;
 }
