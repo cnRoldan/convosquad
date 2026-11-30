@@ -1993,7 +1993,7 @@ test('EA player rankings show passing accuracy and tackle totals without inventi
         { player_id: '5', name: 'Solo goles', matches: 1, goals: 2, assists: 0 },
         { player_id: '6', name: 'Solo asistencias', matches: 1, goals: 0, assists: 2 },
       ];
-      return route.fulfill({ json: { eaClubId: '16306', totalMatches: 3, active: true, players: p_match_type === 'playoffMatch' ? players.slice(1,2) : p_match_type === 'leagueMatch' ? players.slice(2,3) : players, goalkeepers: p_match_type ? [] : [{player_id:'1',name:'Portera de prueba',keeper_matches:2,saves:6,clean_sheets:1}], callUps: [], sources: [], matches: [] } });
+      return route.fulfill({ json: { eaClubId: '16306', totalMatches: 3, active: true, players: p_match_type === 'playoffMatch' ? players.slice(1,2) : p_match_type === 'leagueMatch' ? players.slice(2,3) : players, goalkeepers: p_match_type ? [] : [{player_id:'1',name:'Francis_Dembow21',keeper_matches:6,saves:18,clean_sheets:2}], callUps: [], sources: [], matches: [] } });
     });
     await page.goto(origin + '/club-history?view=stats&tab=players');
     const row = name => page.getByText(name, { exact: true }).locator('../..');
@@ -2012,17 +2012,23 @@ test('EA player rankings show passing accuracy and tackle totals without inventi
     await page.getByText('No hay jugadores con registros en esta clasificación para los partidos seleccionados.', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Todos los partidos', exact: true }).click();
     const keeperTable = page.getByRole('table', { name: 'Porterías a cero y paradas', exact: true });
-    await keeperTable.getByRole('columnheader', { name: 'Porterías a cero', exact: true }).waitFor();
+    const cleanSheetHeading = keeperTable.getByRole('columnheader', { name: 'Porterías a cero', exact: true });
+    await cleanSheetHeading.waitFor();
+    assert.equal(await cleanSheetHeading.textContent(), 'P. a cero');
     await keeperTable.getByRole('columnheader', { name: 'Paradas', exact: true }).waitFor();
-    const keeperRow = keeperTable.getByRole('row').filter({ hasText: 'Portera de prueba' });
-    assert.deepEqual((await keeperRow.getByRole('cell').allTextContents()).slice(1), ['1','6']);
+    const keeperRow = keeperTable.getByRole('row').filter({ hasText: 'Francis_Dembow21' });
+    assert.deepEqual((await keeperRow.getByRole('cell').allTextContents()).slice(1), ['2','18']);
     const readAlignment = elements => elements.map(element => getComputedStyle(element).textAlign);
     assert.deepEqual(await keeperTable.getByRole('columnheader').evaluateAll(readAlignment), ['left','center','right']);
     const cells = keeperRow.getByRole('cell');
     assert.deepEqual(await cells.evaluateAll(elements => elements.map((cell, index) => getComputedStyle(index === 0 ? cell.firstElementChild : cell).textAlign)), ['left','center','right']);
-    const tableBox = await keeperTable.boundingBox();
-    const middleBox = await cells.nth(1).boundingBox();
-    assert.ok(Math.abs((tableBox.x + tableBox.width / 2) - (middleBox.x + middleBox.width / 2)) < 1);
+    const name = keeperTable.getByText('Francis_Dembow21', { exact: true });
+    assert.equal(await name.evaluate(element => getComputedStyle(element).whiteSpace), 'nowrap');
+    const boxes = await cells.evaluateAll(elements => elements.map(element => element.getBoundingClientRect().width));
+    assert.ok(boxes[0] > boxes[1] && boxes[1] === boxes[2], 'the name keeps the wider column');
+    await page.setViewportSize({ width: 414, height: 700 });
+    assert.equal(await name.evaluate(element => element.scrollWidth > element.clientWidth), false);
+    await page.setViewportSize({ width: 320, height: 700 });
 
     assert.equal(await page.getByRole('button', { name: 'Porterías a cero y paradas', exact: true }).count(),0);
     assert.equal(await page.getByRole('dialog', { name: 'Porterías a cero y paradas', exact: true }).count(),0);
@@ -2056,6 +2062,30 @@ test('EA player rankings show passing accuracy and tackle totals without inventi
     }
     await page.getByRole('button', { name: 'Playoffs de EA', exact: true }).click();
     await page.getByText('EA no devolvió datos para esta estadística en los partidos seleccionados.',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  } finally { await f.close(); }
+});
+
+for (const [language, title, keeper, full, short, saves] of [
+  ['en', 'Clean sheets and saves', 'Goalkeeper', 'Clean sheets', 'CS', 'Saves'],
+  ['de', 'Weiße Westen und Paraden', 'Torwart', 'Spiele ohne Gegentor', 'Zu null', 'Paraden'],
+  ['fr', 'Matchs sans encaisser et arrêts', 'Gardien de but', 'Matchs sans encaisser', 'Sans enc.', 'Arrêts'],
+  ['it', 'Porte inviolate e parate', 'Portiere', 'Partite senza subire gol', 'P. inviolate', 'Parate'],
+  ['pt', 'Jogos sem sofrer golos e defesas', 'Guarda-redes', 'Jogos sem sofrer golos', 'Sem sofrer', 'Defesas'],
+]) test(`goalkeeper table uses localized compact labels in ${language}`, async () => {
+  const f = await fixture({ clubRole: 'player', profileLanguage: language });
+  try {
+    const { page } = f;
+    await page.setViewportSize({ width: 320, height: 670 });
+    await page.route('**/rest/v1/rpc/read_ea_club_history', r => r.fulfill({ json: {
+      sources: [], callUps: [], players: [], matches: [], totalMatches: 1,
+      goalkeepers: [{ player_id: '1', name: 'Francis_Dembow21', keeper_matches: 1, saves: 4, clean_sheets: 1 }],
+    } }));
+    await page.goto(origin + '/club-history?view=stats&tab=players');
+    const table = page.getByRole('table', { name: title, exact: true });
+    await table.getByRole('columnheader', { name: keeper, exact: true }).waitFor();
+    assert.equal(await table.getByRole('columnheader', { name: full, exact: true }).textContent(), short);
+    await table.getByRole('columnheader', { name: saves, exact: true }).waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   } finally { await f.close(); }
 });
