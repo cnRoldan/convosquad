@@ -25,7 +25,7 @@ export function ClubMenu({ clubId, name, crest }: { clubId: string; name: string
   const { width } = useWindowDimensions();
   const [open, setOpen] = useState(false);
   const [visible, setVisible] = useState(false);
-  const progress = useRef(new Animated.Value(0)).current;
+  const [progress] = useState(() => new Animated.Value(0));
   const reduceMotion = useRef(true);
   const closing = useRef(false);
   const [navigating, setNavigating] = useState(false);
