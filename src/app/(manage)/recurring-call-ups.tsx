@@ -36,7 +36,7 @@ export default function RecurringCallUpsScreen() {
         <Body>{weeklyDays(intlLocale()).filter(day => rule.weekdays.includes(day.value)).map(day => day.name).join(' · ')}</Body>
         <Body>{t('Hora de convocatoria: {{v0}} · {{v1}}', { v0: rule.start_time.slice(0, 5), v1: rule.timezone })}</Body>
         <Body>{t('Próxima fecha programada: {{v0}}', { v0: rule.next_date })}</Body>
-        <Body>{t('Cada convocatoria se prepara desde el día anterior. No se sobrescriben las convocatorias que ya existan para esa fecha.')}</Body>
+        <Body>{t('Cada convocatoria se publica desde el día anterior, después de que termine la anterior. Las convocatorias que ya existen se conservan.')}</Body>
         <Button secondary label={t('Detener repetición')} disabled={busy} onPress={() => setConfirmScope(scope)} />
       </Card> : !schedule.isLoading ? <>
         <Body>{t('No hay una repetición semanal activa.')}</Body>

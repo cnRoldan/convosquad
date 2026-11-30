@@ -70,7 +70,7 @@ export default function CreateCallUpScreen() {
     {repeating ? <>
       <Body>{t('Días de la semana')}</Body>
       <WeekdaySelector value={weekdays} onChange={setWeekdays} disabled={busy} />
-      <Body>{t('La primera convocatoria se crea al confirmar. Las siguientes se preparan automáticamente desde el día anterior, con la plantilla de ese momento y la hora local del club.')}</Body>
+      <Body>{t('La primera convocatoria se publica al confirmar. Las siguientes se publican desde el día anterior, pero solo cuando haya terminado la convocatoria anterior.')}</Body>
       <Body>{t('La fecha indica desde cuándo repetir; se elegirá el primer día seleccionado a partir de ella.')}</Body>
     </> : null}
     <DateTimeField mode="date" label={t("Fecha (AAAA-MM-DD)")} value={date} onChange={setDate} disabled={busy} />

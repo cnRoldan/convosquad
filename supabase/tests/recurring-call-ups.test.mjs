@@ -83,3 +83,43 @@ test('a midnight call-up is prepared the day before, not missed at its start tim
  assert.equal((await db.query('select private.generate_recurring_call_ups() n')).rows[0].n,0);
  const call=(await db.query('select * from public.call_ups where club_id=$1 and local_date=$2',[c.id,tomorrow.toISOString().slice(0,10)])).rows[0];assert.ok(call);assert.ok(call.starts_at>new Date());assert.equal(call.evaluation_at,null);
 });
+
+test('recurring worker waits for the previous session end, even with voting already closed',async()=>{
+ const c=await create('No parallel votes', 'Europe/Madrid');
+ const today=(await db.query("select (now() at time zone 'Europe/Madrid')::date today")).rows[0].today;
+ const tomorrow=new Date(today);tomorrow.setUTCDate(tomorrow.getUTCDate()+1);
+ const future=new Date(today);future.setUTCDate(future.getUTCDate()+14);
+ const first=future.toISOString().slice(0,10);
+ const target=tomorrow.toISOString().slice(0,10);
+ const rule=await schedule(captain,c.id,first,[1,2,3,4,5,6,7]);
+ assert.equal(rule.rows.length,1);
+ const previous=(await db.query(`
+   insert into public.call_ups(club_id,starts_at,ends_at,status)
+   values($1,($2::date+time '00:00') at time zone 'Europe/Madrid',now()+interval '30 hours','closed')
+   returning id
+ `,[c.id,today])).rows[0].id;
+ await db.query('update public.recurring_call_ups set next_date=$1 where club_id=$2',[target,c.id]);
+ const next=async()=> (await db.query('select next_date from public.recurring_call_ups where club_id=$1',[c.id])).rows[0].next_date.toISOString().slice(0,10);
+ const nextCalls=async()=> (await db.query('select id,status from public.call_ups where club_id=$1 and local_date=$2',[c.id,target])).rows;
+ assert.equal((await db.query('select private.generate_recurring_call_ups() n')).rows[0].n,0);
+ assert.deepEqual(await nextCalls(),[]);
+ assert.equal(await next(),target);
+ await db.query("update public.call_ups set ends_at=greatest(starts_at,now()-interval '1 millisecond') where id=$1",[previous]);
+ assert.equal((await db.query('select private.generate_recurring_call_ups() n')).rows[0].n,1);
+ assert.deepEqual((await nextCalls()).map(x=>x.status),['open']);
+ assert.notEqual(await next(),target);
+ assert.equal((await db.query('select private.generate_recurring_call_ups() n')).rows[0].n,0);
+});
+
+test('initial recurring publication rejects an overlap without creating a rule or touching the previous call',async()=>{
+ const c=await create('No overlap on first creation', 'Europe/Madrid');
+ const tomorrow=(await db.query("select (now() at time zone 'Europe/Madrid')::date+1 as next_day")).rows[0].next_day;
+ const prior=(await db.query(`
+   insert into public.call_ups(club_id,starts_at,ends_at,status)
+   values($1,((($2::date-1)+time '00:00') at time zone 'Europe/Madrid'),now()+interval '12 hours','open')
+   returning id
+ `,[c.id,tomorrow])).rows[0].id;
+ await assert.rejects(schedule(captain,c.id,tomorrow.toISOString().slice(0,10),[1,2,3,4,5,6,7]),e=>e.code==='P0051');
+ assert.equal((await db.query('select count(*)::int n from public.recurring_call_ups where club_id=$1',[c.id])).rows[0].n,0);
+ assert.deepEqual((await db.query('select id,status from public.call_ups where club_id=$1',[c.id])).rows,[{id:prior,status:'open'}]);
+});
