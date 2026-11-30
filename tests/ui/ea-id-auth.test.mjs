@@ -2144,7 +2144,7 @@ test('Palmarés groups club honours, while the verified VPG XI lives in Estadís
       return route.fulfill({json:[{id:'season-fixture',kind:'season_xi',league:'Quinta División D',season:11,period:'season',players:['MANOLIKO91','K1MBOWX','JD1EGOO','LADEUNQUERA'],source}]});
     });
     await page.route('**/rest/v1/rpc/read_club_tournament_record',route=>route.fulfill({json:{
-      tournamentCount:5, officialMatches:25, officialWins:18, officialDraws:2, officialLosses:5, officialGoalsFor:46, officialGoalsAgainst:23, archive:{linked:0},
+      titles:4, tournamentCount:26, officialMatches:25, officialWins:18, officialDraws:2, officialLosses:5, officialGoalsFor:46, officialGoalsAgainst:23, archive:{linked:0},
       vpgHonours:[{id:'quinta-11',name:'Quinta División D',slug:'quinta-division-d',season:11,played:30,points:66}],
       tournaments:[
         {id:'relay-win',name:'Relámpago 1 (26/11)',organizer:'DAEMON LEGENDS',day:'2026-11-26',edition:27,placement:1,matches:[],sourceUrl:'https://transferplay.app/en/organizations/daemon-legends-1/leagues/relampagos-daemon/relampago-1-2611'},
@@ -2169,6 +2169,13 @@ test('Palmarés groups club honours, while the verified VPG XI lives in Estadís
     const titleCard = page.getByRole('button',{name:'Ver tabla final en VPG',exact:true}).locator('..');
     const honoursContent=titleCard.locator('..');
     await titleCard.getByText('Quinta División D',{exact:true}).waitFor();
+    const total = page.getByTestId('palmares-title-total');
+    assert.equal(await total.textContent(), '4', 'the header uses the full verified total, not the visible podiums');
+    assert.equal(await total.locator('..').getByText('Títulos verificados', { exact: true }).count(), 1);
+    const totalBox = await total.boundingBox();
+    const firstSection = await page.getByRole('heading', { name: 'VPG', exact: true }).boundingBox();
+    assert.ok(totalBox.y < firstSection.y);
+
     await page.getByRole('heading',{name:'Relámpagos de TransferPlay',exact:true}).waitFor();
     await page.getByText('Relámpago 1 (26/11)',{exact:true}).waitFor();
     await page.getByText('Subcampeón',{exact:true}).waitFor();

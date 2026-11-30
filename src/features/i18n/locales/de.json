@@ -1239,6 +1239,7 @@
   "Palmarés": "Erfolge",
   "No se pudo cargar el palmarés.": "Die Erfolge konnten nicht geladen werden.",
   "Todavía no hay torneos verificados para este club de EA.": "Für diesen EA-Verein gibt es noch keine bestätigten Turniere.",
+  "Títulos verificados": "Verifizierte Titel",
   "Títulos verificados: {{titles}} · Torneos registrados: {{tournaments}}": "Bestätigte Titel: {{titles}} · Erfasste Turniere: {{tournaments}}",
   "Torneos": "Turniere",
   "Solo títulos": "Nur Titel",

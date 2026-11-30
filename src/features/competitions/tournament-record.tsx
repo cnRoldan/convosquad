@@ -90,7 +90,10 @@ export function ClubPalmares(props: TournamentRecordProps) {
   const relays = podiums.filter(row => isRelayTournament(row.name));
   const others = podiums.filter(row => !isRelayTournament(row.name));
   return <>
-    <Body>{t('Títulos y podios verificados del club.')}</Body>
+    {typeof data?.titles === 'number' ? <Card
+      title={t('Títulos verificados')}
+      action={<Text testID="palmares-title-total" style={styles.titleTotal}>{new Intl.NumberFormat(intlLocale()).format(data.titles)}</Text>}
+    /> : null}
     <Text accessibilityRole="header" style={uiStyles.cardTitle}>VPG</Text>
     {vpg.length ? vpg.map(honour => <VpgHonourCard key={honour.id} honour={honour} />) : <Card><Body>{t('Todavía no hay títulos de VPG verificados.')}</Body></Card>}
     <Text accessibilityRole="header" style={uiStyles.cardTitle}>{t('Relámpagos de TransferPlay')}</Text>
@@ -164,6 +167,7 @@ export function ClubTournamentRecord(props: TournamentRecordProps) {
 
 const styles = StyleSheet.create({
   placement: { fontWeight: '700' },
+  titleTotal: { color: podiumDesign[1].color, fontSize: 28, fontWeight: '800', fontVariant: ['tabular-nums'] },
   podiumMark: { width: 42, height: 42, flexShrink: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1 },
   match: { borderTopWidth: 1, borderColor: colors.border, paddingVertical: 10, gap: 6 },
   score: { color: colors.text, fontWeight: '700' },
