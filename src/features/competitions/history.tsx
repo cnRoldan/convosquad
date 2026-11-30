@@ -13,7 +13,33 @@ import { ClubRecordDetails } from './dashboard';
 import { ClubAwardsScreen, PlayerAwards } from './club-awards';
 type Player = { player_id: string; name: string; goals: number | null; assists: number | null; matches: number; mvp: number; rating: number | null };
 type CallRank = { player_id: string; name: string | null; calls: number; starts: number; bench: number };
-type Match = { id: string; type: string; at: string; club: { score?: string; goals?: string }; opponents: { score?: string; goals?: string; details?: { name?: string } }[] };
+type Score = string | number | null;
+type Match = { id: string; type: string; at: string; club: { score?: Score; goals?: Score }; opponents: { score?: Score; goals?: Score; details?: { name?: string } }[] };
+const matchOutcomes = {
+  win: { label: 'Victoria', color: colors.primary },
+  loss: { label: 'Derrota', color: colors.danger },
+  draw: { label: 'Empate', color: '#F2D478' },
+} as const;
+
+function scoreValue(raw: Score | undefined) {
+  const value = typeof raw === 'number' ? raw : typeof raw === 'string' && /^\d+$/.test(raw.trim()) ? Number(raw) : NaN;
+  return Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+function SavedMatchRow({ match }: { match: Match }) {
+  const opponent = match.opponents?.[0];
+  const home = scoreValue(match.club?.score ?? match.club?.goals);
+  const away = scoreValue(opponent?.score ?? opponent?.goals);
+  const outcome = home === null || away === null ? null : matchOutcomes[home > away ? 'win' : home < away ? 'loss' : 'draw'];
+  return <View style={{ gap: 6, paddingVertical: 12, borderTopWidth: 1, borderColor: colors.border }}>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 8 }}>
+      <Text style={{ color: colors.primary }}>{t(kinds.find(item => item.value === match.type)?.label ?? 'Partido de EA')}</Text>
+      {outcome ? <Text style={{ color: outcome.color, fontSize: 13, fontWeight: '700' }}>{t(outcome.label)}</Text> : null}
+    </View>
+    <Text style={{ color: colors.muted }}>{date(match.at)}</Text>
+    <Text style={{ color: outcome?.color ?? colors.text, fontSize: 17, fontWeight: '700' }}>{home ?? '—'} – {away ?? '—'} · {opponent?.details?.name ?? t('Rival')}</Text>
+  </View>;
+}
 type History = { eaClubId: string | null; since: string | null; totalMatches: number; lastSync: string | null; warning: boolean; active: boolean; players: Player[]; callUps: CallRank[]; matches: Match[]; sources: { id: string; name: string }[] };
 const kinds = [{ value: 'all', label: 'Todos los partidos' }, { value: 'friendlyMatch', label: 'Amistosos' }, { value: 'leagueMatch', label: 'Liga de EA' }, { value: 'playoffMatch', label: 'Playoffs de EA' }];
 const sections = [
@@ -70,7 +96,7 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
         {data.callUps.slice(0, 50).map(player => <View key={player.player_id} style={{ gap: 5, paddingVertical: 8 }}><Text style={{ color: colors.text, fontWeight: '700' }}>{player.name ?? t('Jugador retirado')}</Text><Body>{t('{{calls}} convocatorias · {{starts}} como titular · {{bench}} como suplente', player)}</Body></View>)}
       </Card> : null}
       {!stats || section === 'matches' ? <Card title={t('Partidos guardados')}><Body>{t('Marcadores publicados por EA. Los abandonos pueden alterar el resultado; los datos originales se conservan.')}</Body>
-        {data.matches.map(match => <View key={match.id} style={{ gap: 6, paddingVertical: 12, borderTopWidth: 1, borderColor: colors.border }}><Text style={{ color: colors.primary }}>{t(kinds.find(item => item.value === match.type)?.label ?? 'Partido de EA')}</Text><Text style={{ color: colors.muted }}>{date(match.at)}</Text><Text style={{ color: colors.text, fontSize: 17, fontWeight: '700' }}>{match.club?.score ?? match.club?.goals ?? '—'} – {match.opponents?.[0]?.score ?? match.opponents?.[0]?.goals ?? '—'} · {match.opponents?.[0]?.details?.name ?? t('Rival')}</Text></View>)}
+        {data.matches.map(match => <SavedMatchRow key={match.id} match={match} />)}
         {offset > 0 ? <Button secondary label="Anterior" onPress={() => setOffset(value => Math.max(0, value - 50))} /> : null}
         {offset + data.matches.length < data.totalMatches ? <Button secondary label="Siguiente" onPress={() => setOffset(value => value + 50)} /> : null}
       </Card> : null}

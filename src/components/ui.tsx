@@ -49,11 +49,17 @@ export function Body({ children }: PropsWithChildren) {
   return <Text style={styles.body}>{children}</Text>;
 }
 
-export function Card({ title, action, children }: PropsWithChildren<{ title?: string; action?: ReactNode }>) {
+export function Card({ title, subtitle, action, children }: PropsWithChildren<{ title?: string; subtitle?: string | undefined; action?: ReactNode }>) {
   useLanguage();
+  const header = title ? subtitle ? (
+    <View style={[styles.cardHeading, action ? styles.cardHeadingWithAction : null]}>
+      <Text style={styles.cardTitle}>{title}</Text>
+      <Text style={styles.cardSubtitle}>{subtitle}</Text>
+    </View>
+  ) : <Text style={[styles.cardTitle, action ? styles.cardHeadingWithAction : null]}>{title}</Text> : null;
   return (
     <View style={styles.card}>
-      {action ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>{title ? <Text style={[styles.cardTitle, { flex: 1, minWidth: 0 }]}>{title}</Text> : null}{action}</View> : title ? <Text style={styles.cardTitle}>{title}</Text> : null}
+      {action ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>{header}{action}</View> : header}
       {children}
     </View>
   );
@@ -122,7 +128,10 @@ export const styles = StyleSheet.create({
   titleWithAction: { flexShrink: 1, minWidth: 0 },
   body: { color: colors.muted, fontSize: 16, lineHeight: 24 },
   card: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 20, padding: 20, gap: 12 },
+  cardHeading: { gap: 4 },
+  cardHeadingWithAction: { flex: 1, minWidth: 0 },
   cardTitle: { color: colors.text, fontSize: 20, fontWeight: '700' },
+  cardSubtitle: { color: colors.muted, fontSize: 13 },
   button: { backgroundColor: colors.primary, minHeight: 52, justifyContent: 'center', alignItems: 'center', borderRadius: 14, padding: 14 },
   buttonText: { color: colors.background, fontSize: 16, fontWeight: '700', textAlign: 'center' },
   secondaryButton: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },

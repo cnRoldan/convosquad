@@ -78,7 +78,10 @@ export function DashboardClubRecords({ clubId, includeHonour = true }: { clubId:
   const since = records.data?.since
     ? new Intl.DateTimeFormat(intlLocale(), { dateStyle: 'medium', timeZone: activeClub?.timezone }).format(new Date(records.data.since))
     : null;
-  return <Card title={t('Hitos y récords')}>
+  const eaSubtitle = since && records.data && (records.data.leaders.goals || records.data.leaders.assists || records.data.leaders.cleanSheets)
+    ? t('Archivo de EA desde {{date}}', { date: since }) + (records.data.coverageWarning ? ` · ${t('Cobertura parcial')}` : '')
+    : undefined;
+  return <Card title={t('Hitos y récords')} subtitle={eaSubtitle}>
     {records.isLoading && !records.data ? <Body>{t('Cargando histórico…')}</Body> : null}
     {records.error ? <><Body>{t('No se pudieron cargar los récords del club.')}</Body><Button secondary label="Reintentar" onPress={reload} /></> : null}
     {records.data ? <>
@@ -92,8 +95,6 @@ export function DashboardClubRecords({ clubId, includeHonour = true }: { clubId:
         </View>;
       })}
       {!Object.keys(records.data.leaders).length && !honours.data ? <Body>{t('Los récords aparecerán cuando haya partidos de EA guardados o convocatorias finalizadas con alineación publicada.')}</Body> : null}
-      {since && (records.data.leaders.goals || records.data.leaders.assists || records.data.leaders.cleanSheets) ? <Text style={styles.detail}>{t('Archivo de EA desde {{date}}', { date: since })}{records.data.coverageWarning ? ` · ${t('Cobertura parcial')}` : ''}</Text> : null}
-      {records.data.leaders.calls ? <Text style={styles.detail}>{t('Las convocatorias cuentan titulares y suplentes de alineaciones publicadas.')}</Text> : null}
     </> : null}
     {honours.data ? <View style={styles.record}>
       <Text style={styles.detail}>{t('Título verificado de VPG')} · {t('Temporada {{n}}', { n: honours.data.season })}</Text>

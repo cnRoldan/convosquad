@@ -1978,6 +1978,38 @@ test('club drawer keeps captain tools and private request reads out of the membe
   } finally { await f.close(); }
 });
 
+test('saved EA matches distinguish wins, losses, draws and incomplete scores', async () => {
+  const f = await fixture({ clubRole: 'player' });
+  const { page } = f;
+  const at = '2026-11-29T15:30:00Z';
+  try {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.route('**/rest/v1/rpc/read_ea_club_history', route => route.fulfill({ json: {
+      eaClubId: '16306', totalMatches: 4, active: true,
+      players: [], callUps: [], sources: [],
+      matches: [
+        { id: 'won', at, type: 'playoffMatch', club: { score: '10' }, opponents: [{ score: '2', details: { name: 'Rival Uno' } }] },
+        { id: 'lost', at, type: 'leagueMatch', club: { goals: '1' }, opponents: [{ goals: '4', details: { name: 'Rival Dos' } }] },
+        { id: 'drawn', at, type: 'friendlyMatch', club: { score: 0 }, opponents: [{ score: '0', details: { name: 'Rival Tres' } }] },
+        { id: 'unknown', at, type: 'friendlyMatch', club: { score: '' }, opponents: [{ score: '0', details: { name: 'Rival Cuatro' } }] },
+      ],
+    } }));
+    await page.goto(origin + '/club-history?view=stats');
+    for (const [score, label, color] of [
+      ['10 – 2 · Rival Uno', 'Victoria', 'rgb(180, 241, 108)'],
+      ['1 – 4 · Rival Dos', 'Derrota', 'rgb(255, 169, 169)'],
+      ['0 – 0 · Rival Tres', 'Empate', 'rgb(242, 212, 120)'],
+      ['— – 0 · Rival Cuatro', null, 'rgb(243, 248, 241)'],
+    ]) {
+      const result = page.getByText(score, { exact: true });
+      await result.waitFor();
+      assert.equal(await result.evaluate(node => getComputedStyle(node).color), color);
+      if (label) assert.equal(await result.locator('..').getByText(label, { exact: true }).count(), 1);
+      else assert.equal(await result.locator('..').getByText(/^(Victoria|Derrota|Empate)$/).count(), 0);
+    }
+  } finally { await f.close(); }
+});
+
 test('Inicio preserves the next call-up, moves the EA link, shows scoped records and links to details', async () => {
   const f=await fixture({clubRole:'player',performance:true,ratingFuture:true});
   const {page}=f;
@@ -2002,6 +2034,13 @@ test('Inicio preserves the next call-up, moves the EA link, shows scoped records
     await page.getByText('Más convocatorias · Convocatorias: 11',{exact:true}).waitFor();
     await page.getByText('Más porterías a cero · Porterías a cero: 2',{exact:true}).waitFor();
     await page.getByText('Quinta División D',{exact:true}).waitFor();
+    const subtitle = page.getByText('Archivo de EA desde 29 nov 2026', { exact: true });
+    await subtitle.waitFor();
+    assert.equal(await subtitle.evaluate(node => {
+      const title = node.previousElementSibling;
+      return title?.textContent === 'Hitos y récords' && parseFloat(getComputedStyle(node).fontSize) < parseFloat(getComputedStyle(title).fontSize);
+    }), true);
+    assert.equal(await page.getByText('Las convocatorias cuentan titulares y suplentes de alineaciones publicadas.', { exact: true }).count(), 0);
     assert.equal(await page.getByRole('button',{name:'Gestionar vinculación de EA',exact:true}).count(),0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     await page.getByRole('button',{name:'Ver estadísticas',exact:true}).click();
