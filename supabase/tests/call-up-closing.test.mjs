@@ -49,3 +49,35 @@ test('cierre automático idempotente conserva votos, bloquea acceso cliente al w
  const reopened=await row(owner,"select * from public.update_call_up_with_schedule($1,$2,'open',null,clock_timestamp()+interval '1 hour')",[call.id,call.starts_at]);
  assert.equal(reopened.status,'open');assert.ok(reopened.closes_at>new Date());
 });
+
+test('cierre al final sin plazo de voto: conserva respuestas e historial sin cerrar la siguiente',async()=>{
+ const c=await row(owner,"select * from public.create_club('Overnight closure',null,'UTC')");
+ await db.query('insert into public.club_feature_entitlements(club_id,club_activated_at) values($1,now())',[c.id]);
+ await db.query('insert into public.club_members(club_id,user_id) values($1,$2)',[c.id,member]);
+ await db.query("insert into public.players(club_id,user_id,ea_id,category) values($1,$2,'Overnight Player','attackers')",[c.id,member]);
+ const finish=async(start,end)=>(await db.query(`
+   insert into public.call_ups(club_id,starts_at,ends_at,evaluation_at,status)
+   values($1,${start},${end},${end},'open')
+   returning *
+ `,[c.id])).rows[0];
+ const expired=await finish("date_trunc('day',now(),'UTC')-interval '2 days 2 hours'","date_trunc('day',now(),'UTC')-interval '2 days'");
+ const overnight=await finish("date_trunc('day',now(),'UTC')-interval '2 hours'","clock_timestamp()+interval '1 hour'");
+ const upcoming=await finish("date_trunc('day',now(),'UTC')+interval '2 days 21 hours'","date_trunc('day',now(),'UTC')+interval '3 days'");
+ await db.query(`insert into public.call_up_players
+   (club_id,call_up_id,source_player_id,user_id,ea_id_snapshot,position_snapshot,category_snapshot,sort_order_snapshot,availability,responded_at)
+   select p.club_id,$2,p.id,p.user_id,p.ea_id,p.position,p.category,p.sort_order,'available',$3
+   from public.players p where p.club_id=$1
+ `,[c.id,expired.id,expired.starts_at]);
+ const history=async()=> (await query(owner,'select id from public.list_call_up_history($1)',[c.id])).rows.map(r=>r.id);
+ assert.deepEqual(await history(),[expired.id]);
+ assert.equal((await db.query('select private.close_due_call_ups() n')).rows[0].n,1);
+ assert.equal((await db.query('select private.close_due_call_ups() n')).rows[0].n,0);
+ const statuses=(await db.query('select status,ends_at,evaluation_at from public.call_ups where club_id=$1 order by starts_at',[c.id])).rows;
+ assert.deepEqual(statuses.map(x=>x.status),['closed','open','open']);
+ assert.equal(statuses[0].ends_at.toISOString(),expired.ends_at.toISOString());
+ assert.equal(statuses[0].evaluation_at.toISOString(),expired.evaluation_at.toISOString());
+ assert.deepEqual(await history(),[expired.id]);
+ assert.equal((await db.query('select availability from public.call_up_players where call_up_id=$1',[expired.id])).rows[0].availability,'available');
+ assert.equal((await row(member,'select id from public.call_ups where id=$1',[upcoming.id])).id,upcoming.id);
+ assert.equal((await row(member,'select id from public.call_ups where id=$1',[overnight.id])).id,overnight.id);
+});
