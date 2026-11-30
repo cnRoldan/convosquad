@@ -28,7 +28,7 @@ import { clubLocalDateTime } from '@/features/call-ups/local-time';
 import { useCallUpSync } from '@/features/call-ups/use-call-up-sync';
 import { getCallUp, getCallUpCreator, listCurrentCallUps, listCallUpPlayers, listCallUpTrials, respondToCallUp } from '@/features/call-ups/service';
 import { useResource } from '@/hooks/use-resource';
-import { formatMatchDate } from '@/lib/format';
+import { formatCallUpStart } from '@/lib/format';
 import { colors } from '@/theme';
 import type { Tables } from '@/types/database';
 import { LineupInstructionsButton } from '@/features/lineups/instructions';
@@ -163,14 +163,14 @@ export function CallUpScreen({ historicalRoute = false }: { historicalRoute?: bo
         {!historical && admin ? <IconButton icon="history" label={t("Historial de convocatorias")} onPress={() => router.push('/call-up-history')} /> : null}
         {call ? <IconButton icon="info" label={t("Información de la convocatoria")} onPress={() => setShowInfo(true)} /> : null}
       </View>} />
-    {!historical && availableCalls && availableCalls.length > 1 ? <Options value={callId ?? ''} options={availableCalls.map(row => ({ value: row.id, label: `${formatMatchDate(row.starts_at, row.timezone)} · ${t(callUpStatusLabel(row, clock))}` }))} onChange={value => { setSelection({ scope: selectionScope, id: value }); setResponseMessage(null); setNotice(''); }} /> : null}
+    {!historical && availableCalls && availableCalls.length > 1 ? <Options value={callId ?? ''} options={availableCalls.map(row => ({ value: row.id, label: `${formatCallUpStart(row.starts_at, row.timezone)} · ${t(callUpStatusLabel(row, clock))}` }))} onChange={value => { setSelection({ scope: selectionScope, id: value }); setResponseMessage(null); setNotice(''); }} /> : null}
     {calls.isLoading || snapshots.isLoading ? <Body>{t("Cargando convocatoria…")}</Body> : null}
     {calls.error || snapshots.error ? <><Message error>{calls.error ?? snapshots.error}</Message><Button label={t("Reintentar")} onPress={refresh} /></> : null}
     {responseFeedback && !availabilityFooter ? <Message error={responseFeedback.error}>{responseFeedback.text}</Message> : null}
     {notice ? <Message>{notice}</Message> : null}
     {votingClosed && !availabilityFooter ? <Text accessibilityLiveRegion="polite" style={styles.finishedNotice}>{historical ? t("Convocatoria finalizada.") : t("Votación cerrada. La convocatoria sigue activa.")}</Text> : null}
     {call ? <>
-      <Text style={styles.date}>{formatMatchDate(call.starts_at, call.timezone)} · {call.timezone} · <CallUpStatusLabel label={callUpStatusLabel(call, clock, historical)} /></Text>
+      <Text style={styles.date}>{formatCallUpStart(call.starts_at, call.timezone)} · {call.timezone} · <CallUpStatusLabel label={callUpStatusLabel(call, clock, historical)} /></Text>
       {admin && call.evaluation_at && historical ? <Button secondary label={t("Valorar jugadores")} onPress={() => router.push({ pathname: '/call-up-ratings', params: { id: call.id } })} /> : null}
       {votingClosed && !historical ? <Body>{t("El plazo para marcar Disponible ha terminado. Puedes elegir No disponible o Backup.")}</Body> : null}
       {!historical && (call.status === 'open' || call.status === 'closed') ? <Button label={openingLineup ? 'Abriendo Tu 11…' : admin ? t('¡Forma tu 11!') : t('Consulta el 11')} disabled={openingLineup} onPress={() => void openLineup()} /> : null}

@@ -9,7 +9,7 @@ import { useClub } from '@/features/clubs/club-context';
 import { leaveClub } from '@/features/clubs/service';
 import { useAuth } from '@/features/auth/auth-context';
 import { backendErrorMessage } from '@/lib/backend-result';
-import { formatMatchDate } from '@/lib/format';
+import { formatCallUpStart } from '@/lib/format';
 import { callUpStatusLabel } from '@/features/call-ups/lifecycle';
 import { CallUpStatusLabel } from '@/features/call-ups/status-label';
 import { clubLocalDateTime } from '@/features/call-ups/local-time';
@@ -69,7 +69,7 @@ export default function HomeScreen() {
       <Card title={t("Próxima convocatoria")}>
         {upcomingCallUp ? <>
           <Body>{upcomingCallUp.title}</Body>
-          <Body>{formatMatchDate(upcomingCallUp.startsAt, upcomingCallUp.timezone)} · {upcomingCallUp.timezone}</Body>
+          <Body>{formatCallUpStart(upcomingCallUp.startsAt, upcomingCallUp.timezone)} · {upcomingCallUp.timezone}</Body>
           <Body><CallUpStatusLabel label={callUpStatusLabel({ status: upcomingCallUp.status ?? 'open', closes_at: upcomingCallUp.closesAt ?? null, ends_at: upcomingCallUp.endsAt ?? null,
             local_date: clubLocalDateTime(upcomingCallUp.timezone, new Date(upcomingCallUp.startsAt)).date, timezone: upcomingCallUp.timezone }, clock)} /></Body>
           <Text accessibilityLiveRegion="polite" style={{ color: colors.primary, fontSize: 18, fontWeight: '700' }}>{t("Jugadores: {{v0}}/{{v1}}", {

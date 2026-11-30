@@ -1287,5 +1287,11 @@
   "Torneos verificados del club. Una inscripción no confirma rivales ni horarios.": "Torneios verificados do clube. A inscrição não confirma adversários nem horários.",
   "No se pudieron cargar los relámpagos.": "Não foi possível carregar os torneios relâmpago.",
   "Todavía no hay relámpagos verificados para este club.": "Ainda não há torneios relâmpago verificados para este clube.",
-  "Relámpagos": "Torneios relâmpago"
+  "Relámpagos": "Torneios relâmpago",
+  "La fecha elegida no coincide con los días de repetición. La primera convocatoria será el {{v0}}.": "A data escolhida não corresponde aos dias de repetição. A primeira convocatória será a {{v0}}.",
+  "Inicio de la sesión: {{v0}} · {{v1}}. {{v3}}{{v4}}{{v5}}": "Início da sessão: {{v0}} · {{v1}}. {{v3}}{{v4}}{{v5}}",
+  "Inicio de la sesión: {{v0}}": "Início da sessão: {{v0}}",
+  "Programada · Votación abierta": "Agendada · Votação aberta",
+  "Programada · Votación cerrada": "Agendada · Votação encerrada",
+  "Crear para el {{v0}}": "Criar para {{v0}}"
 }

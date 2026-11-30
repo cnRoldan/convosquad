@@ -11,5 +11,8 @@ export function callUpStatusLabel(call: CallState, now = Date.now(), historical 
   if (call.status === 'cancelled') return 'Cancelada';
   if (call.status === 'draft') return 'Borrador';
   if (historical || callUpHasEnded(call, now)) return 'Finalizada';
-  return call.status === 'closed' || votingDeadlinePassed(call, now) ? 'Activa · Votación cerrada' : 'Activa · Votación abierta';
+  const votingClosed = call.status === 'closed' || votingDeadlinePassed(call, now);
+  if (call.local_date > clubLocalDateTime(call.timezone, new Date(now)).date)
+    return votingClosed ? 'Programada · Votación cerrada' : 'Programada · Votación abierta';
+  return votingClosed ? 'Activa · Votación cerrada' : 'Activa · Votación abierta';
 }

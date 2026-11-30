@@ -30,3 +30,14 @@ test('la finalización exacta sustituye al cambio de día y cierra incluso sin p
  const early={...call,ends_at:'2026-10-20T21:30:00Z'};
  assert.equal(callUpStatusLabel(early,Date.parse('2026-10-20T21:30:00Z')),'Finalizada');
 });
+
+test('la ocurrencia siguiente puede aceptar votos sin parecer la sesión de hoy',()=>{
+ const current={...call,local_date:'2026-11-29',ends_at:'2026-11-29T23:00:00Z',closes_at:'2026-11-29T18:00:00Z'};
+ const next={...call,local_date:'2026-11-30',ends_at:'2026-11-30T23:00:00Z',closes_at:'2026-11-30T18:00:00Z'};
+ const midnight=Date.parse(current.ends_at);
+ assert.equal(callUpStatusLabel(current,midnight-1),'Activa · Votación cerrada');
+ assert.equal(callUpStatusLabel(next,midnight-1),'Programada · Votación abierta');
+ assert.equal(callUpStatusLabel({...next,status:'closed'},midnight-1),'Programada · Votación cerrada');
+ assert.equal(callUpStatusLabel(current,midnight),'Finalizada');
+ assert.equal(callUpStatusLabel(next,midnight),'Activa · Votación abierta');
+});

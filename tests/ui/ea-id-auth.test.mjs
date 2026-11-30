@@ -1412,10 +1412,33 @@ for(const [language,toggle,review,create,days] of [
   const request=f.requests.find(r=>r.endpoint==='create_recurring_call_up');assert.deepEqual(request.body.p_weekdays,[1,3,5]);assert.equal(request.body.p_start_time,'21:50');assert.equal(request.body.p_end_time,'00:00');assert.equal(f.requests.some(r=>r.endpoint==='create_call_up_with_end'),false);
  }finally{await f.close();}
 });
+test('weekly recurrence explains a shifted date before creating its first occurrence',async()=>{
+ const f=await fixture({clubRole:'admin'});
+ try {
+  const {page}=f;await page.goto(origin+'/create-call-up');
+  await page.getByRole('switch',{name:'Repetir convocatoria cada semana',exact:true}).click();
+  for(const box of await page.getByRole('checkbox').all())if(await box.isChecked()) await box.click();
+  await page.getByRole('checkbox',{name:'lunes',exact:true}).click();
+  const date=page.locator('input[type="date"]');
+  await date.fill('2038-01-10');
+  const warning='La fecha elegida no coincide con los días de repetición. La primera convocatoria será el lunes, 11 de enero de 2038.';
+  await page.getByText(warning,{exact:true}).waitFor();
+  const review=page.getByRole('button',{name:'Revisar convocatoria',exact:true});
+  await review.click();
+  await page.getByText(/Inicio de la sesión: lunes, 11 de enero de 2038/).waitFor();
+  await page.getByRole('button',{name:'Cancelar',exact:true}).click();
+  assert.equal(await date.inputValue(),'2038-01-10');
+  assert.equal(f.requests.some(r=>r.endpoint==='create_recurring_call_up'),false);
+  await review.click();
+  await page.getByRole('button',{name:'Crear para el lunes, 11 de enero de 2038',exact:true}).click();
+  await page.waitForURL('**/call-up*');
+  assert.equal(f.requests.find(r=>r.endpoint==='create_recurring_call_up').body.p_first_date,'2038-01-11');
+ } finally {await f.close();}
+});
 test('captain can stop recurrence without deleting existing call-ups',async()=>{
  const f=await fixture({clubRole:'admin'});
  try{
-  const {page}=f;await page.goto(origin+'/create-call-up');await page.getByRole('switch',{name:'Repetir convocatoria cada semana',exact:true}).click();await page.locator('input[type="date"]').fill('2038-01-11');await page.getByRole('button',{name:'Revisar convocatoria',exact:true}).click();await page.getByRole('button',{name:'Crear convocatoria',exact:true}).click();await page.waitForURL('**/call-up*');
+  const {page}=f;await page.goto(origin+'/create-call-up');await page.getByRole('switch',{name:'Repetir convocatoria cada semana',exact:true}).click();const monday=page.getByRole('checkbox',{name:'lunes',exact:true});if(!await monday.isChecked())await monday.click();await page.locator('input[type="date"]').fill('2038-01-11');await page.getByRole('button',{name:'Revisar convocatoria',exact:true}).click();await page.getByRole('button',{name:'Crear convocatoria',exact:true}).click();await page.waitForURL('**/call-up*');
   await page.goto(origin+'/recurring-call-ups');await page.getByRole('button',{name:'Detener repetición',exact:true}).click();await page.getByRole('button',{name:'Detener repetición',exact:true}).last().click();await page.getByText('No hay una repetición semanal activa.',{exact:true}).waitFor();assert.equal(f.requests.filter(r=>r.endpoint==='stop_recurring_call_up').length,1);assert.equal(f.requests.some(r=>r.endpoint==='delete_cancelled_call_up'),false);
  }finally{await f.close();}
 });

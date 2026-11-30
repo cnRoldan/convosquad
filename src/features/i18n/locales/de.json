@@ -1287,5 +1287,11 @@
   "Torneos verificados del club. Una inscripción no confirma rivales ni horarios.": "Bestätigte Vereinsturniere. Eine Anmeldung bestätigt weder Gegner noch Spielzeiten.",
   "No se pudieron cargar los relámpagos.": "Die Blitzturniere konnten nicht geladen werden.",
   "Todavía no hay relámpagos verificados para este club.": "Für diesen Verein gibt es noch keine bestätigten Blitzturniere.",
-  "Relámpagos": "Blitzturniere"
+  "Relámpagos": "Blitzturniere",
+  "La fecha elegida no coincide con los días de repetición. La primera convocatoria será el {{v0}}.": "Das gewählte Datum liegt nicht auf einem ausgewählten Wochentag. Der erste Termin ist am {{v0}}.",
+  "Inicio de la sesión: {{v0}} · {{v1}}. {{v3}}{{v4}}{{v5}}": "Terminbeginn: {{v0}} · {{v1}}. {{v3}}{{v4}}{{v5}}",
+  "Inicio de la sesión: {{v0}}": "Terminbeginn: {{v0}}",
+  "Programada · Votación abierta": "Geplant · Abstimmung offen",
+  "Programada · Votación cerrada": "Geplant · Abstimmung geschlossen",
+  "Crear para el {{v0}}": "Für {{v0}} erstellen"
 }

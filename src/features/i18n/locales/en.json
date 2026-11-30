@@ -1287,5 +1287,11 @@
   "Torneos verificados del club. Una inscripción no confirma rivales ni horarios.": "Verified club tournaments. Registration does not confirm opponents or kickoffs.",
   "No se pudieron cargar los relámpagos.": "Could not load the blitz tournaments.",
   "Todavía no hay relámpagos verificados para este club.": "No verified blitz tournaments for this club yet.",
-  "Relámpagos": "Blitz tournaments"
+  "Relámpagos": "Blitz tournaments",
+  "La fecha elegida no coincide con los días de repetición. La primera convocatoria será el {{v0}}.": "The chosen date is not one of the weekly days. The first call-up will be on {{v0}}.",
+  "Inicio de la sesión: {{v0}} · {{v1}}. {{v3}}{{v4}}{{v5}}": "Session starts: {{v0}} · {{v1}}. {{v3}}{{v4}}{{v5}}",
+  "Inicio de la sesión: {{v0}}": "Session starts: {{v0}}",
+  "Programada · Votación abierta": "Scheduled · Voting open",
+  "Programada · Votación cerrada": "Scheduled · Voting closed",
+  "Crear para el {{v0}}": "Create for {{v0}}"
 }

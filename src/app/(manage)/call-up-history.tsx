@@ -9,7 +9,7 @@ import { callUpStatusLabel } from '@/features/call-ups/lifecycle';
 import { CallUpStatusLabel } from '@/features/call-ups/status-label';
 import { useCallUpSync } from '@/features/call-ups/use-call-up-sync';
 import { useResource } from '@/hooks/use-resource';
-import { formatMatchDate } from '@/lib/format';
+import { formatCallUpStart } from '@/lib/format';
 export default function CallUpHistoryScreen() {
   useLanguage();
   const { activeClub, currentMembership, rosterVersion } = useClub(); const { session, isDemo } = useAuth();
@@ -28,7 +28,7 @@ export default function CallUpHistoryScreen() {
     {isDemo ? <DemoNotice /> : null}
     {result.isLoading ? <Body>{t("Cargando historial…")}</Body> : null}
     {result.error ? <Message error>{result.error}</Message> : null}
-    {result.data?.map(call => <Card key={call.id} title={formatMatchDate(call.starts_at, call.timezone)}>
+    {result.data?.map(call => <Card key={call.id} title={formatCallUpStart(call.starts_at, call.timezone)}>
       <Body><CallUpStatusLabel label={callUpStatusLabel(call, undefined, true)} /></Body>
       {call.average_score !== null ? <Body>{t('Valoración media del equipo: {{v0}} / 10', { v0: new Intl.NumberFormat(intlLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(call.average_score) })}</Body> : null}
       <Button secondary label={t("Consultar convocatoria del {{v0}}", { v0: call.local_date })} onPress={() => router.push({ pathname: '/historical-call-up', params: { id: call.id } })} />

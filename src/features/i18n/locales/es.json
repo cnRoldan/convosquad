@@ -1287,5 +1287,11 @@
   "Torneos verificados del club. Una inscripción no confirma rivales ni horarios.": "Torneos verificados del club. Una inscripción no confirma rivales ni horarios.",
   "No se pudieron cargar los relámpagos.": "No se pudieron cargar los relámpagos.",
   "Todavía no hay relámpagos verificados para este club.": "Todavía no hay relámpagos verificados para este club.",
-  "Relámpagos": "Relámpagos"
+  "Relámpagos": "Relámpagos",
+  "La fecha elegida no coincide con los días de repetición. La primera convocatoria será el {{v0}}.": "La fecha elegida no coincide con los días de repetición. La primera convocatoria será el {{v0}}.",
+  "Inicio de la sesión: {{v0}} · {{v1}}. {{v3}}{{v4}}{{v5}}": "Inicio de la sesión: {{v0}} · {{v1}}. {{v3}}{{v4}}{{v5}}",
+  "Inicio de la sesión: {{v0}}": "Inicio de la sesión: {{v0}}",
+  "Programada · Votación abierta": "Programada · Votación abierta",
+  "Programada · Votación cerrada": "Programada · Votación cerrada",
+  "Crear para el {{v0}}": "Crear para el {{v0}}"
 }
