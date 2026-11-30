@@ -8,7 +8,7 @@ import { t, intlLocale, useLanguage } from '@/features/i18n/runtime';
 import { useResource } from '@/hooks/use-resource';
 import { requireSupabase } from '@/lib/supabase';
 import { colors } from '@/theme';
-import { ClubTournamentRecord } from './tournament-record';
+import { ClubTournamentRecord, OfficialResultsSummary } from './tournament-record';
 import { ClubRecordDetails } from './dashboard';
 import { ClubAwardsScreen, PlayerAwards } from './club-awards';
 type Player = { player_id: string; name: string; goals: number | null; assists: number | null; matches: number; mvp: number; rating: number | null };
@@ -52,6 +52,7 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
     {data ? <>
       {data.sources.length > 1 ? <Options value={source || data.eaClubId || ''} options={data.sources.map(item => ({ value: item.id, label: `${item.name} · ${item.id}` }))} onChange={value => { setSource(value); setOffset(0); }} /> : null}
       {!stats && clubId && session ? <ClubTournamentRecord key={`${clubId}:${source || data.eaClubId || ''}`} clubId={clubId} accountId={session.user.id} {...(data.eaClubId ? { eaClubId: data.eaClubId } : {})} /> : null}
+      {stats && section === 'matches' && clubId && session && !isDemo ? <OfficialResultsSummary clubId={clubId} accountId={session.user.id} {...(data.eaClubId ? { eaClubId: data.eaClubId } : {})} /> : null}
       {!stats || section === 'matches' ? <Card title={t('Desde la vinculación')}><Body>{data.since ? date(data.since) : t('Todavía no hay un club de EA vinculado.')}</Body>
         <Body>{t('Partidos guardados: {{n}}', { n: data.totalMatches })}</Body>
         <Body>{data.lastSync ? t('Última sincronización: {{date}}', { date: date(data.lastSync) }) : t('Esperando la primera recogida automática.')}</Body>

@@ -48,3 +48,35 @@ Cuando se autorice publicar la web:
 ## Título histórico de VPG España
 
 El [equipo oficial de VPG](https://api.virtualprogaming.com/public/teams/wabisabi-eclub/) registra Wabi Sabi como club 36786, slug `wabisabi-eclub` y EA 16306. La [clasificación final oficial de Quinta División D, temporada 11](https://api.virtualprogaming.com/public/leagues/quinta-division-d/table/?season=11) lo muestra primero con 66 puntos (30 partidos, 21 victorias, 3 empates y 6 derrotas). Los 16 equipos tienen los 30 partidos disputados. El mismo lote carga ese título bajo la identidad histórica de VPG, no bajo la edición actual de EA. Los partidos de esa liga no se suman a los 21 resultados revisados de FC 27 ni a las cifras de jugadores. Tras la carga: 4 títulos verificados en total, 6 registros de competiciones contando la liga histórica y 21 resultados del piloto.
+
+## Sincronización automática de relámpagos
+
+El worker programado del servidor recoge, además del archivo EA, los marcadores
+oficiales publicados por TransferPlay de perfiles vinculados y verificados.
+El bloque **Estadísticas → Partidos → Resultados oficiales de TransferPlay**
+muestra ese acumulado por separado del archivo EA; las mismas filas alimentan
+**Competiciones → Relámpagos**. No se genera una suma entre proveedores ni se
+atribuyen estadísticas a jugadores sin un enlace EA comprobado.
+
+- Solo se procesan enlaces públicos de competiciones accesibles desde el perfil
+  verificado o un calendario confirmado previamente. El proveedor debe marcar
+  el torneo como terminado y ofrecer resultados completos y validados. Se
+  comprueba el UUID del club de TransferPlay, el perfil, la vinculación activa
+  EA y la ventana explícita de la edición. Si faltan partidos del calendario,
+  el lote se rechaza. Si el proveedor cambia el formato o limita el acceso,
+  no se infieren resultados ni se intenta saltar esa limitación.
+- El primer perfil configurado es el FC27 de Wabi Sabi, con retrospectiva
+  desde el 1 de octubre de 2026. Otros clubes usan la misma ruta cuando se
+  verifica y configura su propia vinculación. No se deduce la identidad a
+  partir del nombre visible ni se amplía automáticamente a otras ediciones.
+- Los partidos se guardan por URL canónica y UUID, sin recargar torneos ya
+  registrados ni cambiar podios revisados. El cierre confirmado retira los
+  horarios condicionales de eliminatorias. Los puestos y premios nuevos,
+  estadísticas individuales y fuentes sin resultados completos quedan fuera
+  del cálculo automático.
+- La revisión histórica avanza por lotes, con un máximo de tres torneos por
+  ejecución y espera adicional ante errores o limitación del proveedor.
+  No garantiza recuperar torneos que ya no aparecen en el perfil ni páginas
+  con resultados incompletos. No hay pasos manuales de carga de marcadores.
+
+Pruebas: `node --test tests/transferplay-relays.test.mjs supabase/tests/transferplay-relay-sync.test.mjs`.

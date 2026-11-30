@@ -78,6 +78,21 @@ export function ClubPalmares(props: TournamentRecordProps) {
   </>;
 }
 
+export function OfficialResultsSummary(props: TournamentRecordProps) {
+  useLanguage();
+  const { data, error, reload } = useClubTournamentRecord(props);
+  if (error) return <Card title={t('Resultados oficiales de TransferPlay')}><Body>{t('No se pudo cargar el histórico.')}</Body><Button secondary label="Reintentar" onPress={reload} /></Card>;
+  return data?.officialMatches ? <OfficialResultsCard data={data} /> : null;
+}
+
+function OfficialResultsCard({ data }: { data: Record }) {
+  return <Card title={t('Resultados oficiales de TransferPlay')}>
+    <Body>{t('{{n}} partidos · {{wins}} V · {{draws}} E · {{losses}} D · {{gf}}–{{ga}} en goles', { n: data.officialMatches, wins: data.officialWins, draws: data.officialDraws, losses: data.officialLosses, gf: data.officialGoalsFor, ga: data.officialGoalsAgainst })}</Body>
+    <Body>{t('Los resultados oficiales se muestran por separado y no se suman dos veces al histórico de EA.')}</Body>
+    {data.archive.linked > 0 ? <Body>{t('{{n}} resultados oficiales ya están enlazados al archivo de EA.', { n: data.archive.linked })}</Body> : null}
+  </Card>;
+}
+
 export function ClubTournamentRecord(props: TournamentRecordProps) {
   useLanguage();
   const [filter, setFilter] = useState<'all' | 'titles'>('all');
@@ -96,11 +111,7 @@ export function ClubTournamentRecord(props: TournamentRecordProps) {
       {data.tournamentCount > data.tournaments.length ? <Body>{t('Se muestran los 25 torneos más recientes.')}</Body> : null}
     </Card>
     {vpgHonours.map(honour => <VpgHonourCard key={honour.id} honour={honour} />)}
-    {data.officialMatches ? <Card title={t('Resultados oficiales')}>
-      <Body>{t('{{n}} partidos · {{wins}} V · {{draws}} E · {{losses}} D · {{gf}}–{{ga}} en goles', { n: data.officialMatches, wins: data.officialWins, draws: data.officialDraws, losses: data.officialLosses, gf: data.officialGoalsFor, ga: data.officialGoalsAgainst })}</Body>
-      <Body>{t('Los resultados oficiales se muestran por separado y no se suman dos veces al histórico de EA.')}</Body>
-      {data.archive.linked > 0 ? <Body>{t('{{n}} resultados oficiales ya están enlazados al archivo de EA.', { n: data.archive.linked })}</Body> : null}
-    </Card> : null}
+    {data.officialMatches ? <OfficialResultsCard data={data} /> : null}
     {data.archive.linked > 0 ? <Card title={t('Archivo EA con marcadores oficiales')}>
       <Body>{t('{{n}} partidos · {{wins}} V · {{draws}} E · {{losses}} D · {{gf}}–{{ga}} en goles', { n: data.archive.scored, wins: data.archive.wins, draws: data.archive.draws, losses: data.archive.losses, gf: data.archive.goalsFor, ga: data.archive.goalsAgainst })}</Body>
       {data.archive.scored < data.archive.matches ? <Body>{t('Partidos sin marcador verificable: {{n}}', { n: data.archive.matches - data.archive.scored })}</Body> : null}

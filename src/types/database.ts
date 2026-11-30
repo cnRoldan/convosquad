@@ -1538,6 +1538,10 @@ export type Database = {
         };
         Returns: Database['public']['Tables']['push_deliveries']['Row'][];
       };
+      claim_transferplay_relay_sync: {
+        Args: Record<string, never>;
+        Returns: Json;
+      };
       complete_player_onboarding: {
         Args: {
           p_club_id: string;
@@ -2032,6 +2036,17 @@ export type Database = {
           p_note?: string;
         };
         Returns: Json;
+      };
+      record_transferplay_relay_sync: {
+        Args: {
+          p_club_id: string;
+          p_lease_id: string;
+          p_events: Json;
+          p_status?: string;
+          p_checks?: Json;
+          p_more?: boolean;
+        };
+        Returns: number;
       };
       redeem_club_invitation: {
         Args: {
