@@ -1,6 +1,6 @@
 import { router, usePathname, type Href } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, Easing, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ClubCrest } from '@/features/clubs/club-crest';
 import { useClub } from '@/features/clubs/club-context';
@@ -13,6 +13,8 @@ import { DismissedMenuAction } from './dismissed-menu-action';
 import { IconButton } from './icon-button';
 import { AppVersion } from './app-version';
 
+const panelMaxWidth = 340;
+const panelGutter = 24;
 const clubTabs = ['/home', '/roster', '/call-up', '/competitions', '/analyst'] as const;
 export function ClubMenu({ clubId, name, crest }: { clubId: string; name: string; crest: string | null | undefined }) {
   useLanguage();
@@ -20,7 +22,12 @@ export function ClubMenu({ clubId, name, crest }: { clubId: string; name: string
   const { incoming } = useRequests();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const [open, setOpen] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const progress = useRef(new Animated.Value(0)).current;
+  const reduceMotion = useRef(true);
+  const closing = useRef(false);
   const [navigating, setNavigating] = useState(false);
   const trigger = useRef<View>(null);
   const queue = useRef(new DismissedMenuAction());
@@ -40,14 +47,55 @@ export function ClubMenu({ clubId, name, crest }: { clubId: string; name: string
     return () => next.dispose();
   }, []);
   useEffect(() => {
-    if (Platform.OS !== 'android' || open) return;
+    let listening = true;
+    let settingChanged = false;
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', enabled => {
+      settingChanged = true;
+      reduceMotion.current = enabled;
+    });
+    AccessibilityInfo.isReduceMotionEnabled().then(enabled => {
+      if (listening && !settingChanged) reduceMotion.current = enabled;
+    }).catch(() => {});
+    return () => {
+      listening = false;
+      sub.remove();
+      progress.stopAnimation();
+    };
+  }, [progress]);
+  useEffect(() => {
+    // Android's Modal has no onDismiss. Wait until visible=false has committed.
+    if (Platform.OS !== 'android' || visible) return;
     const frame = requestAnimationFrame(() => queue.current.dismissed());
     return () => cancelAnimationFrame(frame);
-  }, [open]);
+  }, [visible]);
+  const move = useCallback((toValue: 0 | 1, complete?: () => void) => {
+    if (reduceMotion.current) {
+      progress.setValue(toValue);
+      complete?.();
+      return;
+    }
+    Animated.timing(progress, {
+      toValue,
+      duration: toValue === 1 ? 260 : 210,
+      easing: toValue === 1 ? Easing.out(Easing.cubic) : Easing.inOut(Easing.cubic),
+      useNativeDriver: Platform.OS !== 'web',
+      isInteraction: false,
+    }).start(({ finished }) => {
+      if (finished) complete?.();
+    });
+  }, [progress]);
+  const openMenu = () => {
+    closing.current = false;
+    progress.setValue(reduceMotion.current ? 1 : 0);
+    setOpen(true);
+    setVisible(true);
+  };
   const close = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
     setOpen(false);
-    if (Platform.OS === 'web') requestAnimationFrame(() => trigger.current?.focus());
-  }, []);
+    move(0, () => setVisible(false));
+  }, [move]);
   useEffect(() => {
     if (Platform.OS !== 'web' || !open) return;
     function keydown(event: KeyboardEvent) {
@@ -59,18 +107,18 @@ export function ClubMenu({ clubId, name, crest }: { clubId: string; name: string
     return () => document.removeEventListener('keydown', keydown);
   }, [open, close]);
   function select(href: Href, replace = false) {
-    if (navigating || !queue.current.enqueue(() => {
+    if (closing.current || navigating || !queue.current.enqueue(() => {
       setNavigating(false);
       if (replace) router.replace(href);
       else router.navigate(href);
     })) return;
     setNavigating(true);
-    setOpen(false);
+    close();
   }
   function item(label: string, href: Href, badge = 0, replace = false) {
     return <Pressable key={label} accessibilityRole="button"
       accessibilityLabel={badge ? t('Solicitudes pendientes, {{v0}} pendientes de revisión', { v0: badge }) : t(label)}
-      disabled={navigating} onPress={() => select(href, replace)} style={({ pressed }) => [styles.item, pressed && styles.pressed]}>
+      disabled={!open || navigating} onPress={() => select(href, replace)} style={({ pressed }) => [styles.item, pressed && styles.pressed]}>
       <Text style={styles.itemText}>{t(label)}</Text>
       {badge ? <Text style={styles.badge}>{badge}</Text> : null}
     </Pressable>;
@@ -78,18 +126,27 @@ export function ClubMenu({ clubId, name, crest }: { clubId: string; name: string
   const initials = name.trim().split(/\s+/).slice(0, 2).map(word => word[0]?.toUpperCase()).join('') || '—';
   const crestPlaceholder = <Text style={styles.initials} accessible={false}>{initials}</Text>;
   const back = clubTabs.find(path => path === pathname) ?? '/home';
+  const panelWidth = Math.max(0, Math.min(panelMaxWidth, width - panelGutter));
+  const translateX = useMemo(() => progress.interpolate({
+    inputRange: [0, 1], outputRange: [-panelWidth, 0],
+  }), [panelWidth, progress]);
+  const triggerDisabled = navigating || (visible && !open);
   return <>
     <Pressable ref={trigger} accessibilityRole="button" accessibilityLabel={t('Abrir menú del club')}
-      accessibilityState={{ expanded: open, disabled: navigating }} disabled={navigating} onPress={() => setOpen(true)}
+      accessibilityState={{ expanded: open, disabled: triggerDisabled }} disabled={triggerDisabled} onPress={openMenu}
       style={({ pressed }) => [styles.trigger, pressed && styles.pressed]}>
       <ClubCrest path={crest} name={name} size={32} fallback={crestPlaceholder} />
     </Pressable>
-    <Modal visible={open} transparent statusBarTranslucent navigationBarTranslucent
-      animationType={Platform.OS === 'android' && navigating ? 'none' : 'fade'}
-      onRequestClose={close} onDismiss={() => queue.current.dismissed()}>
+    <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent
+      animationType="none" onShow={() => { if (!closing.current) move(1); }}
+      onRequestClose={close} onDismiss={() => {
+        if (Platform.OS === 'web' && !navigating) trigger.current?.focus();
+        queue.current.dismissed();
+      }}>
       <View style={styles.overlay} accessibilityViewIsModal onAccessibilityEscape={close}>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.scrim, { opacity: progress }]} />
         <Pressable accessible={false} importantForAccessibility="no" style={StyleSheet.absoluteFill} onPress={close} />
-        <View role="dialog" accessibilityLabel={t('Menú del club')} style={[styles.panel, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12, paddingLeft: insets.left + 12 }]} testID="club-side-menu">
+        <Animated.View role="dialog" accessibilityLabel={t('Menú del club')} style={[styles.panel, { transform: [{ translateX }], paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12, paddingLeft: insets.left + 12 }]} testID="club-side-menu">
           <View style={styles.header}>
             <ClubCrest path={crest} name={name} size={36} fallback={crestPlaceholder} />
             <Text style={styles.name} accessibilityRole="header">{name}</Text>
@@ -112,7 +169,7 @@ export function ClubMenu({ clubId, name, crest }: { clubId: string; name: string
             {item('Cambiar de club', '/clubs', 0, true)}
           </ScrollView>
           <View style={styles.footer}><AppVersion compact /></View>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   </>;
@@ -120,8 +177,9 @@ export function ClubMenu({ clubId, name, crest }: { clubId: string; name: string
 const styles = StyleSheet.create({
   trigger: { minWidth: 44, minHeight: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   initials: { color: colors.primary, fontWeight: '800', fontSize: 13, backgroundColor: colors.background, padding: 6, borderRadius: 8, overflow: 'hidden' },
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.62)', flexDirection: 'row' },
-  panel: { flex: 1, maxWidth: 340, marginRight: 24, paddingRight: 12, paddingVertical: 12, backgroundColor: colors.surface, borderRightWidth: 1, borderColor: colors.border },
+  overlay: { flex: 1, flexDirection: 'row', overflow: 'hidden' },
+  scrim: { backgroundColor: 'rgba(0,0,0,0.62)' },
+  panel: { flex: 1, maxWidth: panelMaxWidth, marginRight: panelGutter, paddingRight: 12, paddingVertical: 12, backgroundColor: colors.surface, borderRightWidth: 1, borderColor: colors.border },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 6, paddingBottom: 12, borderBottomWidth: 1, borderColor: colors.border },
   name: { flex: 1, minWidth: 0, color: colors.text, fontWeight: '800', fontSize: 20 },
   list: { paddingTop: 8, paddingBottom: 8 },

@@ -1877,6 +1877,7 @@ test('club drawer moves admin shortcuts out of Inicio and opens Playoffs from Es
     await version.waitFor();
     if(process.env.COMMIT_REF==='build42fixture') assert.match(await version.textContent(),/\(build42\)/);
     await drawer.getByRole('button',{name:'Cambiar de club',exact:true}).waitFor();
+    await page.waitForFunction(() => document.querySelector('[data-testid="club-side-menu"]')?.getBoundingClientRect().x === 0);
     const box = await drawer.boundingBox();
     assert.equal(box.x,0);
     assert.ok(box.width < 320);
@@ -1903,6 +1904,61 @@ test('club drawer moves admin shortcuts out of Inicio and opens Playoffs from Es
     assert.equal(await page.getByText('5 – 3 · Rival Playoff',{exact:true}).count(),0);
     await page.getByRole('button',{name:'Volver',exact:true}).first().click();
     await page.waitForURL('**/home');
+  } finally { await f.close(); }
+});
+
+test('club drawer slides horizontally, dims the backdrop, and restores focus after dismissal', async () => {
+  const f = await fixture({ clubRole: 'player' });
+  const { page } = f;
+  try {
+    await page.setViewportSize({ width: 390, height: 700 });
+    await page.goto(origin + '/home');
+    const trigger = page.getByRole('button', { name: 'Abrir menú del club', exact: true });
+    const drawer = page.getByTestId('club-side-menu');
+    await trigger.waitFor();
+    await page.evaluate(() => {
+      window.drawerFrames = [];
+      function sample() {
+        const el = document.querySelector('[data-testid="club-side-menu"]');
+        if (el) {
+          const box = el.getBoundingClientRect();
+          window.drawerFrames.push({ x: box.x, y: box.y, opacity: Number(getComputedStyle(el.parentElement.firstElementChild).opacity) });
+        }
+        requestAnimationFrame(sample);
+      }
+      requestAnimationFrame(sample);
+    });
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => window.drawerFrames.some(frame => frame.x === 0 && frame.opacity === 1));
+    const entrance = await page.evaluate(() => window.drawerFrames.splice(0));
+    assert.ok(entrance.some(({ x, y, opacity }) => x < -5 && x > -335 && y === 0 && opacity > 0 && opacity < 1));
+    assert.ok(entrance.find(({ x }) => x < -10).x < entrance.at(-1).x);
+
+    // Tap outside the panel. The still-mounted modal owns the screen until the slide completes.
+    await page.mouse.click(378, 180);
+    await drawer.waitFor({ state: 'hidden' });
+    const exit = await page.evaluate(() => window.drawerFrames.splice(0));
+    assert.ok(exit.some(({ x, y, opacity }) => x < -5 && x > -335 && y === 0 && opacity > 0 && opacity < 1));
+    assert.ok(exit.at(-1).x < exit[0].x);
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Abrir menú del club');
+  } finally { await f.close(); }
+});
+
+test('club drawer skips the slide when reduced motion is requested', async () => {
+  const f = await fixture({ clubRole: 'player' });
+  const { page } = f;
+  try {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(origin + '/home');
+    const trigger = page.getByRole('button', { name: 'Abrir menú del club', exact: true });
+    await trigger.click();
+    const drawer = page.getByTestId('club-side-menu');
+    await drawer.waitFor();
+    assert.equal((await drawer.boundingBox()).x, 0);
+    await page.keyboard.press('Escape');
+    await drawer.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Abrir menú del club');
   } finally { await f.close(); }
 });
 
