@@ -2144,12 +2144,13 @@ test('Palmarés groups club honours, while the verified VPG XI lives in Estadís
       return route.fulfill({json:[{id:'season-fixture',kind:'season_xi',league:'Quinta División D',season:11,period:'season',players:['MANOLIKO91','K1MBOWX','JD1EGOO','LADEUNQUERA'],source}]});
     });
     await page.route('**/rest/v1/rpc/read_club_tournament_record',route=>route.fulfill({json:{
-      tournamentCount:4, officialMatches:25, officialWins:18, officialDraws:2, officialLosses:5, officialGoalsFor:46, officialGoalsAgainst:23, archive:{linked:0},
+      tournamentCount:5, officialMatches:25, officialWins:18, officialDraws:2, officialLosses:5, officialGoalsFor:46, officialGoalsAgainst:23, archive:{linked:0},
       vpgHonours:[{id:'quinta-11',name:'Quinta División D',slug:'quinta-division-d',season:11,played:30,points:66}],
       tournaments:[
         {id:'relay-win',name:'Relámpago 1 (26/11)',organizer:'DAEMON LEGENDS',day:'2026-11-26',edition:27,placement:1,matches:[],sourceUrl:'https://transferplay.app/en/organizations/daemon-legends-1/leagues/relampagos-daemon/relampago-1-2611'},
         {id:'relay-second',name:'Relampago 1 (12/11)',organizer:'DAEMON LEGENDS',day:'2026-11-12',edition:27,placement:2,matches:[],sourceUrl:''},
         {id:'other-win',name:'Torneo de 16/10',organizer:'TORNEITOS NIVEL80',day:'2026-10-16',edition:27,placement:1,matches:[],sourceUrl:''},
+        {id:'relay-third',name:'Relámpago 3 (10/11)',organizer:'DAEMON LEGENDS',day:'2026-11-10',edition:27,placement:3,matches:[],sourceUrl:''},
         {id:'unknown',name:'Relámpago sin podio',organizer:'DAEMON LEGENDS',day:'2026-10-07',edition:27,placement:null,matches:[],sourceUrl:''},
       ],
     }}));
@@ -2171,6 +2172,22 @@ test('Palmarés groups club honours, while the verified VPG XI lives in Estadís
     await page.getByRole('heading',{name:'Relámpagos de TransferPlay',exact:true}).waitFor();
     await page.getByText('Relámpago 1 (26/11)',{exact:true}).waitFor();
     await page.getByText('Subcampeón',{exact:true}).waitFor();
+    await page.getByText('3.º puesto',{exact:true}).waitFor();
+    for (const [name, place, color, medal] of [
+      ['Quinta División D', 1, '#F0C96D', false],
+      ['Relámpago 1 (26/11)', 1, '#F0C96D', false],
+      ['Relampago 1 (12/11)', 2, '#D2DFE9', true],
+      ['Relámpago 3 (10/11)', 3, '#E6AB7F', true],
+    ]) {
+      const header = page.getByText(name,{exact:true}).locator('..');
+      const icon = header.getByTestId(`palmares-podium-${place}`);
+      await icon.waitFor();
+      assert.equal(await icon.evaluate(el => el.getAttribute('aria-hidden')), 'true');
+      const svg = icon.locator('svg');
+      assert.equal((await svg.getAttribute('stroke'))?.toUpperCase(), color);
+      assert.equal(await svg.locator('circle').count(), medal ? 1 : 0);
+    }
+
     await page.getByRole('heading',{name:'Otros torneos de TransferPlay',exact:true}).waitFor();
     await page.getByText('Torneo de 16/10',{exact:true}).waitFor();
     for(const label of ['Hitos y récords','Once de la Temporada','Resultados oficiales','Relámpago sin podio']) {

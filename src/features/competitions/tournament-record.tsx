@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Body, Button, Card, Options, styles as uiStyles } from '@/components/ui';
+import { NavigationIcon } from '@/components/navigation-icon';
 import { intlLocale, t, useLanguage } from '@/features/i18n/runtime';
 import { useResource } from '@/hooks/use-resource';
 import { requireSupabase } from '@/lib/supabase';
@@ -37,10 +38,34 @@ function useClubTournamentRecord({ clubId, accountId, eaClubId }: TournamentReco
   return result;
 }
 
+const podiumDesign = {
+  1: { icon: 'trophy', color: '#F0C96D', surface: '#382D1B', border: '#655237' },
+  2: { icon: 'medal', color: '#D2DFE9', surface: '#293139', border: '#4C5A64' },
+  3: { icon: 'medal', color: '#E6AB7F', surface: '#392A22', border: '#674838' },
+} as const;
+
+function isPodium(place: number | null): place is keyof typeof podiumDesign {
+  return place === 1 || place === 2 || place === 3;
+}
+
+function PodiumMark({ place }: { place: keyof typeof podiumDesign }) {
+  const design = podiumDesign[place];
+  return <View testID={`palmares-podium-${place}`} accessible={false} importantForAccessibility="no" aria-hidden
+    style={[styles.podiumMark, { backgroundColor: design.surface, borderColor: design.border }]}>
+    <NavigationIcon name={design.icon} color={design.color} />
+  </View>;
+}
+
+function PlacementLabel({ place }: { place: number | null }) {
+  const label = place === 1 ? t('Campeón') : place === 2 ? t('Subcampeón') :
+    place === null ? t('Participación') : t('{{n}}.º puesto', { n: place });
+  return <Text style={[styles.placement, { color: isPodium(place) ? podiumDesign[place].color : colors.muted }]}>{label}</Text>;
+}
+
 function VpgHonourCard({ honour }: { honour: VpgHonour }) {
-  return <Card title={honour.name}>
+  return <Card title={honour.name} action={<PodiumMark place={1} />}>
     <Body>VPG España · {t('Temporada {{n}}', { n: honour.season })}</Body>
-    <Text style={styles.placement}>{t('Campeón')}</Text>
+    <PlacementLabel place={1} />
     <Body>{t('{{n}} partidos · {{points}} puntos', { n: honour.played, points: honour.points })}</Body>
     {/^[a-z0-9-]{1,80}$/.test(honour.slug) && Number.isSafeInteger(honour.season) ? <Button secondary label="Ver tabla final en VPG" onPress={() => {
       void Linking.openURL(`https://api.virtualprogaming.com/public/leagues/${honour.slug}/table/?season=${honour.season}`).catch(() => undefined);
@@ -48,9 +73,9 @@ function VpgHonourCard({ honour }: { honour: VpgHonour }) {
   </Card>;
 }
 function TransferPlayHonourCard({ item }: { item: Tournament }) {
-  return <Card title={item.name}>
+  return <Card title={item.name} action={isPodium(item.placement) ? <PodiumMark place={item.placement} /> : undefined}>
     <Body>{item.organizer} · FC {item.edition} · {dayLabel(item.day)}</Body>
-    <Text style={styles.placement}>{t(item.placement === 1 ? 'Campeón' : item.placement === 2 ? 'Subcampeón' : '{{n}}.º puesto', { n: item.placement })}</Text>
+    <PlacementLabel place={item.placement} />
     {tournamentUrl.test(item.sourceUrl) ? <Button secondary label="Ver torneo en TransferPlay" onPress={() => { void Linking.openURL(item.sourceUrl).catch(() => undefined); }} /> : null}
   </Card>;
 }
@@ -61,7 +86,7 @@ export function ClubPalmares(props: TournamentRecordProps) {
   if (error) return <Card><Body>{t('No se pudo cargar el palmarés.')}</Body><Button secondary label="Reintentar" onPress={reload} /></Card>;
   if (isLoading && !data) return <Body>{t('Cargando histórico…')}</Body>;
   const vpg = data?.vpgHonours ?? [];
-  const podiums = (data?.tournaments ?? []).filter(row => row.placement !== null && row.placement >= 1 && row.placement <= 3);
+  const podiums = (data?.tournaments ?? []).filter(row => isPodium(row.placement));
   const relays = podiums.filter(row => isRelayTournament(row.name));
   const others = podiums.filter(row => !isRelayTournament(row.name));
   return <>
@@ -123,9 +148,9 @@ export function ClubTournamentRecord(props: TournamentRecordProps) {
         <Body>{t(player.appearances === 1 ? '1 partido · {{goals}} goles · {{assists}} asistencias' : '{{n}} partidos · {{goals}} goles · {{assists}} asistencias', { n: player.appearances, goals: player.goals ?? '—', assists: player.assists ?? '—' })}</Body>
       </View>)}
     </Card> : null}
-    {tournaments.map(item => <Card key={item.id} title={item.name}>
+    {tournaments.map(item => <Card key={item.id} title={item.name} action={isPodium(item.placement) ? <PodiumMark place={item.placement} /> : undefined}>
       <Body>{item.organizer} · FC {item.edition} · {dayLabel(item.day)}</Body>
-      <Text style={styles.placement}>{item.placement === 1 ? t('Campeón') : item.placement ? t('{{n}}.º puesto', { n: item.placement }) : t('Participación')}</Text>
+      <PlacementLabel place={item.placement} />
       {item.matches.length ? <Button secondary label="Ver resultados oficiales" accessibilityLabel={`${t('Ver resultados oficiales')}: ${item.name}`} expanded={openId === item.id} onPress={() => setOpenId(openId === item.id ? null : item.id)} /> : null}
       {openId === item.id ? item.matches.map(match => <View key={match.id} style={styles.match}>
         <Text style={styles.score}>{match.goalsFor}–{match.goalsAgainst} · {match.opponent}</Text>
@@ -138,7 +163,8 @@ export function ClubTournamentRecord(props: TournamentRecordProps) {
 }
 
 const styles = StyleSheet.create({
-  placement: { color: colors.primary, fontWeight: '700' },
+  placement: { fontWeight: '700' },
+  podiumMark: { width: 42, height: 42, flexShrink: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1 },
   match: { borderTopWidth: 1, borderColor: colors.border, paddingVertical: 10, gap: 6 },
   score: { color: colors.text, fontWeight: '700' },
 });
