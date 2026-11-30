@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Modal, ScrollView, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Body, Button, Card, Heading, Options, Screen } from '@/components/ui';
 import { useClub } from '@/features/clubs/club-context';
@@ -46,35 +45,38 @@ function SavedMatchRow({ match }: { match: Match }) {
 }
 type Goalkeeper = { player_id: string; name: string; keeper_matches: number; saves: number | null; clean_sheets: number | null };
 
-function GoalkeeperDialog({ keepers }: { keepers: Goalkeeper[] }) {
-  const [open, setOpen] = useState(false);
-  const insets = useSafeAreaInsets();
-  const close = () => setOpen(false);
+function GoalkeeperTable({ keepers }: { keepers: Goalkeeper[] }) {
   const title = t('Porterías a cero y paradas');
   const number = new Intl.NumberFormat(intlLocale());
   const show = (value: number | null) => value == null ? '—' : number.format(value);
-  return <>
-    <Button secondary label={title} expanded={open} onPress={() => setOpen(true)} />
-    <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
-      <View accessibilityViewIsModal onAccessibilityEscape={close} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', paddingHorizontal: 20, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }}>
-        <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center' }}>
-          <View role="dialog" accessibilityLabel={title} style={{ width: '100%', maxWidth: 520 }}>
-            <Card title={title}>
-              <Body>{t('Solo se cuentan las porterías a cero que EA acredita a un portero.')}</Body>
-              {keepers.length === 0 ? <Body>{t('Todavía no hay registros verificables de porteros.')}</Body> : null}
-              {keepers.map(keeper => <View key={keeper.player_id} style={{ gap: 4, borderTopWidth: 1, borderColor: colors.border, paddingTop: 8 }}>
-                <Text style={{ color: colors.text, fontWeight: '700' }}>{keeper.name}</Text>
-                <Text style={{ color: colors.muted }}>{t('Porterías a cero')}: {show(keeper.clean_sheets)} · {t('Paradas')}: {show(keeper.saves)}</Text>
-                <Text style={{ color: colors.muted, fontSize: 12 }}>{t('{{n}} registros de partido', { n: keeper.keeper_matches })}</Text>
-              </View>)}
-              <Button secondary label={t('Cerrar')} onPress={close} />
-            </Card>
-          </View>
-        </ScrollView>
+  return <Card title={title}>
+    <Body>{t('Solo se cuentan las porterías a cero que EA acredita a un portero.')}</Body>
+    {keepers.length ? <View role="table" accessibilityLabel={title}>
+      <View role="row" style={keeperTableStyles.row}>
+        <Text role="columnheader" style={[keeperTableStyles.header, keeperTableStyles.player]}>{t('Portero')}</Text>
+        <Text role="columnheader" style={[keeperTableStyles.header, keeperTableStyles.number]}>{t('Porterías a cero')}</Text>
+        <Text role="columnheader" style={[keeperTableStyles.header, keeperTableStyles.number]}>{t('Paradas')}</Text>
       </View>
-    </Modal>
-  </>;
+      {keepers.map(keeper => <View role="row" key={keeper.player_id} style={keeperTableStyles.row}>
+        <View role="cell" style={keeperTableStyles.player}>
+          <Text style={keeperTableStyles.value}>{keeper.name}</Text>
+          <Text style={keeperTableStyles.detail}>{t('{{n}} registros de partido', { n: keeper.keeper_matches })}</Text>
+        </View>
+        <Text role="cell" style={[keeperTableStyles.value, keeperTableStyles.number]}>{show(keeper.clean_sheets)}</Text>
+        <Text role="cell" style={[keeperTableStyles.value, keeperTableStyles.number]}>{show(keeper.saves)}</Text>
+      </View>)}
+    </View> : <Body>{t('Todavía no hay registros verificables de porteros.')}</Body>}
+  </Card>;
 }
+
+const keeperTableStyles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  header: { color: colors.muted, fontSize: 12, fontWeight: '700' },
+  player: { flex: 1.7, minWidth: 0 },
+  number: { flex: 1, minWidth: 0, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  value: { color: colors.text, fontWeight: '700' },
+  detail: { color: colors.muted, fontSize: 12 },
+});
 
 type History = { eaClubId: string | null; since: string | null; totalMatches: number; lastSync: string | null; warning: boolean; active: boolean; players: Player[]; goalkeepers?: Goalkeeper[]; callUps: CallRank[]; matches: Match[]; sources: { id: string; name: string }[] };
 const kinds = [{ value: 'all', label: 'Todos los partidos' }, { value: 'friendlyMatch', label: 'Amistosos' }, { value: 'leagueMatch', label: 'Liga de EA' }, { value: 'playoffMatch', label: 'Playoffs de EA' }];
@@ -164,7 +166,7 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
           </View>
         ))}
       </Card> : null}
-      {stats && section === 'players' ? <GoalkeeperDialog keepers={data.goalkeepers ?? []} /> : null}
+      {stats && section === 'players' ? <GoalkeeperTable keepers={data.goalkeepers ?? []} /> : null}
       {!stats ? <Card title={t('Convocados en ConvoSquad')}><Body>{t('Según los once y suplentes de alineaciones publicadas en convocatorias finalizadas. Son registros distintos de los partidos de EA.')}</Body>
         {!data.callUps.length ? <Body>{t('Todavía no hay convocatorias finalizadas con alineación publicada en este período.')}</Body> : null}
         {data.callUps.slice(0, 50).map(player => <View key={player.player_id} style={{ gap: 5, paddingVertical: 8 }}><Text style={{ color: colors.text, fontWeight: '700' }}>{player.name ?? t('Jugador retirado')}</Text><Body>{t('{{calls}} convocatorias · {{starts}} como titular · {{bench}} como suplente', player)}</Body></View>)}

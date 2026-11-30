@@ -10,7 +10,7 @@ Competiciones → Histórico del club presenta goles, asistencias, participacion
 
 Estadísticas → Jugadores incluye pases completados con el acierto en la misma fila, entradas intentadas con las de éxito en cada fila, y expulsiones registradas. Los totales se calculan a partir de las estadísticas individuales archivadas para el equipo EA y el tipo de partido seleccionados. El acierto es la suma de pases completados dividida por la suma de intentados en los registros con ambos campos válidos y al menos un intento. Un dato ausente no es cero, y un registro sin intentos no genera un porcentaje.
 
-En Goleadores y Asistentes, el ritmo se expresa como minutos jugados por gol o asistencia. No se calcula sin eventos o si falta tiempo o el contador relevante en alguna participación observada. El diálogo «Porterías a cero y paradas» respeta los filtros y solo cuenta lo que EA atribuye a un jugador que disputó minutos como portero.
+En Goleadores y Asistentes, el ritmo se expresa como minutos jugados por gol o asistencia. No se calcula sin eventos o si falta tiempo o el contador relevante en alguna participación observada. La tabla «Porterías a cero y paradas» respeta los filtros y solo cuenta lo que EA atribuye a un jugador que disputó minutos como portero.
 
 Un abandono puede producir un marcador administrativo de EA distinto del resultado real. Se conserva su dato original y se advierte en pantalla; los goles del ranking proceden del registro individual. La clasificación y resultados oficiales de VPG siguen siendo una fuente independiente. La asociación de ambos encuentros y su reconciliación todavía no están implementadas.
 
