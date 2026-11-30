@@ -1990,15 +1990,27 @@ test('EA player rankings show passing accuracy and tackle totals without inventi
         { player_id: '2', name: 'EA sin métricas', matches: 3, passes_completed: null, pass_accuracy: null, tackles_attempted: null, tackles_successful: null },
         { player_id: '3', name: 'Cero auténtico', matches: 1, goals: 0, assists: 0, minutes_per_goal: null, minutes_per_assist: null, passes_completed: 0, pass_accuracy: 0, tackles_attempted: 1, tackles_successful: 0, expulsions: 0 },
         { player_id: '4', name: 'Pases sin porcentaje', matches: 1, passes_completed: 18, pass_accuracy: null },
+        { player_id: '5', name: 'Solo goles', matches: 1, goals: 2, assists: 0 },
+        { player_id: '6', name: 'Solo asistencias', matches: 1, goals: 0, assists: 2 },
       ];
       return route.fulfill({ json: { eaClubId: '16306', totalMatches: 3, active: true, players: p_match_type === 'playoffMatch' ? players.slice(1,2) : p_match_type === 'leagueMatch' ? players.slice(2,3) : players, goalkeepers: p_match_type ? [] : [{player_id:'1',name:'Portera de prueba',keeper_matches:2,saves:6,clean_sheets:1}], callUps: [], sources: [], matches: [] } });
     });
     await page.goto(origin + '/club-history?view=stats&tab=players');
     const row = name => page.getByText(name, { exact: true }).locator('../..');
     await row('Pase de prueba').getByText('Minutos por gol: 45', { exact: true }).waitFor();
-    await row('Cero auténtico').getByText('Minutos por gol: —', { exact: true }).waitFor();
+    await row('Solo goles').getByText('Minutos por gol: —', { exact: true }).waitFor();
+    for (const name of ['Cero auténtico', 'Solo asistencias', 'EA sin métricas']) {
+      assert.equal(await page.getByText(name, { exact: true }).count(), 0);
+    }
     await page.getByRole('button', { name: 'Asistentes', exact: true }).click();
     await row('Pase de prueba').getByText('Minutos por asistencia: 62,5', { exact: true }).waitFor();
+    await row('Solo asistencias').getByText('Minutos por asistencia: —', { exact: true }).waitFor();
+    for (const name of ['Cero auténtico', 'Solo goles', 'EA sin métricas']) {
+      assert.equal(await page.getByText(name, { exact: true }).count(), 0);
+    }
+    await page.getByRole('button', { name: 'Liga de EA', exact: true }).click();
+    await page.getByText('No hay jugadores con registros en esta clasificación para los partidos seleccionados.', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Todos los partidos', exact: true }).click();
     await page.getByRole('button', { name: 'Porterías a cero y paradas', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Porterías a cero y paradas', exact: true });
     await dialog.getByText('Porterías a cero: 1 · Paradas: 6', { exact: true }).waitFor();

@@ -112,8 +112,13 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
   useEffect(() => { const timer = setInterval(reload, 60000); return () => clearInterval(timer); }, [reload]);
   const data = result.data;
   const advanced = advancedMetrics.has(metric);
-  const ranked = (data?.players ?? []).filter(player => !advanced || (Number.isFinite(player[metric]) && (metric !== 'expulsions' || (player.expulsions ?? 0) > 0)))
-    .sort((a, b) => (b[metric] ?? -1) - (a[metric] ?? -1) || a.name.localeCompare(b.name));
+  const contributionMetric = metric === 'goals' || metric === 'assists';
+  const positiveOnly = contributionMetric || metric === 'expulsions';
+  const ranked = (data?.players ?? []).filter(player => {
+    const value = player[metric];
+    if (positiveOnly) return typeof value === 'number' && Number.isFinite(value) && value > 0;
+    return !advanced || Number.isFinite(value);
+  }).sort((a, b) => (b[metric] ?? -1) - (a[metric] ?? -1) || a.name.localeCompare(b.name));
   const locale = intlLocale();
   const numberFormat = new Intl.NumberFormat(locale);
   const percentFormat = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 2 });
@@ -123,7 +128,8 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
     typeof accuracy === 'number' && Number.isFinite(accuracy) ? percentFormat.format(accuracy / 100) : '—';
   const emptyRanking = metric === 'expulsions' && data?.players.some(player => player.expulsions === 0)
     ? 'No hay expulsiones registradas en los partidos seleccionados.'
-    : advanced ? 'EA no devolvió datos para esta estadística en los partidos seleccionados.'
+    : contributionMetric && data?.players.length ? 'No hay jugadores con registros en esta clasificación para los partidos seleccionados.'
+      : advanced ? 'EA no devolvió datos para esta estadística en los partidos seleccionados.'
       : 'Los primeros jugadores aparecerán cuando se registren nuevos partidos desde la vinculación.';
   return <Screen><Heading title={t(stats ? 'Estadísticas' : 'Histórico del club')} subtitle={activeClub?.name ?? ''} />
     {stats ? <Options asTabs value={section} options={sections} onChange={setSection} /> : null}
