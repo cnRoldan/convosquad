@@ -52,6 +52,25 @@ function form(matches) {
   };
 }
 
+function scoredMatches(matches) {
+  return matches.filter(m => m.gf !== null && m.ga !== null);
+}
+
+function comparisonMode(groups) {
+  // Prefer the most recent scored game among modes with enough evidence.
+  // If none qualify, surface the largest comparable sample rather than mixing modes.
+  const recency = group => Date.parse(group.matches[0]?.at ?? '') || 0;
+  const eligible = groups.filter(group => group.matches.length >= 10);
+  return eligible.sort((a,b) => recency(b) - recency(a))[0]
+    ?? groups.filter(group => group.matches.length)
+      .sort((a,b) => b.matches.length - a.matches.length || recency(b) - recency(a))[0]
+    ?? null;
+}
+
+function comparisonGroups(matches) {
+  return modes.slice(1).map(mode => ({ mode, matches: scoredMatches(matches.filter(m => m.mode === mode)) }));
+}
+
 export function evidenceFor(history, plan) {
   const coverage = { partial: history?.warning === true, lastSync: typeof history?.lastSync === 'string' ? history.lastSync : null };
   if (plan.task === 'leaders') {
@@ -65,8 +84,9 @@ export function evidenceFor(history, plan) {
   const matches = matchRows(history).filter(m => plan.mode === 'all' || m.mode === plan.mode);
   if (plan.task === 'recent') return { kind: 'recent', mode: plan.mode, current: form(matches.slice(0, 5)), ...coverage };
   if (plan.task === 'compare') {
-    const mode = plan.mode === 'all' ? matches[0]?.mode ?? 'all' : plan.mode;
-    const matched = matches.filter(m => m.mode === mode && m.gf !== null && m.ga !== null);
+    const group = plan.mode === 'all' ? comparisonMode(comparisonGroups(matches)) : null;
+    const mode = group?.mode ?? plan.mode;
+    const matched = group?.matches ?? (mode === 'all' ? [] : scoredMatches(matches));
     return {
       kind: 'compare', mode, available: matched.length,
       current: matched.length >= 10 ? form(matched.slice(0,5)) : null,
@@ -166,9 +186,26 @@ export function makeAnalystHandler(env, fetcher = fetch) {
       if (reserved !== 'reserved') return respond({ code: reserved === 'quota' ? 'quota' : 'forbidden' }, reserved === 'quota' ? 200 : 403);
       const plan = await classify(fetcher, key, question, validPlan(payload.previous));
       if (!plan) return respond({ code: 'unavailable' }, 503);
-      const mode = plan.task === 'compare' && plan.mode === 'all' ? matchRows(all)[0]?.mode ?? 'all' : plan.mode;
-      const history = mode !== 'all' && plan.task !== 'unsupported' ? await readHistory(mode) : all;
-      return respond({ code: 'answer', plan, evidence: evidenceFor(history, { ...plan, mode }) });
+      if (plan.task === 'compare' && plan.mode === 'all') {
+        const rows = matchRows(all);
+        const groups = comparisonGroups(rows);
+        const latestScored = scoredMatches(rows)[0];
+        // The global archive read returns only the latest page. If that page cannot
+        // confirm the most recent scored mode, use a bounded page for each mode.
+        if (latestScored && groups.find(g => g.mode === latestScored.mode)?.matches.length >= 10) {
+          return respond({ code: 'answer', plan, evidence: evidenceFor(all, plan) });
+        }
+        const histories = await Promise.all(modes.slice(1).map(async mode => {
+          const history = await readHistory(mode);
+          return { mode, history, matches: scoredMatches(matchRows(history).filter(m => m.mode === mode)) };
+        }));
+        const group = comparisonMode(histories);
+        return respond({ code: 'answer', plan, evidence: group
+          ? evidenceFor(group.history, { ...plan, mode: group.mode })
+          : evidenceFor(all, plan) });
+      }
+      const history = plan.mode !== 'all' && plan.task !== 'unsupported' ? await readHistory(plan.mode) : all;
+      return respond({ code: 'answer', plan, evidence: evidenceFor(history, plan) });
     } catch { return respond({ code: 'unavailable' }, 503); }
   };
 }

@@ -17,7 +17,7 @@ const history = {
   players: [{ name: 'Private fixture player', goals: 2, passes_completed: 30 }, { name: 'Missing', goals: null }],
 };
 
-function setup({ active = 'true', membership = true, allowance = 'reserved', archive = history, returnedPlan = plan, authenticated = true } = {}) {
+function setup({ active = 'true', membership = true, allowance = 'reserved', archive = history, modeArchives = {}, returnedPlan = plan, authenticated = true } = {}) {
   const values = { SUPABASE_URL: url, SUPABASE_ANON_KEY: 'public', SUPABASE_SERVICE_ROLE_KEY: 'service',
     ANALYST_PILOT_ENABLED: active, ANALYST_PILOT_CLUB_IDS: clubId, ANALYST_OPENAI_API_KEY: 'secret' };
   const requests = [];
@@ -27,7 +27,7 @@ function setup({ active = 'true', membership = true, allowance = 'reserved', arc
     requests.push({target, path, body, headers: options.headers});
     if (path === '/auth/v1/user') return Response.json({ id: userId }, { status: authenticated ? 200 : 401 });
     if (path === '/rest/v1/club_members') return Response.json(membership ? [{ club_id: clubId }] : []);
-    if (path === '/rest/v1/rpc/read_ea_club_history') return Response.json(archive);
+    if (path === '/rest/v1/rpc/read_ea_club_history') return Response.json(modeArchives[body.p_match_type] ?? archive);
     if (path === '/rest/v1/rpc/reserve_club_analyst_request') return Response.json(allowance);
     if (target === 'https://api.openai.com/v1/responses') {
       return Response.json({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(returnedPlan) }] }] });
@@ -92,10 +92,49 @@ test('only the question and a validated prior plan go to Luna; archive reads use
 test('rejects unknown provider commands, refuses mixed comparisons and does not invent scores or leaders', async () => {
   const bad = setup({returnedPlan:{...plan,task:'write_database'}});
   assert.equal((await bad.call({})).status,503);
-  assert.equal(evidenceFor(history,plan).current,null, 'latest mode is league; friendly results do not fill its missing sample');
+  const leagueOnly = evidenceFor(history,{...plan,mode:'leagueMatch'});
+  assert.equal(leagueOnly.current,null, 'friendly results cannot fill the requested league sample');
+  assert.equal(leagueOnly.available,1);
   const recent = evidenceFor(history,{...plan,task:'recent'});
   assert.equal(recent.current.count,5);
   assert.equal(recent.current.scored,4);
   assert.equal(recent.current.matches.find(x=>x.gf===null).ga,null);
   assert.deepEqual(evidenceFor(history,{...plan,task:'leaders',metric:'passes_completed'}).rows,[{name:'Private fixture player',value:30}]);
+});
+
+
+test('mode-free comparison skips a newer incomplete mode; explicit mode never substitutes another', async () => {
+  const friendlies = history.matches.filter(m => m.type === 'friendlyMatch' && m.club.score !== null);
+  const sparse = match(30, null, '1', 'playoffMatch');
+  const archive = { ...history, matches: [sparse, ...friendlies] };
+  const indirect = await (await setup({ archive }).call({})).json();
+  assert.equal(indirect.evidence.mode, 'friendlyMatch');
+  assert.equal(indirect.evidence.current.gf, 15);
+  assert.equal(indirect.evidence.previous.gf, 5);
+  const explicit = await (await setup({ archive, returnedPlan: { ...plan, mode: 'playoffMatch' } }).call({})).json();
+  assert.equal(explicit.evidence.mode, 'playoffMatch');
+  assert.equal(explicit.evidence.current, null);
+  assert.equal(explicit.evidence.available, 0);
+});
+
+test('probes individual mode pages when the newest scored mode lacks coverage in the mixed page', async () => {
+  const league = Array.from({ length: 10 }, (_,i) => match(i + 20, '2', '1', 'leagueMatch'));
+  const archive = { ...history, matches: [league[9], ...history.matches.filter(m => m.type === 'friendlyMatch')] };
+  const { call, requests } = setup({ archive, modeArchives: { leagueMatch: { ...archive, matches: league } } });
+  const reply = await (await call({})).json();
+  assert.equal(reply.evidence.mode, 'leagueMatch');
+  assert.equal(reply.evidence.current.gf, 10);
+  assert.equal(reply.evidence.previous.gf, 10);
+  assert.equal(requests.filter(x => x.target.includes('api.openai.com')).length, 1);
+  assert.deepEqual(requests.filter(x => x.path.endsWith('read_ea_club_history')).map(x => x.body.p_match_type),
+    [undefined, 'friendlyMatch', 'leagueMatch', 'playoffMatch']);
+});
+
+test('mode-free comparison without sufficient results reports coverage of one mode only', () => {
+  const archive = { ...history, matches: [match(30, '3', '0', 'playoffMatch'), match(20, '1', '0'), match(19, '1', '0')] };
+  const data = evidenceFor(archive,plan);
+  assert.equal(data.mode, 'friendlyMatch');
+  assert.equal(data.available, 2);
+  assert.equal(data.current, null);
+  assert.equal(data.previous, null);
 });
