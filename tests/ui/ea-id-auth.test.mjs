@@ -2209,7 +2209,10 @@ test('Palmarés groups club honours, while the verified VPG XI lives in Estadís
     await page.getByRole('tab',{name:'Jugadores',exact:true}).waitFor();
     await page.getByText('Once de la Temporada',{exact:true}).waitFor();
     await page.getByText('MANOLIKO91 · K1MBOWX · JD1EGOO · LADEUNQUERA',{exact:true}).waitFor();
-    await page.getByRole('button',{name:'Ver publicación oficial de VPG',exact:true}).click();
+    const officialButton = page.getByRole('button',{name:'Ver publicación oficial de VPG',exact:true});
+    await officialButton.waitFor();
+    assert.equal(await officialButton.evaluate(button => getComputedStyle(button).backgroundColor), 'rgb(180, 241, 108)');
+    await officialButton.click();
     await page.waitForFunction(expected=>window.__awardLink===expected,source);
     assert.equal(await page.getByText('Relámpagos de TransferPlay',{exact:true}).count(),0);
     await page.getByRole('tab',{name:'Partidos',exact:true}).click();

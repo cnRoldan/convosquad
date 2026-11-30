@@ -31,7 +31,7 @@ export function PlayerAwards({ clubId, accountId }: { clubId: string; accountId:
     {result.data.map(award => <Card key={award.id} title={t(labels[award.kind])}>
       <Body>VPG · {award.league} · {t('Temporada {{n}}', { n: award.season })}{award.kind !== 'season_xi' ? ` · ${award.period}` : ''}</Body>
       <Text style={{ color: colors.primary, fontWeight: '700' }}>{award.players.join(' · ')}</Text>
-      {sourceUrl.test(award.source) ? <Button secondary label="Ver publicación oficial de VPG" onPress={() => { void Linking.openURL(award.source).catch(() => undefined); }} /> : null}
+      {sourceUrl.test(award.source) ? <Button label="Ver publicación oficial de VPG" onPress={() => { void Linking.openURL(award.source).catch(() => undefined); }} /> : null}
     </Card>)}
   </>;
 }
