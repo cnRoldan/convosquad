@@ -11,7 +11,10 @@ import { colors } from '@/theme';
 import { ClubTournamentRecord, OfficialResultsSummary } from './tournament-record';
 import { ClubRecordDetails } from './dashboard';
 import { ClubAwardsScreen, PlayerAwards } from './club-awards';
-type Player = { player_id: string; name: string; goals: number | null; assists: number | null; matches: number; mvp: number; rating: number | null };
+type Player = {
+  player_id: string; name: string; goals: number | null; assists: number | null; matches: number; mvp: number; rating: number | null;
+  passes_completed?: number | null; pass_accuracy?: number | null; tackles_attempted?: number | null; tackles_successful?: number | null;
+};
 type CallRank = { player_id: string; name: string | null; calls: number; starts: number; bench: number };
 type Score = string | number | null;
 type Match = { id: string; type: string; at: string; club: { score?: Score; goals?: Score }; opponents: { score?: Score; goals?: Score; details?: { name?: string } }[] };
@@ -45,7 +48,14 @@ const kinds = [{ value: 'all', label: 'Todos los partidos' }, { value: 'friendly
 const sections = [
   { value: 'matches', label: 'Partidos' }, { value: 'players', label: 'Jugadores' },
 ] as const;
-const metrics = [{ value: 'goals', label: 'Goleadores' }, { value: 'assists', label: 'Asistentes' }, { value: 'matches', label: 'Participaciones en EA' }, { value: 'mvp', label: 'MVP' }, { value: 'rating', label: 'Valoración media de EA' }];
+const metrics = [
+  { value: 'goals', label: 'Goleadores' }, { value: 'assists', label: 'Asistentes' }, { value: 'matches', label: 'Participaciones en EA' },
+  { value: 'mvp', label: 'MVP' }, { value: 'rating', label: 'Valoración media de EA' },
+  { value: 'passes_completed', label: 'Pases completados' }, { value: 'pass_accuracy', label: 'Acierto en pases' },
+  { value: 'tackles_attempted', label: 'Entradas intentadas' }, { value: 'tackles_successful', label: 'Entradas con éxito' },
+] as const;
+type Metric = (typeof metrics)[number]['value'];
+const advancedMetrics = new Set<Metric>(['passes_completed', 'pass_accuracy', 'tackles_attempted', 'tackles_successful']);
 const date = (value: string) => new Date(value).toLocaleString(intlLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 export function ClubHistoryScreen() {
   const { view, tab } = useLocalSearchParams<{ view?: string; tab?: string }>();
@@ -56,7 +66,7 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
   const [section, setSection] = useState<(typeof sections)[number]['value']>(initialSection);
   const { activeClub } = useClub(); const { session, isDemo } = useAuth();
   const clubId = activeClub?.id;
-  const [source, setSource] = useState(''); const [kind, setKind] = useState('all'); const [offset, setOffset] = useState(0); const [metric, setMetric] = useState('goals');
+  const [source, setSource] = useState(''); const [kind, setKind] = useState('all'); const [offset, setOffset] = useState(0); const [metric, setMetric] = useState<Metric>('goals');
   const load = useCallback(async () => {
     if (!clubId) return null;
     const { data, error } = await requireSupabase().rpc('read_ea_club_history', { p_club_id: clubId, p_offset: offset, ...(source ? { p_ea_club_id: source } : {}), ...(kind !== 'all' ? { p_match_type: kind } : {}) });
@@ -68,7 +78,14 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
   useFocusEffect(useCallback(() => { setSection(initialSection); }, [initialSection]));
   useEffect(() => { const timer = setInterval(reload, 60000); return () => clearInterval(timer); }, [reload]);
   const data = result.data;
-  const ranked = [...(data?.players ?? [])].sort((a, b) => (b[metric as keyof Player] as number ?? -1) - (a[metric as keyof Player] as number ?? -1) || a.name.localeCompare(b.name));
+  const advanced = advancedMetrics.has(metric);
+  const ranked = (data?.players ?? []).filter(player => !advanced || Number.isFinite(player[metric]))
+    .sort((a, b) => (b[metric] ?? -1) - (a[metric] ?? -1) || a.name.localeCompare(b.name));
+  const numberFormat = new Intl.NumberFormat(intlLocale(), metric === 'pass_accuracy' ? { style: 'percent', maximumFractionDigits: 2 } : {});
+  const displayMetric = (player: Player) => {
+    const value = player[metric];
+    return value == null ? '—' : advanced ? numberFormat.format(metric === 'pass_accuracy' ? value / 100 : value) : value;
+  };
   return <Screen><Heading title={t(stats ? 'Estadísticas' : 'Histórico del club')} subtitle={activeClub?.name ?? ''} />
     {stats ? <Options asTabs value={section} options={sections} onChange={setSection} /> : null}
     <Body>{t('Incluye todos los partidos recogidos de EA: liga, playoffs y amistosos, también Relámpagos sin comunidad.')}</Body>
@@ -87,8 +104,8 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
       </Card> : null}
       <Options value={kind} options={kinds.map(item => ({ ...item, label: t(item.label) }))} onChange={value => { setKind(value); setOffset(0); }} />
       {!stats || section === 'players' ? <Card title={t('Clasificaciones históricas')}><Options value={metric} options={metrics.map(item => ({ ...item, label: t(item.label) }))} onChange={setMetric} />
-        {!ranked.length ? <Body>{t('Los primeros jugadores aparecerán cuando se registren nuevos partidos desde la vinculación.')}</Body> : null}
-        {ranked.slice(0, 50).map((player, index) => <View key={player.player_id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, borderColor: colors.border, paddingVertical: 12 }}><Text style={{ color: colors.muted, width: 24 }}>{index + 1}</Text><View style={{ flex: 1 }}><Text style={{ color: colors.text, fontWeight: '700' }}>{player.name}</Text><Text style={{ color: colors.muted, fontSize: 12 }}>{t('{{n}} registros de partido', { n: player.matches })}</Text></View><Text style={{ color: colors.primary, fontSize: 23, fontWeight: '800' }}>{player[metric as keyof Player] ?? '—'}</Text></View>)}
+        {!ranked.length ? <Body>{t(advanced ? 'EA no devolvió datos para esta estadística en los partidos seleccionados.' : 'Los primeros jugadores aparecerán cuando se registren nuevos partidos desde la vinculación.')}</Body> : null}
+        {ranked.slice(0, 50).map((player, index) => <View key={player.player_id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, borderColor: colors.border, paddingVertical: 12 }}><Text style={{ color: colors.muted, width: 24 }}>{index + 1}</Text><View style={{ flex: 1 }}><Text style={{ color: colors.text, fontWeight: '700' }}>{player.name}</Text><Text style={{ color: colors.muted, fontSize: 12 }}>{t('{{n}} registros de partido', { n: player.matches })}</Text></View><Text style={{ color: colors.primary, fontSize: 23, fontWeight: '800' }}>{displayMetric(player)}</Text></View>)}
       </Card> : null}
       {stats && section === 'players' && clubId ? <ClubRecordDetails clubId={clubId} /> : null}
       {!stats ? <Card title={t('Convocados en ConvoSquad')}><Body>{t('Según los once y suplentes de alineaciones publicadas en convocatorias finalizadas. Son registros distintos de los partidos de EA.')}</Body>

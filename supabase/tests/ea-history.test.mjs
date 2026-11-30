@@ -7,7 +7,7 @@ const service=action=>db.transaction(async tx=>{await tx.exec('set local role se
 const claim=async()=> (await service(tx=>tx.query('select * from public.claim_ea_history_sync(4)'))).rows;
 const read=(user=member,ea=null,type=null)=>asUser(db,user,tx=>tx.query('select public.read_ea_club_history($1,$2,$3,0) as history',[club,ea,type]));
 const ingest=(job,matches,snapshots={info:{name:'Wabi Sabi'}},errors=[])=>service(tx=>tx.query('select public.record_ea_history_sync($1,$2,$3,$4,$5,300) as recorded',[job.period_id,job.lease_id,matches,snapshots,errors]));
-function match(id,kind='friendlyMatch',goals='2',name='Original',time=Math.floor(Date.now()/1000)-600){return{kind,data:{matchId:id,timestamp:time,clubs:{16306:{score:'3',details:{name:'Wabi'}},42:{score:'0',details:{name:'Relámpago rival'}}},players:{16306:{77:{playername:name,goals,assists:'1',rating:'8.5',mom:'1',passesmade:'20',secondsPlayed:'5400'}},42:{88:{playername:'Opponent',goals:'0'}}},aggregate:{extra:'preserved'}}};}
+function match(id,kind='friendlyMatch',goals='2',name='Original',time=Math.floor(Date.now()/1000)-600){return{kind,data:{matchId:id,timestamp:time,clubs:{16306:{score:'3',details:{name:'Wabi'}},42:{score:'0',details:{name:'Relámpago rival'}}},players:{16306:{77:{playername:name,goals,assists:'1',rating:'8.5',mom:'1',passesmade:'20',passattempts:'25',tacklesmade:'2',tackleattempts:'4',secondsPlayed:'5400'}},42:{88:{playername:'Opponent',goals:'0'}}},aggregate:{extra:'preserved'}}};}
 before(async()=>{db=await createTestDatabase();for(const [i,id]of[admin,member,outsider].entries())await db.query('insert into auth.users(id,raw_user_meta_data)values($1,$2)',[id,{username:`History_${i}`}]);
  club=(await db.query("insert into public.clubs(name,created_by,trial_ends_at)values('History club',$1,now()+interval '30 days')returning id",[admin])).rows[0].id;
  await db.query("insert into public.club_members(club_id,user_id,role)values($1,$2,'admin'),($1,$3,'player')",[club,admin,member]);
@@ -22,9 +22,22 @@ test('history jobs are service-only and leases prevent duplicate workers',async(
  await assert.rejects(asUser(db,admin,tx=>tx.query('select * from private.ea_history_matches')),e=>e.code==='42501');
  const [job]=await claim();assert.equal(job.period_id,period);assert.equal((await claim()).length,0);
  const data=[match('1001'),match('1002','leagueMatch'),match('1003','playoffMatch'),match('999','friendlyMatch','99','Before link',Math.floor(Date.now()/1000)-7200)];
+ Object.assign(data[1].data.players[16306][77],{passesmade:'0',passattempts:'10',tacklesmade:'0',tackleattempts:'2'});
+ Object.assign(data[2].data.players[16306][77],{passesmade:'9',passattempts:'',tacklesmade:null,tackleattempts:'0'});
+ Object.assign(data[0].data.players[42][88],{passesmade:'900',passattempts:'900',tacklesmade:'900',tackleattempts:'900'});
  await ingest(job,data);
  const history=(await read()).rows[0].history;assert.equal(history.totalMatches,3);assert.equal(history.players.length,1);assert.equal(history.players[0].goals,6);assert.equal(history.players[0].assists,3);assert.equal(history.players[0].matches,3);
- assert.equal((await read(member,null,'friendlyMatch')).rows[0].history.totalMatches,1);
+ const {passes_completed,passes_attempted,pass_accuracy,tackles_attempted,tackles_successful}=history.players[0];
+ assert.deepEqual({passes_completed,passes_attempted,pass_accuracy,tackles_attempted,tackles_successful},
+  {passes_completed:29,passes_attempted:35,pass_accuracy:57.14,tackles_attempted:6,tackles_successful:2},'rates use the weighted sums of only complete, usable rows');
+ const friendly=(await read(member,null,'friendlyMatch')).rows[0].history;
+ assert.equal(friendly.totalMatches,1);
+ assert.equal(friendly.players[0].pass_accuracy,80);
+ const league=(await read(member,null,'leagueMatch')).rows[0].history.players[0];
+ assert.equal(league.pass_accuracy,0);assert.equal(league.tackles_successful,0);
+ const playoff=(await read(member,null,'playoffMatch')).rows[0].history.players[0];
+ assert.equal(playoff.passes_completed,9);assert.equal(playoff.pass_accuracy,null);assert.equal(playoff.tackles_attempted,0);assert.equal(playoff.tackles_successful,null);
+
  const raw=(await db.query("select payload from private.ea_history_matches where match_id='1001'")).rows[0].payload;assert.equal(raw.aggregate.extra,'preserved');
  assert.equal(history.players[0].goals,6,'rankings use individual goals, not three forfeit goals per team');
 });

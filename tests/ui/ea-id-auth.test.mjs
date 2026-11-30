@@ -1978,6 +1978,36 @@ test('club drawer keeps captain tools and private request reads out of the membe
   } finally { await f.close(); }
 });
 
+test('EA player rankings show passing accuracy and tackle totals without inventing missing values', async () => {
+  const f = await fixture({ clubRole: 'player' });
+  const { page } = f;
+  try {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.route('**/rest/v1/rpc/read_ea_club_history', route => {
+      const { p_match_type } = route.request().postDataJSON();
+      const players = [
+        { player_id: '1', name: 'Pase de prueba', matches: 2, passes_completed: 24, pass_accuracy: 75.5, tackles_attempted: 8, tackles_successful: 3 },
+        { player_id: '2', name: 'EA sin métricas', matches: 3, passes_completed: null, pass_accuracy: null, tackles_attempted: null, tackles_successful: null },
+        { player_id: '3', name: 'Cero auténtico', matches: 1, passes_completed: 0, pass_accuracy: 0, tackles_attempted: 1, tackles_successful: 0 },
+      ];
+      return route.fulfill({ json: { eaClubId: '16306', totalMatches: 3, active: true, players: p_match_type === 'playoffMatch' ? players.slice(1,2) : players, callUps: [], sources: [], matches: [] } });
+    });
+    await page.goto(origin + '/club-history?view=stats&tab=players');
+    for (const [filter, value, zero] of [
+      ['Pases completados','24','0'], ['Acierto en pases', /^75,5\s?%$/, /^0\s?%$/],
+      ['Entradas intentadas','8','1'], ['Entradas con éxito','3','0'],
+    ]) {
+      await page.getByRole('button', { name: filter, exact: true }).click();
+      await page.getByText('Pase de prueba', { exact: true }).locator('../..').getByText(value, { exact: true }).waitFor();
+      await page.getByText('Cero auténtico', { exact: true }).locator('../..').getByText(zero, { exact: true }).waitFor();
+      assert.equal(await page.getByText('EA sin métricas',{exact:true}).count(),0);
+    }
+    await page.getByRole('button', { name: 'Playoffs de EA', exact: true }).click();
+    await page.getByText('EA no devolvió datos para esta estadística en los partidos seleccionados.',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  } finally { await f.close(); }
+});
+
 test('saved EA matches distinguish wins, losses, draws and incomplete scores', async () => {
   const f = await fixture({ clubRole: 'player' });
   const { page } = f;
