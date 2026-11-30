@@ -51,11 +51,11 @@ const sections = [
 const metrics = [
   { value: 'goals', label: 'Goleadores' }, { value: 'assists', label: 'Asistentes' }, { value: 'matches', label: 'Participaciones en EA' },
   { value: 'mvp', label: 'MVP' }, { value: 'rating', label: 'Valoración media de EA' },
-  { value: 'passes_completed', label: 'Pases completados' }, { value: 'pass_accuracy', label: 'Acierto en pases' },
+  { value: 'passes_completed', label: 'Pases completados' },
   { value: 'tackles_attempted', label: 'Entradas intentadas' }, { value: 'tackles_successful', label: 'Entradas con éxito' },
 ] as const;
 type Metric = (typeof metrics)[number]['value'];
-const advancedMetrics = new Set<Metric>(['passes_completed', 'pass_accuracy', 'tackles_attempted', 'tackles_successful']);
+const advancedMetrics = new Set<Metric>(['passes_completed', 'tackles_attempted', 'tackles_successful']);
 const date = (value: string) => new Date(value).toLocaleString(intlLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 export function ClubHistoryScreen() {
   const { view, tab } = useLocalSearchParams<{ view?: string; tab?: string }>();
@@ -81,11 +81,12 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
   const advanced = advancedMetrics.has(metric);
   const ranked = (data?.players ?? []).filter(player => !advanced || Number.isFinite(player[metric]))
     .sort((a, b) => (b[metric] ?? -1) - (a[metric] ?? -1) || a.name.localeCompare(b.name));
-  const numberFormat = new Intl.NumberFormat(intlLocale(), metric === 'pass_accuracy' ? { style: 'percent', maximumFractionDigits: 2 } : {});
-  const displayMetric = (player: Player) => {
-    const value = player[metric];
-    return value == null ? '—' : advanced ? numberFormat.format(metric === 'pass_accuracy' ? value / 100 : value) : value;
-  };
+  const locale = intlLocale();
+  const numberFormat = new Intl.NumberFormat(locale);
+  const percentFormat = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 2 });
+  const displayMetric = (value: number | null | undefined) => value == null ? '—' : advanced ? numberFormat.format(value) : value;
+  const displayAccuracy = (accuracy: Player['pass_accuracy']) =>
+    typeof accuracy === 'number' && Number.isFinite(accuracy) ? percentFormat.format(accuracy / 100) : '—';
   return <Screen><Heading title={t(stats ? 'Estadísticas' : 'Histórico del club')} subtitle={activeClub?.name ?? ''} />
     {stats ? <Options asTabs value={section} options={sections} onChange={setSection} /> : null}
     <Body>{t('Incluye todos los partidos recogidos de EA: liga, playoffs y amistosos, también Relámpagos sin comunidad.')}</Body>
@@ -105,7 +106,17 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
       <Options value={kind} options={kinds.map(item => ({ ...item, label: t(item.label) }))} onChange={value => { setKind(value); setOffset(0); }} />
       {!stats || section === 'players' ? <Card title={t('Clasificaciones históricas')}><Options value={metric} options={metrics.map(item => ({ ...item, label: t(item.label) }))} onChange={setMetric} />
         {!ranked.length ? <Body>{t(advanced ? 'EA no devolvió datos para esta estadística en los partidos seleccionados.' : 'Los primeros jugadores aparecerán cuando se registren nuevos partidos desde la vinculación.')}</Body> : null}
-        {ranked.slice(0, 50).map((player, index) => <View key={player.player_id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, borderColor: colors.border, paddingVertical: 12 }}><Text style={{ color: colors.muted, width: 24 }}>{index + 1}</Text><View style={{ flex: 1 }}><Text style={{ color: colors.text, fontWeight: '700' }}>{player.name}</Text><Text style={{ color: colors.muted, fontSize: 12 }}>{t('{{n}} registros de partido', { n: player.matches })}</Text></View><Text style={{ color: colors.primary, fontSize: 23, fontWeight: '800' }}>{displayMetric(player)}</Text></View>)}
+        {ranked.slice(0, 50).map((player, index) => (
+          <View key={player.player_id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, borderColor: colors.border, paddingVertical: 12 }}>
+            <Text style={{ color: colors.muted, width: 24 }}>{index + 1}</Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={{ color: colors.text, fontWeight: '700' }}>{player.name}</Text>
+              <Text style={{ color: colors.muted, fontSize: 12 }}>{t('{{n}} registros de partido', { n: player.matches })}</Text>
+              {metric === 'passes_completed' ? <Text style={{ color: colors.muted, fontSize: 12 }}>{t('Acierto en pases')}: {displayAccuracy(player.pass_accuracy)}</Text> : null}
+            </View>
+            <Text style={{ color: colors.primary, fontSize: 23, fontWeight: '800' }}>{displayMetric(player[metric])}</Text>
+          </View>
+        ))}
       </Card> : null}
       {stats && section === 'players' && clubId ? <ClubRecordDetails clubId={clubId} /> : null}
       {!stats ? <Card title={t('Convocados en ConvoSquad')}><Body>{t('Según los once y suplentes de alineaciones publicadas en convocatorias finalizadas. Son registros distintos de los partidos de EA.')}</Body>

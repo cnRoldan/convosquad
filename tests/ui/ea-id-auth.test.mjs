@@ -1989,18 +1989,30 @@ test('EA player rankings show passing accuracy and tackle totals without inventi
         { player_id: '1', name: 'Pase de prueba', matches: 2, passes_completed: 24, pass_accuracy: 75.5, tackles_attempted: 8, tackles_successful: 3 },
         { player_id: '2', name: 'EA sin métricas', matches: 3, passes_completed: null, pass_accuracy: null, tackles_attempted: null, tackles_successful: null },
         { player_id: '3', name: 'Cero auténtico', matches: 1, passes_completed: 0, pass_accuracy: 0, tackles_attempted: 1, tackles_successful: 0 },
+        { player_id: '4', name: 'Pases sin porcentaje', matches: 1, passes_completed: 18, pass_accuracy: null },
       ];
       return route.fulfill({ json: { eaClubId: '16306', totalMatches: 3, active: true, players: p_match_type === 'playoffMatch' ? players.slice(1,2) : players, callUps: [], sources: [], matches: [] } });
     });
     await page.goto(origin + '/club-history?view=stats&tab=players');
     for (const [filter, value, zero] of [
-      ['Pases completados','24','0'], ['Acierto en pases', /^75,5\s?%$/, /^0\s?%$/],
-      ['Entradas intentadas','8','1'], ['Entradas con éxito','3','0'],
+      ['Pases completados','24','0'], ['Entradas intentadas','8','1'], ['Entradas con éxito','3','0'],
     ]) {
       await page.getByRole('button', { name: filter, exact: true }).click();
       await page.getByText('Pase de prueba', { exact: true }).locator('../..').getByText(value, { exact: true }).waitFor();
       await page.getByText('Cero auténtico', { exact: true }).locator('../..').getByText(zero, { exact: true }).waitFor();
       assert.equal(await page.getByText('EA sin métricas',{exact:true}).count(),0);
+      assert.equal(await page.getByRole('button', { name: 'Acierto en pases', exact: true }).count(), 0);
+      if (filter === 'Pases completados') {
+        const row = name => page.getByText(name, { exact: true }).locator('../..');
+        await row('Pase de prueba').getByText(/^Acierto en pases: 75,5\s?%$/).waitFor();
+        await row('Cero auténtico').getByText(/^Acierto en pases: 0\s?%$/).waitFor();
+        await row('Pases sin porcentaje').getByText('Acierto en pases: —', { exact: true }).waitFor();
+        const zero = await row('Cero auténtico').boundingBox();
+        const higher = await row('Pases sin porcentaje').boundingBox();
+        assert.ok(higher.y < zero.y, 'missing percentage does not change the completed-pass sorting');
+      } else {
+        assert.equal(await page.getByText(/^Acierto en pases:/).count(), 0);
+      }
     }
     await page.getByRole('button', { name: 'Playoffs de EA', exact: true }).click();
     await page.getByText('EA no devolvió datos para esta estadística en los partidos seleccionados.',{exact:true}).waitFor();
