@@ -189,3 +189,7 @@ verify_jwt = false
 [functions.collect-ea-history]
 # Private scheduler bearer secret; public user JWTs cannot run collection.
 verify_jwt = false
+
+[functions.club-analyst]
+# User-facing pilot: gateway JWT verification plus explicit active membership checks.
+verify_jwt = true

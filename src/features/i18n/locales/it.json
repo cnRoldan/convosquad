@@ -1312,5 +1312,22 @@
   "Programada · Votación abierta": "Programmato · Voto aperto",
   "Programada · Votación cerrada": "Programmato · Voto chiuso",
   "Crear para el {{v0}}": "Crea per il {{v0}}",
-  "Resultados oficiales de TransferPlay": "Risultati ufficiali di TransferPlay"
+  "Resultados oficiales de TransferPlay": "Risultati ufficiali di TransferPlay",
+  "¿Cómo nos fue en los últimos cinco partidos?": "Come sono andate le ultime cinque partite?",
+  "¿Quién completó más pases?": "Chi ha completato più passaggi?",
+  "¿Marcamos más que en los cinco partidos anteriores?": "Abbiamo segnato più che nelle cinque partite precedenti?",
+  "Pregunta sobre tu equipo": "Fai una domanda sulla tua squadra",
+  "Tu pregunta": "La tua domanda",
+  "Preguntar": "Chiedi",
+  "Tu pregunta se envía al proveedor de IA. No incluyas datos personales.": "La tua domanda viene inviata al fornitore di IA. Non includere dati personali.",
+  "Se ha alcanzado el límite de consultas de Analista.": "È stato raggiunto il limite di richieste dell’Analista.",
+  "Todavía no hay partidos de EA guardados para este club.": "Non ci sono ancora partite EA salvate per questo club.",
+  "Analista no está disponible ahora. Inténtalo más tarde.": "L’Analista non è disponibile al momento. Riprova più tardi.",
+  "Por ahora puedo resumir los últimos partidos, comparar resultados del mismo modo, o mostrar líderes de goles, asistencias, pases y entradas.": "Per ora posso riassumere le ultime partite, confrontare i risultati della stessa modalità o mostrare i migliori per gol, assist, passaggi e contrasti.",
+  "Últimos cinco partidos": "Ultime cinque partite",
+  "Cinco partidos anteriores": "Cinque partite precedenti",
+  "El equipo marcó más goles en los últimos cinco partidos.": "La squadra ha segnato più gol nelle ultime cinque partite.",
+  "El equipo marcó menos goles en los últimos cinco partidos.": "La squadra ha segnato meno gol nelle ultime cinque partite.",
+  "El equipo marcó los mismos goles en ambos tramos.": "La squadra ha segnato lo stesso numero di gol nei due periodi.",
+  "Para comparar hacen falta diez partidos con marcador del mismo modo. Hay {{n}} disponibles.": "Per il confronto servono dieci partite con risultato nella stessa modalità. Disponibili: {{n}}."
 }

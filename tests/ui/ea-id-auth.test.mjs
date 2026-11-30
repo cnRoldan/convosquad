@@ -103,6 +103,7 @@ async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRos
     }
     const endpoint = url.pathname.split('/').at(-1); const body = req.postData() ? req.postDataJSON() : null;
     requests.push({ endpoint, body, ...(endpoint === 'logout' ? { scope: url.searchParams.get('scope') } : {}) });
+    if (endpoint === 'club-analyst') return route.fulfill({ json: { code: 'disabled' } });
     if (endpoint === 'read_club_ea_link') return route.fulfill({json:null});
     if (endpoint === 'read_club_dashboard_records') return route.fulfill({json:{since:null,leaders:{},goalkeepers:[],callRank:[]}});
     if (endpoint === 'read_club_vpg_awards') return route.fulfill({json:[]});
@@ -2332,6 +2333,42 @@ test('Analista is the fifth main tab and is read-only for an ordinary club membe
     await page.getByText('En desarrollo',{exact:true}).waitFor();
     assert.equal(await page.getByRole('textbox').count(),0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  } finally { await f.close(); }
+});
+
+test('Analista pilot answers for a regular club member and carries only a structured follow-up', async () => {
+  const f = await fixture({ clubRole: 'player' });
+  const { page } = f;
+  const asks = [];
+  try {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.route('**/functions/v1/club-analyst', route => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: {
+        'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST',
+      } });
+      const body = route.request().postDataJSON();
+      const headers = { 'access-control-allow-origin': '*' };
+      assert.equal(body.clubId, '00000000-0000-4000-8000-000000000903');
+      if (body.action === 'status') return route.fulfill({ headers, json: { code: 'ready' } });
+      asks.push(body);
+      return route.fulfill({ headers, json: asks.length === 1 ? {
+        code: 'answer', plan: { task: 'leaders', mode: 'all', metric: 'passes_completed' },
+        evidence: { kind: 'leaders', metric: 'passes_completed', mode: 'all', archiveMatches: 19, rows: [{ name: 'Jugador de prueba', value: 42 }], partial: true, lastSync: null },
+      } : { code: 'quota' } });
+    });
+    await page.goto(origin + '/analyst');
+    await page.getByRole('button', { name: '¿Quién completó más pases?', exact: true }).click();
+    await page.getByText('Jugador de prueba · 42', { exact: true }).waitFor();
+    await page.getByText('Cobertura parcial', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Ver estadísticas', exact: true }).waitFor();
+    await page.getByRole('textbox', { name: 'Tu pregunta', exact: true }).fill('¿Y en playoffs?');
+    await page.getByRole('button', { name: 'Preguntar', exact: true }).click();
+    await page.getByText('Se ha alcanzado el límite de consultas de Analista.', { exact: true }).waitFor();
+    assert.deepEqual(asks.map(x => [x.question,x.previous]), [
+      ['¿Quién completó más pases?',null],
+      ['¿Y en playoffs?',{ task:'leaders',mode:'all',metric:'passes_completed' }],
+    ]);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   } finally { await f.close(); }
 });
 

@@ -2131,6 +2131,13 @@ export type Database = {
         };
         Returns: Database['public']['Tables']['join_requests']['Row'][];
       };
+      reserve_club_analyst_request: {
+        Args: {
+          p_club_id: string;
+          p_user_id: string;
+        };
+        Returns: string;
+      };
       respond_from_notification: {
         Args: {
           p_club_id: string;

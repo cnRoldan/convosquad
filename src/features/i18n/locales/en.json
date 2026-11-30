@@ -1312,5 +1312,22 @@
   "Programada · Votación abierta": "Scheduled · Voting open",
   "Programada · Votación cerrada": "Scheduled · Voting closed",
   "Crear para el {{v0}}": "Create for {{v0}}",
-  "Resultados oficiales de TransferPlay": "Official TransferPlay results"
+  "Resultados oficiales de TransferPlay": "Official TransferPlay results",
+  "¿Cómo nos fue en los últimos cinco partidos?": "How did we do in our last five matches?",
+  "¿Quién completó más pases?": "Who completed the most passes?",
+  "¿Marcamos más que en los cinco partidos anteriores?": "Did we score more than in the previous five matches?",
+  "Pregunta sobre tu equipo": "Ask about your team",
+  "Tu pregunta": "Your question",
+  "Preguntar": "Ask",
+  "Tu pregunta se envía al proveedor de IA. No incluyas datos personales.": "Your question is sent to the AI provider. Do not include personal data.",
+  "Se ha alcanzado el límite de consultas de Analista.": "The Analyst request limit has been reached.",
+  "Todavía no hay partidos de EA guardados para este club.": "No EA matches have been saved for this club yet.",
+  "Analista no está disponible ahora. Inténtalo más tarde.": "Analyst is unavailable right now. Try again later.",
+  "Por ahora puedo resumir los últimos partidos, comparar resultados del mismo modo, o mostrar líderes de goles, asistencias, pases y entradas.": "For now I can summarise recent matches, compare results in the same mode, or show leaders for goals, assists, passes and tackles.",
+  "Últimos cinco partidos": "Last five matches",
+  "Cinco partidos anteriores": "Previous five matches",
+  "El equipo marcó más goles en los últimos cinco partidos.": "The team scored more goals in the last five matches.",
+  "El equipo marcó menos goles en los últimos cinco partidos.": "The team scored fewer goals in the last five matches.",
+  "El equipo marcó los mismos goles en ambos tramos.": "The team scored the same number of goals in both periods.",
+  "Para comparar hacen falta diez partidos con marcador del mismo modo. Hay {{n}} disponibles.": "Comparison requires ten scored matches in the same mode. {{n}} are available."
 }

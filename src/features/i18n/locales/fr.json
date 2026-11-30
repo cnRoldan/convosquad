@@ -1312,5 +1312,22 @@
   "Programada · Votación abierta": "Planifiée · Vote ouvert",
   "Programada · Votación cerrada": "Planifiée · Vote fermé",
   "Crear para el {{v0}}": "Créer pour le {{v0}}",
-  "Resultados oficiales de TransferPlay": "Résultats officiels de TransferPlay"
+  "Resultados oficiales de TransferPlay": "Résultats officiels de TransferPlay",
+  "¿Cómo nos fue en los últimos cinco partidos?": "Quels sont nos résultats sur les cinq derniers matchs ?",
+  "¿Quién completó más pases?": "Qui a réussi le plus de passes ?",
+  "¿Marcamos más que en los cinco partidos anteriores?": "Avons-nous marqué plus que lors des cinq matchs précédents ?",
+  "Pregunta sobre tu equipo": "Pose une question sur ton équipe",
+  "Tu pregunta": "Ta question",
+  "Preguntar": "Poser la question",
+  "Tu pregunta se envía al proveedor de IA. No incluyas datos personales.": "Ta question est envoyée au fournisseur d’IA. N’inclus pas de données personnelles.",
+  "Se ha alcanzado el límite de consultas de Analista.": "La limite de demandes de l’Analyste est atteinte.",
+  "Todavía no hay partidos de EA guardados para este club.": "Aucun match EA n’a encore été enregistré pour ce club.",
+  "Analista no está disponible ahora. Inténtalo más tarde.": "L’Analyste est indisponible pour le moment. Réessaie plus tard.",
+  "Por ahora puedo resumir los últimos partidos, comparar resultados del mismo modo, o mostrar líderes de goles, asistencias, pases y entradas.": "Pour l’instant, je peux résumer les derniers matchs, comparer les résultats d’un même mode ou afficher les meilleurs joueurs en buts, passes décisives, passes et tacles.",
+  "Últimos cinco partidos": "Cinq derniers matchs",
+  "Cinco partidos anteriores": "Cinq matchs précédents",
+  "El equipo marcó más goles en los últimos cinco partidos.": "L’équipe a marqué plus de buts lors des cinq derniers matchs.",
+  "El equipo marcó menos goles en los últimos cinco partidos.": "L’équipe a marqué moins de buts lors des cinq derniers matchs.",
+  "El equipo marcó los mismos goles en ambos tramos.": "L’équipe a marqué autant de buts sur les deux périodes.",
+  "Para comparar hacen falta diez partidos con marcador del mismo modo. Hay {{n}} disponibles.": "La comparaison nécessite dix matchs avec score dans le même mode. Matchs disponibles : {{n}}."
 }

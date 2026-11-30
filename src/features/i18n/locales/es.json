@@ -1312,5 +1312,22 @@
   "Programada · Votación abierta": "Programada · Votación abierta",
   "Programada · Votación cerrada": "Programada · Votación cerrada",
   "Crear para el {{v0}}": "Crear para el {{v0}}",
-  "Resultados oficiales de TransferPlay": "Resultados oficiales de TransferPlay"
+  "Resultados oficiales de TransferPlay": "Resultados oficiales de TransferPlay",
+  "¿Cómo nos fue en los últimos cinco partidos?": "¿Cómo nos fue en los últimos cinco partidos?",
+  "¿Quién completó más pases?": "¿Quién completó más pases?",
+  "¿Marcamos más que en los cinco partidos anteriores?": "¿Marcamos más que en los cinco partidos anteriores?",
+  "Pregunta sobre tu equipo": "Pregunta sobre tu equipo",
+  "Tu pregunta": "Tu pregunta",
+  "Preguntar": "Preguntar",
+  "Tu pregunta se envía al proveedor de IA. No incluyas datos personales.": "Tu pregunta se envía al proveedor de IA. No incluyas datos personales.",
+  "Se ha alcanzado el límite de consultas de Analista.": "Se ha alcanzado el límite de consultas de Analista.",
+  "Todavía no hay partidos de EA guardados para este club.": "Todavía no hay partidos de EA guardados para este club.",
+  "Analista no está disponible ahora. Inténtalo más tarde.": "Analista no está disponible ahora. Inténtalo más tarde.",
+  "Por ahora puedo resumir los últimos partidos, comparar resultados del mismo modo, o mostrar líderes de goles, asistencias, pases y entradas.": "Por ahora puedo resumir los últimos partidos, comparar resultados del mismo modo, o mostrar líderes de goles, asistencias, pases y entradas.",
+  "Últimos cinco partidos": "Últimos cinco partidos",
+  "Cinco partidos anteriores": "Cinco partidos anteriores",
+  "El equipo marcó más goles en los últimos cinco partidos.": "El equipo marcó más goles en los últimos cinco partidos.",
+  "El equipo marcó menos goles en los últimos cinco partidos.": "El equipo marcó menos goles en los últimos cinco partidos.",
+  "El equipo marcó los mismos goles en ambos tramos.": "El equipo marcó los mismos goles en ambos tramos.",
+  "Para comparar hacen falta diez partidos con marcador del mismo modo. Hay {{n}} disponibles.": "Para comparar hacen falta diez partidos con marcador del mismo modo. Hay {{n}} disponibles."
 }
