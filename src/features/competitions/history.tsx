@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Modal, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Body, Button, Card, Heading, Options, Screen } from '@/components/ui';
 import { useClub } from '@/features/clubs/club-context';
@@ -9,11 +10,11 @@ import { useResource } from '@/hooks/use-resource';
 import { requireSupabase } from '@/lib/supabase';
 import { colors } from '@/theme';
 import { ClubTournamentRecord, OfficialResultsSummary } from './tournament-record';
-import { ClubRecordDetails } from './dashboard';
 import { ClubAwardsScreen, PlayerAwards } from './club-awards';
 type Player = {
   player_id: string; name: string; goals: number | null; assists: number | null; matches: number; mvp: number; rating: number | null;
   passes_completed?: number | null; pass_accuracy?: number | null; tackles_attempted?: number | null; tackles_successful?: number | null;
+  expulsions?: number | null; minutes_per_goal?: number | null; minutes_per_assist?: number | null;
 };
 type CallRank = { player_id: string; name: string | null; calls: number; starts: number; bench: number };
 type Score = string | number | null;
@@ -43,7 +44,39 @@ function SavedMatchRow({ match }: { match: Match }) {
     <Text style={{ color: outcome?.color ?? colors.text, fontSize: 17, fontWeight: '700' }}>{home ?? '—'} – {away ?? '—'} · {opponent?.details?.name ?? t('Rival')}</Text>
   </View>;
 }
-type History = { eaClubId: string | null; since: string | null; totalMatches: number; lastSync: string | null; warning: boolean; active: boolean; players: Player[]; callUps: CallRank[]; matches: Match[]; sources: { id: string; name: string }[] };
+type Goalkeeper = { player_id: string; name: string; keeper_matches: number; saves: number | null; clean_sheets: number | null };
+
+function GoalkeeperDialog({ keepers }: { keepers: Goalkeeper[] }) {
+  const [open, setOpen] = useState(false);
+  const insets = useSafeAreaInsets();
+  const close = () => setOpen(false);
+  const title = t('Porterías a cero y paradas');
+  const number = new Intl.NumberFormat(intlLocale());
+  const show = (value: number | null) => value == null ? '—' : number.format(value);
+  return <>
+    <Button secondary label={title} expanded={open} onPress={() => setOpen(true)} />
+    <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
+      <View accessibilityViewIsModal onAccessibilityEscape={close} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', paddingHorizontal: 20, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }}>
+        <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center' }}>
+          <View role="dialog" accessibilityLabel={title} style={{ width: '100%', maxWidth: 520 }}>
+            <Card title={title}>
+              <Body>{t('Solo se cuentan las porterías a cero que EA acredita a un portero.')}</Body>
+              {keepers.length === 0 ? <Body>{t('Todavía no hay registros verificables de porteros.')}</Body> : null}
+              {keepers.map(keeper => <View key={keeper.player_id} style={{ gap: 4, borderTopWidth: 1, borderColor: colors.border, paddingTop: 8 }}>
+                <Text style={{ color: colors.text, fontWeight: '700' }}>{keeper.name}</Text>
+                <Text style={{ color: colors.muted }}>{t('Porterías a cero')}: {show(keeper.clean_sheets)} · {t('Paradas')}: {show(keeper.saves)}</Text>
+                <Text style={{ color: colors.muted, fontSize: 12 }}>{t('{{n}} registros de partido', { n: keeper.keeper_matches })}</Text>
+              </View>)}
+              <Button secondary label={t('Cerrar')} onPress={close} />
+            </Card>
+          </View>
+        </ScrollView>
+      </View>
+    </Modal>
+  </>;
+}
+
+type History = { eaClubId: string | null; since: string | null; totalMatches: number; lastSync: string | null; warning: boolean; active: boolean; players: Player[]; goalkeepers?: Goalkeeper[]; callUps: CallRank[]; matches: Match[]; sources: { id: string; name: string }[] };
 const kinds = [{ value: 'all', label: 'Todos los partidos' }, { value: 'friendlyMatch', label: 'Amistosos' }, { value: 'leagueMatch', label: 'Liga de EA' }, { value: 'playoffMatch', label: 'Playoffs de EA' }];
 const sections = [
   { value: 'matches', label: 'Partidos' }, { value: 'players', label: 'Jugadores' },
@@ -52,10 +85,10 @@ const metrics = [
   { value: 'goals', label: 'Goleadores' }, { value: 'assists', label: 'Asistentes' }, { value: 'matches', label: 'Participaciones en EA' },
   { value: 'mvp', label: 'MVP' }, { value: 'rating', label: 'Valoración media de EA' },
   { value: 'passes_completed', label: 'Pases completados' },
-  { value: 'tackles_attempted', label: 'Entradas intentadas' }, { value: 'tackles_successful', label: 'Entradas con éxito' },
+  { value: 'tackles_attempted', label: 'Entradas intentadas' }, { value: 'expulsions', label: 'Expulsiones' },
 ] as const;
 type Metric = (typeof metrics)[number]['value'];
-const advancedMetrics = new Set<Metric>(['passes_completed', 'tackles_attempted', 'tackles_successful']);
+const advancedMetrics = new Set<Metric>(['passes_completed', 'tackles_attempted', 'expulsions']);
 const date = (value: string) => new Date(value).toLocaleString(intlLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 export function ClubHistoryScreen() {
   const { view, tab } = useLocalSearchParams<{ view?: string; tab?: string }>();
@@ -79,14 +112,19 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
   useEffect(() => { const timer = setInterval(reload, 60000); return () => clearInterval(timer); }, [reload]);
   const data = result.data;
   const advanced = advancedMetrics.has(metric);
-  const ranked = (data?.players ?? []).filter(player => !advanced || Number.isFinite(player[metric]))
+  const ranked = (data?.players ?? []).filter(player => !advanced || (Number.isFinite(player[metric]) && (metric !== 'expulsions' || (player.expulsions ?? 0) > 0)))
     .sort((a, b) => (b[metric] ?? -1) - (a[metric] ?? -1) || a.name.localeCompare(b.name));
   const locale = intlLocale();
   const numberFormat = new Intl.NumberFormat(locale);
   const percentFormat = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 2 });
   const displayMetric = (value: number | null | undefined) => value == null ? '—' : advanced ? numberFormat.format(value) : value;
+  const formatMinutes = (value: number | null | undefined) => value == null ? '—' : numberFormat.format(value);
   const displayAccuracy = (accuracy: Player['pass_accuracy']) =>
     typeof accuracy === 'number' && Number.isFinite(accuracy) ? percentFormat.format(accuracy / 100) : '—';
+  const emptyRanking = metric === 'expulsions' && data?.players.some(player => player.expulsions === 0)
+    ? 'No hay expulsiones registradas en los partidos seleccionados.'
+    : advanced ? 'EA no devolvió datos para esta estadística en los partidos seleccionados.'
+      : 'Los primeros jugadores aparecerán cuando se registren nuevos partidos desde la vinculación.';
   return <Screen><Heading title={t(stats ? 'Estadísticas' : 'Histórico del club')} subtitle={activeClub?.name ?? ''} />
     {stats ? <Options asTabs value={section} options={sections} onChange={setSection} /> : null}
     <Body>{t('Incluye todos los partidos recogidos de EA: liga, playoffs y amistosos, también Relámpagos sin comunidad.')}</Body>
@@ -105,7 +143,7 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
       </Card> : null}
       <Options value={kind} options={kinds.map(item => ({ ...item, label: t(item.label) }))} onChange={value => { setKind(value); setOffset(0); }} />
       {!stats || section === 'players' ? <Card title={t('Clasificaciones históricas')}><Options value={metric} options={metrics.map(item => ({ ...item, label: t(item.label) }))} onChange={setMetric} />
-        {!ranked.length ? <Body>{t(advanced ? 'EA no devolvió datos para esta estadística en los partidos seleccionados.' : 'Los primeros jugadores aparecerán cuando se registren nuevos partidos desde la vinculación.')}</Body> : null}
+        {!ranked.length ? <Body>{t(emptyRanking)}</Body> : null}
         {ranked.slice(0, 50).map((player, index) => (
           <View key={player.player_id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, borderColor: colors.border, paddingVertical: 12 }}>
             <Text style={{ color: colors.muted, width: 24 }}>{index + 1}</Text>
@@ -113,12 +151,14 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
               <Text style={{ color: colors.text, fontWeight: '700' }}>{player.name}</Text>
               <Text style={{ color: colors.muted, fontSize: 12 }}>{t('{{n}} registros de partido', { n: player.matches })}</Text>
               {metric === 'passes_completed' ? <Text style={{ color: colors.muted, fontSize: 12 }}>{t('Acierto en pases')}: {displayAccuracy(player.pass_accuracy)}</Text> : null}
+              {metric === 'tackles_attempted' ? <Text style={{ color: colors.muted, fontSize: 12 }}>{t('Entradas con éxito')}: {displayMetric(player.tackles_successful)}</Text> : null}
+              {metric === 'goals' || metric === 'assists' ? <Text style={{ color: colors.muted, fontSize: 12 }}>{t(metric === 'goals' ? 'Minutos por gol' : 'Minutos por asistencia')}: {formatMinutes(metric === 'goals' ? player.minutes_per_goal : player.minutes_per_assist)}</Text> : null}
             </View>
             <Text style={{ color: colors.primary, fontSize: 23, fontWeight: '800' }}>{displayMetric(player[metric])}</Text>
           </View>
         ))}
       </Card> : null}
-      {stats && section === 'players' && clubId ? <ClubRecordDetails clubId={clubId} /> : null}
+      {stats && section === 'players' ? <GoalkeeperDialog keepers={data.goalkeepers ?? []} /> : null}
       {!stats ? <Card title={t('Convocados en ConvoSquad')}><Body>{t('Según los once y suplentes de alineaciones publicadas en convocatorias finalizadas. Son registros distintos de los partidos de EA.')}</Body>
         {!data.callUps.length ? <Body>{t('Todavía no hay convocatorias finalizadas con alineación publicada en este período.')}</Body> : null}
         {data.callUps.slice(0, 50).map(player => <View key={player.player_id} style={{ gap: 5, paddingVertical: 8 }}><Text style={{ color: colors.text, fontWeight: '700' }}>{player.name ?? t('Jugador retirado')}</Text><Body>{t('{{calls}} convocatorias · {{starts}} como titular · {{bench}} como suplente', player)}</Body></View>)}

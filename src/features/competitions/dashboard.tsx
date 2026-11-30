@@ -104,23 +104,6 @@ export function DashboardClubRecords({ clubId, includeHonour = true }: { clubId:
   </Card>;
 }
 
-export function ClubRecordDetails({ clubId }: { clubId: string }) {
-  useLanguage();
-  const result = useClubRecords(clubId);
-  return <Card title={t('Porterías a cero')}>
-    {result.error ? <><Body>{t('No se pudieron cargar los récords del club.')}</Body><Button secondary label="Reintentar" onPress={result.reload} /></> : null}
-    {result.isLoading && !result.data ? <Body>{t('Cargando histórico…')}</Body> : null}
-    {result.data ? <>
-      <Body>{t('Solo se cuentan las porterías a cero que EA acredita a un portero.')}</Body>
-      {!result.data.goalkeepers.length ? <Body>{t('Todavía no hay registros verificables de porteros.')}</Body> : null}
-      {result.data.goalkeepers.map(player => <View key={player.player_id} style={styles.record}>
-        <Text style={styles.value}>{player.name ?? t('Jugador de EA')}</Text>
-        <Text style={styles.detail}>{t('Porterías a cero')}: {player.clean_sheets} · {t('{{n}} registros de partido', { n: player.keeper_matches })}</Text>
-      </View>)}
-    </> : null}
-  </Card>;
-}
-
 const styles = StyleSheet.create({
   record: { gap: 4, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingTop: 8 },
   value: { color: colors.text, fontSize: 16, fontWeight: '700' },
