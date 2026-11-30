@@ -2016,6 +2016,14 @@ test('EA player rankings show passing accuracy and tackle totals without inventi
     await keeperTable.getByRole('columnheader', { name: 'Paradas', exact: true }).waitFor();
     const keeperRow = keeperTable.getByRole('row').filter({ hasText: 'Portera de prueba' });
     assert.deepEqual((await keeperRow.getByRole('cell').allTextContents()).slice(1), ['1','6']);
+    const readAlignment = elements => elements.map(element => getComputedStyle(element).textAlign);
+    assert.deepEqual(await keeperTable.getByRole('columnheader').evaluateAll(readAlignment), ['left','center','right']);
+    const cells = keeperRow.getByRole('cell');
+    assert.deepEqual(await cells.evaluateAll(elements => elements.map((cell, index) => getComputedStyle(index === 0 ? cell.firstElementChild : cell).textAlign)), ['left','center','right']);
+    const tableBox = await keeperTable.boundingBox();
+    const middleBox = await cells.nth(1).boundingBox();
+    assert.ok(Math.abs((tableBox.x + tableBox.width / 2) - (middleBox.x + middleBox.width / 2)) < 1);
+
     assert.equal(await page.getByRole('button', { name: 'Porterías a cero y paradas', exact: true }).count(),0);
     assert.equal(await page.getByRole('dialog', { name: 'Porterías a cero y paradas', exact: true }).count(),0);
     await page.getByRole('button', { name: 'Expulsiones', exact: true }).click();

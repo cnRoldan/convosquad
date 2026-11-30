@@ -53,17 +53,17 @@ function GoalkeeperTable({ keepers }: { keepers: Goalkeeper[] }) {
     <Body>{t('Solo se cuentan las porterías a cero que EA acredita a un portero.')}</Body>
     {keepers.length ? <View role="table" accessibilityLabel={title}>
       <View role="row" style={keeperTableStyles.row}>
-        <Text role="columnheader" style={[keeperTableStyles.header, keeperTableStyles.player]}>{t('Portero')}</Text>
-        <Text role="columnheader" style={[keeperTableStyles.header, keeperTableStyles.number]}>{t('Porterías a cero')}</Text>
-        <Text role="columnheader" style={[keeperTableStyles.header, keeperTableStyles.number]}>{t('Paradas')}</Text>
+        <Text role="columnheader" style={[keeperTableStyles.header, keeperTableStyles.side, keeperTableStyles.left]}>{t('Portero')}</Text>
+        <Text role="columnheader" style={[keeperTableStyles.header, keeperTableStyles.column, keeperTableStyles.center]}>{t('Porterías a cero')}</Text>
+        <Text role="columnheader" style={[keeperTableStyles.header, keeperTableStyles.side, keeperTableStyles.right]}>{t('Paradas')}</Text>
       </View>
       {keepers.map(keeper => <View role="row" key={keeper.player_id} style={keeperTableStyles.row}>
-        <View role="cell" style={keeperTableStyles.player}>
-          <Text style={keeperTableStyles.value}>{keeper.name}</Text>
-          <Text style={keeperTableStyles.detail}>{t('{{n}} registros de partido', { n: keeper.keeper_matches })}</Text>
+        <View role="cell" style={keeperTableStyles.side}>
+          <Text style={[keeperTableStyles.value, keeperTableStyles.left]}>{keeper.name}</Text>
+          <Text style={[keeperTableStyles.detail, keeperTableStyles.left]}>{t('{{n}} registros de partido', { n: keeper.keeper_matches })}</Text>
         </View>
-        <Text role="cell" style={[keeperTableStyles.value, keeperTableStyles.number]}>{show(keeper.clean_sheets)}</Text>
-        <Text role="cell" style={[keeperTableStyles.value, keeperTableStyles.number]}>{show(keeper.saves)}</Text>
+        <Text role="cell" style={[keeperTableStyles.value, keeperTableStyles.column, keeperTableStyles.number, keeperTableStyles.center]}>{show(keeper.clean_sheets)}</Text>
+        <Text role="cell" style={[keeperTableStyles.value, keeperTableStyles.side, keeperTableStyles.number, keeperTableStyles.right]}>{show(keeper.saves)}</Text>
       </View>)}
     </View> : <Body>{t('Todavía no hay registros verificables de porteros.')}</Body>}
   </Card>;
@@ -72,8 +72,12 @@ function GoalkeeperTable({ keepers }: { keepers: Goalkeeper[] }) {
 const keeperTableStyles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   header: { color: colors.muted, fontSize: 12, fontWeight: '700' },
-  player: { flex: 1.7, minWidth: 0 },
-  number: { flex: 1, minWidth: 0, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  column: { flex: 1, minWidth: 0 },
+  side: { flex: 1.45, minWidth: 0 },
+  left: { textAlign: 'left' },
+  center: { textAlign: 'center' },
+  right: { textAlign: 'right' },
+  number: { fontVariant: ['tabular-nums'] },
   value: { color: colors.text, fontWeight: '700' },
   detail: { color: colors.muted, fontSize: 12 },
 });
