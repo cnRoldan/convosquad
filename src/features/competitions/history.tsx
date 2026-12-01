@@ -94,18 +94,31 @@ const metrics = [
   { value: 'tackles_attempted', label: 'Entradas intentadas' }, { value: 'expulsions', label: 'Expulsiones' },
 ] as const;
 type Metric = (typeof metrics)[number]['value'];
+type AnalystRanking = 'goals' | 'assists' | 'passes_completed' | 'tackles_successful';
+const analystRankings: readonly AnalystRanking[] = ['goals', 'assists', 'passes_completed', 'tackles_successful'];
 const advancedMetrics = new Set<Metric>(['passes_completed', 'tackles_attempted', 'expulsions']);
 const date = (value: string) => new Date(value).toLocaleString(intlLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 export function ClubHistoryScreen() {
-  const { view, tab } = useLocalSearchParams<{ view?: string; tab?: string }>();
-  return view === 'awards' ? <ClubAwardsScreen /> : <ClubHistoryContent stats={view === 'stats'} initialSection={tab === 'players' ? 'players' : 'matches'} />;
+  const { view, tab, mode, ranking, back } = useLocalSearchParams<{ view?: string; tab?: string; mode?: string; ranking?: string; back?: string }>();
+  const fromAnalyst = view === 'stats' && back === '/analyst';
+  const initialMode = fromAnalyst ? kinds.find(item => item.value === mode)?.value ?? 'all' : 'all';
+  const initialRanking = fromAnalyst && tab === 'players' ? analystRankings.find(item => item === ranking) : undefined;
+  return view === 'awards' ? <ClubAwardsScreen /> : <ClubHistoryContent stats={view === 'stats'}
+    initialSection={tab === 'players' ? 'players' : 'matches'} initialMode={initialMode}
+    initialRanking={initialRanking} fromAnalyst={fromAnalyst} />;
 }
-function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initialSection: 'matches' | 'players' }) {
+function ClubHistoryContent({ stats, initialSection, initialMode, initialRanking, fromAnalyst }: {
+  stats: boolean; initialSection: 'matches' | 'players'; initialMode: string;
+  initialRanking: AnalystRanking | undefined; fromAnalyst: boolean;
+}) {
   useLanguage();
   const [section, setSection] = useState<(typeof sections)[number]['value']>(initialSection);
   const { activeClub } = useClub(); const { session, isDemo } = useAuth();
   const clubId = activeClub?.id;
-  const [source, setSource] = useState(''); const [kind, setKind] = useState('all'); const [offset, setOffset] = useState(0); const [metric, setMetric] = useState<Metric>('goals');
+  const initialMetric = initialRanking === 'tackles_successful' ? 'tackles_attempted' : initialRanking ?? 'goals';
+  const [source, setSource] = useState(''); const [kind, setKind] = useState(initialMode); const [offset, setOffset] = useState(0);
+  const [metric, setMetric] = useState<Metric>(initialMetric);
+  const [successOrder, setSuccessOrder] = useState(initialRanking === 'tackles_successful');
   const load = useCallback(async () => {
     if (!clubId) return null;
     const { data, error } = await requireSupabase().rpc('read_ea_club_history', { p_club_id: clubId, p_offset: offset, ...(source ? { p_ea_club_id: source } : {}), ...(kind !== 'all' ? { p_match_type: kind } : {}) });
@@ -114,17 +127,27 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
   const result = useResource(`ea-history:${session?.user.id}:${clubId}:${source}:${kind}:${offset}`, load, Boolean(clubId && session && !isDemo));
   const reload = result.reload;
   useFocusEffect(useCallback(() => { reload(); }, [reload]));
-  useFocusEffect(useCallback(() => { setSection(initialSection); }, [initialSection]));
+  useFocusEffect(useCallback(() => {
+    setSection(initialSection);
+    if (!fromAnalyst) return;
+    setSource('');
+    setKind(initialMode);
+    setOffset(0);
+    setMetric(initialMetric);
+    setSuccessOrder(initialRanking === 'tackles_successful');
+  }, [fromAnalyst, initialMetric, initialMode, initialRanking, initialSection]));
   useEffect(() => { const timer = setInterval(reload, 60000); return () => clearInterval(timer); }, [reload]);
   const data = result.data;
   const advanced = advancedMetrics.has(metric);
   const contributionMetric = metric === 'goals' || metric === 'assists';
-  const positiveOnly = contributionMetric || metric === 'expulsions';
+  const orderBySuccess = metric === 'tackles_attempted' && successOrder;
+  const sortMetric = orderBySuccess ? 'tackles_successful' : metric;
+  const positiveOnly = contributionMetric || metric === 'expulsions' || orderBySuccess;
   const ranked = (data?.players ?? []).filter(player => {
-    const value = player[metric];
+    const value = player[sortMetric];
     if (positiveOnly) return typeof value === 'number' && Number.isFinite(value) && value > 0;
     return !advanced || Number.isFinite(value);
-  }).sort((a, b) => (b[metric] ?? -1) - (a[metric] ?? -1) || a.name.localeCompare(b.name));
+  }).sort((a, b) => (b[sortMetric] ?? -1) - (a[sortMetric] ?? -1) || a.name.localeCompare(b.name));
   const locale = intlLocale();
   const numberFormat = new Intl.NumberFormat(locale);
   const percentFormat = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 2 });
@@ -154,7 +177,8 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
         {data.warning ? <Text style={{ color: colors.danger }}>{t('La recogida pudo estar incompleta en algún período. No podemos reconstruir partidos que EA ya no devuelve.')}</Text> : null}
       </Card> : null}
       <Options value={kind} options={kinds.map(item => ({ ...item, label: t(item.label) }))} onChange={value => { setKind(value); setOffset(0); }} />
-      {!stats || section === 'players' ? <Card title={t('Clasificaciones históricas')}><Options value={metric} options={metrics.map(item => ({ ...item, label: t(item.label) }))} onChange={setMetric} />
+      {!stats || section === 'players' ? <Card title={t('Clasificaciones históricas')}><Options value={metric} options={metrics.map(item => ({ ...item, label: t(item.value === 'tackles_attempted' && orderBySuccess ? 'Entradas con éxito' : item.label) }))}
+        onChange={value => { setMetric(value); if (value !== 'tackles_attempted') setSuccessOrder(false); }} />
         {!ranked.length ? <Body>{t(emptyRanking)}</Body> : null}
         {ranked.slice(0, 50).map((player, index) => (
           <View key={player.player_id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, borderColor: colors.border, paddingVertical: 12 }}>
@@ -163,10 +187,10 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
               <Text style={{ color: colors.text, fontWeight: '700' }}>{player.name}</Text>
               <Text style={{ color: colors.muted, fontSize: 12 }}>{t('{{n}} registros de partido', { n: player.matches })}</Text>
               {metric === 'passes_completed' ? <Text style={{ color: colors.muted, fontSize: 12 }}>{t('Acierto en pases')}: {displayAccuracy(player.pass_accuracy)}</Text> : null}
-              {metric === 'tackles_attempted' ? <Text style={{ color: colors.muted, fontSize: 12 }}>{t('Entradas con éxito')}: {displayMetric(player.tackles_successful)}</Text> : null}
+              {metric === 'tackles_attempted' ? <Text style={{ color: colors.muted, fontSize: 12 }}>{t(orderBySuccess ? 'Entradas intentadas' : 'Entradas con éxito')}: {displayMetric(orderBySuccess ? player.tackles_attempted : player.tackles_successful)}</Text> : null}
               {metric === 'goals' || metric === 'assists' ? <Text style={{ color: colors.muted, fontSize: 12 }}>{t(metric === 'goals' ? 'Minutos por gol' : 'Minutos por asistencia')}: {formatMinutes(metric === 'goals' ? player.minutes_per_goal : player.minutes_per_assist)}</Text> : null}
             </View>
-            <Text style={{ color: colors.primary, fontSize: 23, fontWeight: '800' }}>{displayMetric(player[metric])}</Text>
+            <Text style={{ color: colors.primary, fontSize: 23, fontWeight: '800' }}>{displayMetric(player[sortMetric])}</Text>
           </View>
         ))}
       </Card> : null}

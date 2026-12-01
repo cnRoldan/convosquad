@@ -64,7 +64,8 @@ function Answer({ reply, timezone }: { reply: Reply; timezone: string }) {
     </> : null}
     {e.partial ? <Body>{t('Cobertura parcial')}</Body> : null}
     <Button secondary label={t('Ver estadísticas')} onPress={() => router.navigate({ pathname: '/club-history', params: {
-      view: 'stats', tab: e.kind === 'leaders' ? 'players' : 'matches', back: '/analyst',
+      view: 'stats', tab: e.kind === 'leaders' ? 'players' : 'matches', mode: e.mode, back: '/analyst',
+      ...(e.kind === 'leaders' ? { ranking: e.metric } : {}),
     } })} />
   </>;
 }

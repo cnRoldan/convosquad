@@ -2340,8 +2340,24 @@ test('Analista pilot answers for a regular club member and carries only a struct
   const f = await fixture({ clubRole: 'player' });
   const { page } = f;
   const asks = [];
+  const archiveReads = [];
+  const friendly = { id: 'friendly-proof', type: 'friendlyMatch', at: '2026-11-29T15:30:00Z', club: { score: 2 },
+    opponents: [{ score: 1, details: { name: 'Rival de amistoso' } }] };
+  const form = { count: 5, scored: 5, wins: 3, draws: 1, losses: 1, gf: 6, ga: 4, matches: [] };
   try {
     await page.setViewportSize({ width: 320, height: 700 });
+    await page.route('**/rest/v1/rpc/read_ea_club_history', route => {
+      const mode = route.request().postDataJSON().p_match_type;
+      archiveReads.push(mode);
+      return route.fulfill({ json: {
+        eaClubId: '16306', totalMatches: 1, active: true, sources: [], callUps: [],
+        players: [
+          { name: 'Jugador de prueba', player_id: 'p1', matches: 1, goals: 2, passes_completed: 42, pass_accuracy: 84, tackles_attempted: 10, tackles_successful: 1 },
+          { name: 'Defensa eficaz', player_id: 'p2', matches: 1, goals: 0, tackles_attempted: 5, tackles_successful: 4 },
+        ],
+        matches: mode === 'friendlyMatch' ? [friendly] : [],
+      } });
+    });
     await page.route('**/functions/v1/club-analyst', route => {
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: {
         'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST',
@@ -2354,7 +2370,14 @@ test('Analista pilot answers for a regular club member and carries only a struct
       return route.fulfill({ headers, json: asks.length === 1 ? {
         code: 'answer', plan: { task: 'leaders', mode: 'all', metric: 'passes_completed' },
         evidence: { kind: 'leaders', metric: 'passes_completed', mode: 'all', archiveMatches: 19, rows: [{ name: 'Jugador de prueba', value: 42 }], partial: true, lastSync: null },
-      } : { code: 'quota' } });
+      } : asks.length === 2 ? { code: 'quota' } : asks.length === 3 ? {
+        code: 'answer', plan: { task: 'compare', mode: 'all', metric: 'goals' },
+        evidence: { kind: 'compare', mode: 'friendlyMatch', available: 10, current: form, previous: form, partial: false, lastSync: null },
+      } : {
+        code: 'answer', plan: { task: 'leaders', mode: 'all', metric: 'tackles_successful' },
+        evidence: { kind: 'leaders', metric: 'tackles_successful', mode: 'all', archiveMatches: 1,
+          rows: [{ name: 'Defensa eficaz', value: 4 }], partial: false, lastSync: null },
+      } });
     });
     await page.goto(origin + '/analyst');
     await page.getByRole('button', { name: '¿Quién completó más pases?', exact: true }).click();
@@ -2369,6 +2392,32 @@ test('Analista pilot answers for a regular club member and carries only a struct
       ['¿Y en playoffs?',{ task:'leaders',mode:'all',metric:'passes_completed' }],
     ]);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await page.getByRole('button', { name: 'Ver estadísticas', exact: true }).click();
+    await page.waitForURL('**/club-history?*');
+    assert.equal(new URL(page.url()).searchParams.get('ranking'), 'passes_completed');
+    await page.getByText(/Acierto en pases: 84\s*%/).waitFor();
+    assert.equal(await page.getByText('Minutos por gol', { exact: false }).count(), 0);
+
+    await page.goto(origin + '/analyst');
+    await page.getByRole('button', { name: '¿Marcamos más que en los cinco partidos anteriores?', exact: true }).click();
+    await page.getByText('EA · Amistosos', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Ver estadísticas', exact: true }).click();
+    await page.waitForURL('**/club-history?*');
+    assert.equal(new URL(page.url()).searchParams.get('mode'), 'friendlyMatch');
+    await page.getByText('2 – 1 · Rival de amistoso', { exact: true }).waitFor();
+    assert.ok(archiveReads.includes('friendlyMatch'));
+
+    await page.goto(origin + '/analyst');
+    await page.getByRole('textbox', { name: 'Tu pregunta', exact: true }).fill('¿Quién hizo más entradas con éxito?');
+    await page.getByRole('button', { name: 'Preguntar', exact: true }).click();
+    await page.getByText('Defensa eficaz · 4', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Ver estadísticas', exact: true }).click();
+    await page.waitForURL('**/club-history?*');
+    await page.getByRole('button', { name: 'Entradas con éxito', exact: true }).waitFor();
+    await page.getByText('Entradas intentadas: 5', { exact: true }).waitFor();
+    const ranks = page.getByText(/^(Defensa eficaz|Jugador de prueba)$/);
+    assert.deepEqual(await ranks.allTextContents(), ['Defensa eficaz', 'Jugador de prueba']);
+
   } finally { await f.close(); }
 });
 
