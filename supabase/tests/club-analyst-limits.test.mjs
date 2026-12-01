@@ -18,6 +18,8 @@ test('Analyst quotas are private, active-member only and reserve before sending 
       return (await tx.query(query,[club,who])).rows[0].reservation;
     });
     assert.equal(await reserve(outsider),'forbidden');
+    assert.equal(await reserve(user),'forbidden');
+    await db.query("insert into public.club_feature_entitlements(club_id,lineup_premium_until)values($1,now()+interval '1 day')",[club]);
     for(let i=0;i<20;i++) assert.equal(await reserve(user),'reserved');
     assert.equal(await reserve(user),'quota');
     assert.deepEqual((await db.query('select calls from private.club_analyst_usage order by scope')).rows.map(x=>x.calls),[20,20,20]);

@@ -17,7 +17,7 @@ const history = {
   players: [{ name: 'Private fixture player', goals: 2, passes_completed: 30 }, { name: 'Missing', goals: null }],
 };
 
-function setup({ active = 'true', membership = true, allowance = 'reserved', archive = history, modeArchives = {}, returnedPlan = plan, authenticated = true } = {}) {
+function setup({ active = 'true', membership = true, premium = true, allowance = 'reserved', archive = history, modeArchives = {}, returnedPlan = plan, authenticated = true } = {}) {
   const values = { SUPABASE_URL: url, SUPABASE_ANON_KEY: 'public', SUPABASE_SERVICE_ROLE_KEY: 'service',
     ANALYST_PILOT_ENABLED: active, ANALYST_PILOT_CLUB_IDS: clubId, ANALYST_OPENAI_API_KEY: 'secret' };
   const requests = [];
@@ -27,6 +27,7 @@ function setup({ active = 'true', membership = true, allowance = 'reserved', arc
     requests.push({target, path, body, headers: options.headers});
     if (path === '/auth/v1/user') return Response.json({ id: userId }, { status: authenticated ? 200 : 401 });
     if (path === '/rest/v1/club_members') return Response.json(membership ? [{ club_id: clubId }] : []);
+    if (path === '/rest/v1/rpc/read_club_premium') return Response.json(premium);
     if (path === '/rest/v1/rpc/read_ea_club_history') return Response.json(modeArchives[body.p_match_type] ?? archive);
     if (path === '/rest/v1/rpc/reserve_club_analyst_request') return Response.json(allowance);
     if (target === 'https://api.openai.com/v1/responses') {
@@ -137,4 +138,13 @@ test('mode-free comparison without sufficient results reports coverage of one mo
   assert.equal(data.available, 2);
   assert.equal(data.current, null);
   assert.equal(data.previous, null);
+});
+
+test('free clubs cannot open the Pilot or consume an archive, quota, or model request', async () => {
+  for (const action of ['status', 'ask']) {
+    const { call, requests } = setup({ premium: false });
+    assert.equal((await (await call({ action })).json()).code, 'forbidden');
+    assert.equal(requests.filter(r => r.path.includes('/rpc/')).length, 1);
+    assert.ok(!requests.some(r => r.target.includes('api.openai.com')));
+  }
 });

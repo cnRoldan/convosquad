@@ -165,6 +165,12 @@ export function makeAnalystHandler(env, fetcher = fetch) {
       if (!member.ok) return respond({ code: 'unavailable' }, 503);
       const membership = await member.json();
       if (!Array.isArray(membership) || membership[0]?.club_id !== clubId) return respond({ code: 'forbidden' }, 403);
+      const entitlement = await fetcher(`${url}/rest/v1/rpc/read_club_premium`, {
+        method: 'POST', headers: userHeaders, signal: AbortSignal.timeout(5000),
+        body: JSON.stringify({ p_club_id: clubId }),
+      });
+      if (!entitlement.ok) return respond({ code: 'unavailable' }, 503);
+      if (await entitlement.json() !== true) return respond({ code: 'forbidden' }, 403);
       if (status) return respond({ code: 'ready' });
       const readHistory = async mode => {
         const response = await fetcher(`${url}/rest/v1/rpc/read_ea_club_history`, {

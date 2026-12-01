@@ -26,6 +26,7 @@ begin
 
   -- Serialize the small reservation transaction across concurrent Edge requests.
   perform pg_advisory_xact_lock(61732461, 190027);
+  if not private.has_club_premium(p_club_id) then return 'forbidden'; end if;
   if exists (
     select 1 from private.club_analyst_usage u
     where (u.scope='global_month' and u.bucket=utc_month and u.calls>=1800)
