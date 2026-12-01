@@ -21,6 +21,7 @@ before(async () => {
   const createClub = (name,user) => one("insert into public.clubs(name,created_by,trial_ends_at) values($1,$2,now()+interval '7 days') returning id",[name,user]);
   club=await createClub('Wabi Sabi test',member);
   other=await createClub('Other club test',stranger);
+  await db.query("insert into public.club_feature_entitlements(club_id,lineup_premium_until) select id, now()+interval '30 days' from unnest($1::uuid[]) as id",[[club,other]]);
   await db.query("insert into public.club_members(club_id,user_id,role) values ($1,$2,'admin'),($3,$4,'admin')",[club,member,other,stranger]);
   const archive = async (cid,mid,score) => {
     const period = (await db.query(`select id from private.ea_history_periods where club_id=$1`,[cid])).rows[0]?.id ??

@@ -41,16 +41,16 @@ export default function CallUpPlayerTotalsScreen() {
       <Button secondary label="Reintentar" onPress={premium.reload} />
     </> : null}
     {hasPremium ? <>
-      <Body>Las suplencias cuentan a quienes marcaron Disponible o Backup y no entraron en el once publicado.</Body>
+      <Body>{t("Las suplencias cuentan a quienes marcaron Disponible o Backup y no entraron en el once publicado.")}</Body>
       <Options value={sort} onChange={setSort} options={[{ value: 'available', label: 'Más disponibles' }, { value: 'least-available', label: 'Menos disponibles' }, { value: 'substitutes', label: 'Más suplencias' }, { value: 'least-substitutes', label: 'Más titularidades' }, { value: 'pending', label: 'Más pendientes' }, { value: 'slowest', label: 'Más lentos' }, { value: 'streak', label: 'Mayor racha' }]} />
-      {totals.isLoading ? <Body>Cargando estadísticas…</Body> : null}
-      {totals.error ? <Message error>No se pudieron cargar las estadísticas.</Message> : null}
-      {players.map(player => <Card key={player.player_id} title={player.player_name}><Body>Suplencias: {player.substitute_count}</Body><Body>Disponibilidad: {player.available_count + player.backup_count} de {player.total_call_ups}</Body><Body>Pendientes (sin ser backup): {player.pending_non_backup_count}</Body><Body>Mayor racha sin estar disponible: {player.longest_unavailable_streak}</Body><Body>Tiempo medio de respuesta: {formatResponseTime(player.average_response_seconds)}</Body></Card>)}
-      {!totals.isLoading && !totals.error && players.length === 0 ? <Body>Aún no hay convocatorias finalizadas con datos de jugadores.</Body> : null}
+      {totals.isLoading ? <Body>{t("Cargando estadísticas…")}</Body> : null}
+      {totals.error ? <Message error>{t("No se pudieron cargar las estadísticas.")}</Message> : null}
+      {players.map(player => <Card key={player.player_id} title={player.player_name}><Body>{t("Suplencias:")}{" "}{player.substitute_count}</Body><Body>{t("Disponibilidad:")}{" "}{player.available_count + player.backup_count} de {player.total_call_ups}</Body><Body>{t("Pendientes (sin ser backup):")}{" "}{player.pending_non_backup_count}</Body><Body>{t("Mayor racha sin estar disponible:")}{" "}{player.longest_unavailable_streak}</Body><Body>{t("Tiempo medio de respuesta:")}{" "}{formatResponseTime(player.average_response_seconds)}</Body></Card>)}
+      {!totals.isLoading && !totals.error && players.length === 0 ? <Body>{t("Aún no hay convocatorias finalizadas con datos de jugadores.")}</Body> : null}
       <Button secondary label="Actualizar" onPress={totals.reload} />
     </> : showPaywall ? <>
       <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.preview}><Image source={{ uri: preview }} contentFit="cover" blurRadius={10} style={StyleSheet.absoluteFill} accessible={false} /><View style={styles.tint} /></View>
-      <Modal transparent visible animationType="fade" onRequestClose={back}><View style={styles.overlay}><Card title={t('⭐ Funcionalidad Prémium')}><Body>Consulta disponibilidad, tiempos de respuesta y suplencias por jugador.</Body><Button label={t('Regresar')} onPress={back} /></Card></View></Modal>
+      <Modal transparent visible animationType="fade" onRequestClose={back}><View style={styles.overlay}><Card title={t('⭐ Funcionalidad Prémium')}><Body>{t("Consulta disponibilidad, tiempos de respuesta y suplencias por jugador.")}</Body><Button label={t('Regresar')} onPress={back} /></Card></View></Modal>
     </> : null}
   </Screen>;
 }

@@ -64,7 +64,7 @@ export default function RosterScreen() {
       <View style={{ flex: 1 }}><Options value={filter} onChange={setFilter} options={[{ value: 'all', label: t("Todos") }, { value: 'registered', label: t("Registrados") }, { value: 'unregistered', label: t("Sin registrar") }]} /></View>
       <IconButton icon="search" label="Buscar jugadores" onPress={() => setSearchOpen(open => !open)} variant={searchOpen ? 'plain' : 'outlined'} />
     </View>
-    {searchOpen ? <Field label="Buscar jugador" value={search} onChangeText={setSearch} placeholder="Dorsal, apodo o EA ID" autoFocus /> : null}
+    {searchOpen ? <Field label="Buscar jugador" value={search} onChangeText={setSearch} placeholder={t("Dorsal, apodo o EA ID")} autoFocus /> : null}
     {admin ? <>
       <Button secondary label={t("Jugadores inactivos")} onPress={() => router.push('/inactive-players')} />
       <Button label={t("Añadir jugador")} onPress={() => router.push('/players/new')} />

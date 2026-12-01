@@ -13,14 +13,22 @@ test('catálogos completos conservan variables y traducciones no alteran los nom
  const catalogs=['es','en','de','fr','it','pt'].map(lang=>JSON.parse(readFileSync(new URL(`../src/features/i18n/locales/${lang}.json`,import.meta.url),'utf8')));
  const keys=Object.keys(catalogs[0]).sort();
  for(const catalog of catalogs){assert.deepEqual(Object.keys(catalog).sort(),keys);for(const [key,value] of Object.entries(catalog)){
-  assert.ok(value.trim());const vars=text=>[...text.matchAll(/\{\{v\d+\}\}/g)].map(match=>match[0]).sort();assert.deepEqual(vars(value),vars(key),key);
+  assert.ok(value.trim());const vars=text=>[...text.matchAll(/\{\{\s*([\w.]+)\s*\}\}/g)].map(match=>match[1]).sort();assert.deepEqual(vars(value),vars(key),key);
  }}
  const missing=new Set();
  function scan(directory){for(const name of readdirSync(directory)){
   const file=path.join(directory,name);if(statSync(file).isDirectory()){scan(file);continue;}
   if(!/\.tsx?$/.test(file))continue;
   const source=ts.createSourceFile(file,readFileSync(file,'utf8'),ts.ScriptTarget.Latest,true);
-  function visit(node){if(ts.isCallExpression(node)&&node.expression.getText(source)==='t'&&ts.isStringLiteral(node.arguments[0])&&!(node.arguments[0].text in catalogs[0]))missing.add(node.arguments[0].text);ts.forEachChild(node,visit);}
+  function check(node) {
+   if(!node) return;
+   if(ts.isStringLiteral(node)||ts.isNoSubstitutionTemplateLiteral(node)) {
+    if(!(node.text in catalogs[0])) missing.add(node.text);
+   } else if(ts.isConditionalExpression(node)) {
+    check(node.whenTrue);check(node.whenFalse);
+   }
+  }
+  function visit(node){if(ts.isCallExpression(node)&&node.expression.getText(source)==='t')check(node.arguments[0]);ts.forEachChild(node,visit);}
   visit(source);
  }}
  scan(new URL('../src/',import.meta.url).pathname);assert.deepEqual([...missing],[]);

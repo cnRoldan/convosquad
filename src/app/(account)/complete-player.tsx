@@ -1,3 +1,4 @@
+import { t } from '@/features/i18n/runtime';
 import { useCallback, useState } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Body, Button, Card, Field, Heading, Message, Options, Screen } from '@/components/ui';
@@ -28,17 +29,17 @@ export default function CompletePlayer() {
  }
  const data=result.data;
  return <Screen>
-  <Heading title="Tu ficha en el club" />
-  {result.isLoading ? <Body>Buscando tu ficha…</Body> : result.error ? <Message error>{result.error}</Message> : data?.status==='linked' ? <Card title="Ficha vinculada"><Body>Ya tienes tu ficha vinculada. Se conservan su dorsal, posición, apodo y estadísticas.</Body><Button label="Entrar al club" onPress={()=>void openClub()} /></Card> : data?.status==='blocked' ? <Body>La ficha con tu ID de EA ya está vinculada a otra cuenta. Pide al capitán que la revise.</Body> : data?.status==='pending' ? <Card title="Pendiente del capitán"><Body>El capitán debe confirmar que la ficha que has elegido te pertenece. No se creará un jugador duplicado.</Body><Button label="Comprobar vinculación" disabled={busy} onPress={reload} /></Card> : data ? <>
+  <Heading title={t("Tu ficha en el club")} />
+  {result.isLoading ? <Body>{t("Buscando tu ficha…")}</Body> : result.error ? <Message error>{result.error}</Message> : data?.status==='linked' ? <Card title={t("Ficha vinculada")}><Body>{t("Ya tienes tu ficha vinculada. Se conservan su dorsal, posición, apodo y estadísticas.")}</Body><Button label="Entrar al club" onPress={()=>void openClub()} /></Card> : data?.status==='blocked' ? <Body>{t("La ficha con tu ID de EA ya está vinculada a otra cuenta. Pide al capitán que la revise.")}</Body> : data?.status==='pending' ? <Card title={t("Pendiente del capitán")}><Body>{t("El capitán debe confirmar que la ficha que has elegido te pertenece. No se creará un jugador duplicado.")}</Body><Button label="Comprobar vinculación" disabled={busy} onPress={reload} /></Card> : data ? <>
    <Body>ID de EA: {data.eaId}</Body>
-   {data.suggestions?.length ? <Card title="¿Esta es tu ficha?">
-    <Body>Hemos encontrado fichas parecidas. Si alguna es la tuya, solicita la vinculación para que el capitán la confirme.</Body>
+   {data.suggestions?.length ? <Card title={t("¿Esta es tu ficha?")}>
+    <Body>{t("Hemos encontrado fichas parecidas. Si alguna es la tuya, solicita la vinculación para que el capitán la confirme.")}</Body>
     {data.suggestions.map(p=><Button key={p.id} secondary disabled={busy} label={`Solicitar vinculación: ${p.eaId}${p.jerseyNumber ? ` · #${p.jerseyNumber}` : ''}`} onPress={()=>void save(p.id)} />)}
    </Card> : null}
    <Card title="Crear mi ficha">
-    <Body>Completa estos datos si ninguna ficha existente es la tuya.</Body>
+    <Body>{t("Completa estos datos si ninguna ficha existente es la tuya.")}</Body>
     <Field label="Dorsal libre (1–99)" value={jersey} onChangeText={setJersey} maxLength={2} keyboardType="number-pad" editable={!busy}/>
-    <Body>Dorsales ocupados: {data.usedNumbers?.length ? [...data.usedNumbers].sort((a,b)=>a-b).join(', ') : 'ninguno'}</Body>
+    <Body>{t("Dorsales ocupados:")}{" "}{data.usedNumbers?.length ? [...data.usedNumbers].sort((a,b)=>a-b).join(', ') : 'ninguno'}</Body>
     <Body>Posición</Body><Options value={category} options={categories.map(value=>({value,label:categoryLabels[value]}))} onChange={setCategory} disabled={busy}/>
     <Field label="Apodo" value={nickname} onChangeText={setNickname} maxLength={24} editable={!busy}/>
     <Button label={busy?'Guardando…':'Crear ficha y entrar'} disabled={busy || Boolean(data.usedNumbers?.includes(+jersey))} onPress={()=>void save()}/>

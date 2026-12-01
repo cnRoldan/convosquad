@@ -25,7 +25,7 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await new Promise(resolve => server?.close(resolve)); });
 
-async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRoster = false, logoutFailure = false, deletionBlocked = false, deletionRace = false, confirmed = true, available = true, clubRole = null, creator = false, wrongPassword = false, failCrestUploadOnce = false, rosterTrials = false, failTrialContacts = false, failTrialPromotion = false, performance = false, ratingFuture = false, ratingAgeHours = 1, multipleRatingCalls = false, ratingConflict = false, ratingsVisibility = 'captains', seedRatings = false, pendingJoinRequests = false, ratingAvailability = ['available', 'available'], ratingStarters = [0,1], ratingPublished = true, browserLanguage = 'es-ES', profileLanguage = null, renameAccount = false, renameError = null, inactiveLinkedPlayer = false, staleUnlinkOnce = false, hasTouch = false } = {}) {
+async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRoster = false, logoutFailure = false, deletionBlocked = false, deletionRace = false, confirmed = true, available = true, clubRole = null, creator = false, wrongPassword = false, failCrestUploadOnce = false, rosterTrials = false, failTrialContacts = false, failTrialPromotion = false, performance = false, ratingFuture = false, ratingAgeHours = 1, multipleRatingCalls = false, ratingConflict = false, ratingsVisibility = 'captains', seedRatings = false, pendingJoinRequests = false, ratingAvailability = ['available', 'available'], ratingStarters = [0,1], ratingPublished = true, browserLanguage = 'es-ES', profileLanguage = null, renameAccount = false, renameError = null, inactiveLinkedPlayer = false, staleUnlinkOnce = false, hasTouch = false, clubPremium = false } = {}) {
   const context = await browser.newContext({ locale: browserLanguage, viewport: { width: 390, height: 844 }, hasTouch });
   const userId = '00000000-0000-4000-8000-000000000901';
   const candidateId = '00000000-0000-4000-8000-000000000902';
@@ -256,7 +256,7 @@ async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRos
       if (endpoint === 'call_up_players') return route.fulfill({json:performance ? ratingPlayers : []});
       if (['call_up_trials','call_up_aids'].includes(endpoint)) return route.fulfill({json:[]});
       if (['call_up_trial_notes','call_up_contacts'].includes(endpoint)) { assert.equal(clubRole,'admin'); return route.fulfill({json:[]}); }
-      if (endpoint === 'read_club_premium') return route.fulfill({ json: false });
+      if (endpoint === 'read_club_premium') return route.fulfill({ json: clubPremium });
       if (endpoint === 'set_club_member') {
         const account = accounts.find(row => row.user_id === body.p_user_id);
         account.role = body.p_role;
@@ -670,7 +670,7 @@ test('idioma junto al ID cambia en modal, se conserva al recargar y no cambia no
   await page.evaluate(() => Promise.all(document.getAnimations().filter(animation => animation.effect?.getTiming().iterations !== Infinity).map(animation => animation.finished)));
   await page.screenshot({path: 'test-results/language-flags.png'});
   await page.getByRole('radio',{name:'English',exact:true}).click();
-  await page.getByRole('button',{name:'Edit information',exact:true}).waitFor();
+  await page.getByRole('button',{name:'View roster',exact:true}).waitFor();
   await page.getByText('Club de prueba',{exact:true}).waitFor();
   assert.equal(f.requests.filter(r=>r.endpoint==='set_preferred_language').at(-1).body.p_language,'en');
   await page.reload();await page.getByRole('button',{name:'Change language',exact:true}).click();
@@ -1542,7 +1542,7 @@ test('home waits for the initial roster before showing the rating shortcut',asyn
 });
 
 test('competitions is the fourth club tab and starts with EA search, not a VPG link field',async()=>{
- const f=await fixture({clubRole:'admin'});
+ const f=await fixture({clubPremium:true,clubRole:'admin'});
  try{const p=f.page;await p.route('**/rest/v1/rpc/read_club_ea_link',route=>route.fulfill({json:null}));await p.goto(origin+'/competitions');await p.getByRole('button',{name:'Buscar club en EA',exact:true}).waitFor();
  assert.equal(await p.getByRole('tab',{name:'Competiciones',exact:true}).count(),1);
  assert.equal(await p.getByRole('textbox',{name:'Nombre del club en EA',exact:true}).count(),1);
@@ -1551,7 +1551,7 @@ test('competitions is the fourth club tab and starts with EA search, not a VPG l
 });
 
 test('only captains can link EA; players read the club association without relinking it',async()=>{
- const f=await fixture({clubRole:'player',hasTouch:true});
+ const f=await fixture({clubPremium:true,clubRole:'player',hasTouch:true});
  let saved=null;
  try{const p=f.page;await p.route('**/rest/v1/rpc/read_club_ea_link',route=>route.fulfill({json:saved}));
  await p.route('**/.netlify/functions/ea-clubs?*',route=>route.fulfill({json:{club:{id:'16306',name:'Wabi Sabi',platform:'common-gen5'},teams:[],incomplete:false}}));
@@ -1568,7 +1568,7 @@ test('only captains can link EA; players read the club association without relin
 });
 
 test('captain explicitly confirms an EA club and the shared link is read back on reload',async()=>{
- const f=await fixture({clubRole:'admin'});let saved=null;const writes=[];
+ const f=await fixture({clubPremium:true,clubRole:'admin'});let saved=null;const writes=[];
  try{const p=f.page;
  await p.route('**/rest/v1/rpc/read_club_ea_link',route=>route.fulfill({json:saved}));
  await p.route('**/rest/v1/rpc/link_club_ea',route=>{const body=route.request().postDataJSON();writes.push(body);saved={ea_club_id:body.p_ea_club_id,ea_name:body.p_ea_name,platform:body.p_platform};return route.fulfill({json:saved});});
@@ -1582,7 +1582,7 @@ test('captain explicitly confirms an EA club and the shared link is read back on
 });
 
 test('captain unlinks only after confirmation and returns to EA search without deleting the local club',async()=>{
- const f=await fixture({clubRole:'admin'});let saved={ea_club_id:'16306',ea_name:'Wabi Sabi',platform:'common-gen5'};const writes=[];
+ const f=await fixture({clubPremium:true,clubRole:'admin'});let saved={ea_club_id:'16306',ea_name:'Wabi Sabi',platform:'common-gen5'};const writes=[];
  try{const p=f.page;
  await p.route('**/rest/v1/rpc/read_club_ea_link',route=>route.fulfill({json:saved}));
  await p.route('**/rest/v1/rpc/unlink_club_ea',route=>{writes.push(route.request().postDataJSON());saved=null;return route.fulfill({json:true});});
@@ -1611,7 +1611,7 @@ test('stale unlink confirmation keeps its original target and cannot silently un
 });
 
 test('club history ranks EA players independently of local call-ups and filters friendlies without collecting from the browser',async()=>{
- const f=await fixture({clubRole:'player'});const reads=[];
+ const f=await fixture({clubPremium:true,clubRole:'player'});const reads=[];
  try{const p=f.page;await p.route('**/rest/v1/rpc/read_ea_club_history',route=>{
   const body=route.request().postDataJSON();reads.push(body);const old=body.p_ea_club_id==='999';return route.fulfill({json:{eaClubId:old?'999':'16306',since:'2026-11-28T10:00:00Z',totalMatches:2,lastSync:'2026-11-28T11:00:00Z',warning:false,active:!old,sources:[{id:'16306',name:'Wabi Sabi'},{id:'999',name:'Club anterior'}],players:old?[{player_id:'3',name:'Archivo anterior',goals:9,assists:0,matches:1,mvp:1,rating:8}]:[{player_id:'1',name:'EA_A',goals:2,assists:8,matches:2,mvp:1,rating:7.5},{player_id:'2',name:'EA_B',goals:5,assists:1,matches:2,mvp:0,rating:8}],callUps:[{player_id:'local',name:'Local_convocado',calls:3,starts:2,bench:1}],matches:[{id:'1001',type:'friendlyMatch',at:'2026-11-28T10:30:00Z',club:{score:'3'},opponents:[{score:'0',details:{name:'Rival relámpago'}}]}]}});
  });
@@ -1691,7 +1691,7 @@ test('cuenta vinculada: la ficha inactiva sigue inactiva y una confirmación obs
 });
 
 test('linking from club settings opens the competitions dashboard with the saved EA ID even while VPG is unavailable', async () => {
-  const f = await fixture({ clubRole: 'admin', hasTouch: true });
+  const f = await fixture({clubPremium:true, clubRole: 'admin', hasTouch: true });
   let saved = null, unavailable = true, release;
   const pending = new Promise(resolve => { release = resolve; });
   const writes = [];
@@ -1755,7 +1755,7 @@ test('linking from club settings opens the competitions dashboard with the saved
 });
 
 test('EA confirmation cannot leave the dialog or show a linked club until the server acknowledges the ID', async () => {
-  const f = await fixture({ clubRole: 'admin' });
+  const f = await fixture({clubPremium:true, clubRole: 'admin' });
   let attempts = 0;
   try {
     const p = f.page;
@@ -1775,7 +1775,7 @@ test('EA confirmation cannot leave the dialog or show a linked club until the se
 });
 
 test('Hoy muestra todos los partidos del club de ese día, incluidos los ya disputados', async () => {
-  const f=await fixture({clubRole:'player'});
+  const f=await fixture({clubPremium:true,clubRole:'player'});
   const sample=JSON.parse(readFileSync('src/features/competitions/example.json','utf8'));
   const [m]=sample.matches;
   const match=(id, date, status, away, league)=>({...m,id,date,status,away,league,awaySlug:`rival-${id}`,homeScore:status==='complete'?2:null,awayScore:status==='complete'?1:null});
@@ -1812,7 +1812,7 @@ test('Hoy muestra todos los partidos del club de ese día, incluidos los ya disp
 });
 
 test('Palmarés shows official tournaments and scores without adding them to the EA match count',async()=>{
- const f=await fixture({clubRole:'player'});
+ const f=await fixture({clubPremium:true,clubRole:'player'});
  try {
   const p=f.page;
   await p.route('**/rest/v1/rpc/read_ea_club_history', route=>route.fulfill({json:{eaClubId:'16306',since:'2026-11-29T01:47:00Z',totalMatches:2,lastSync:null,warning:false,active:true,sources:[{id:'16306',name:'Wabi Sabi'}],players:[],callUps:[],matches:[]}}));
@@ -1851,7 +1851,7 @@ test('Palmarés shows official tournaments and scores without adding them to the
 });
 
 test('club drawer moves admin shortcuts out of Inicio and opens Playoffs from Estadísticas', async () => {
-  const f = await fixture({ clubRole: 'admin' });
+  const f = await fixture({clubPremium:true, clubRole: 'admin' });
   const { page } = f;
   try {
     await page.setViewportSize({ width: 320, height: 660 });
@@ -1979,7 +1979,7 @@ test('club drawer keeps captain tools and private request reads out of the membe
 });
 
 test('EA player rankings show passing accuracy and tackle totals without inventing missing values', async () => {
-  const f = await fixture({ clubRole: 'player' });
+  const f = await fixture({clubPremium:true, clubRole: 'player' });
   const { page } = f;
   try {
     await page.setViewportSize({ width: 320, height: 700 });
@@ -2091,7 +2091,7 @@ for (const [language, title, keeper, full, short, saves] of [
 });
 
 test('saved EA matches distinguish wins, losses, draws and incomplete scores', async () => {
-  const f = await fixture({ clubRole: 'player' });
+  const f = await fixture({clubPremium:true, clubRole: 'player' });
   const { page } = f;
   const at = '2026-11-29T15:30:00Z';
   try {
@@ -2123,7 +2123,7 @@ test('saved EA matches distinguish wins, losses, draws and incomplete scores', a
 });
 
 test('Inicio preserves the next call-up, moves the EA link, shows scoped records and links to details', async () => {
-  const f=await fixture({clubRole:'player',performance:true,ratingFuture:true});
+  const f=await fixture({clubPremium:true,clubRole:'player',performance:true,ratingFuture:true});
   const {page}=f;
   try {
     await page.setViewportSize({width:320,height:700});
@@ -2169,7 +2169,7 @@ test('Inicio preserves the next call-up, moves the EA link, shows scoped records
 });
 
 test('Palmarés groups club honours, while the verified VPG XI lives in Estadísticas de jugadores', async () => {
-  const f = await fixture({clubRole:'player'});
+  const f = await fixture({clubPremium:true,clubRole:'player'});
   const {page}=f;
   try {
     const source='https://pbs.twimg.com/media/HVVNVnXW4AEntZZ.jpg';
@@ -2261,7 +2261,7 @@ test('Palmarés groups club honours, while the verified VPG XI lives in Estadís
 });
 
 test('Competiciones keeps tomorrow out of Hoy, orders calendar by numbered matchday, and separates verified relays', async () => {
-  const f=await fixture({clubRole:'player'});
+  const f=await fixture({clubPremium:true,clubRole:'player'});
   const {page}=f;
   try {
     await page.setViewportSize({width:320,height:700});
@@ -2318,7 +2318,7 @@ test('Competiciones keeps tomorrow out of Hoy, orders calendar by numbered match
 });
 
 test('Analista is the fifth main tab and is read-only for an ordinary club member', async () => {
-  const f = await fixture({clubRole:'player'});
+  const f = await fixture({clubPremium:true,clubRole:'player'});
   const {page}=f;
   try {
     await page.setViewportSize({width:320,height:700});
@@ -2422,3 +2422,41 @@ for (const state of ['premium', 'free', 'error']) {
     } finally { grant(); await f.close(); }
   });
 }
+
+
+test('free ordinary club members cannot open protected analytics routes, but keep their normal home dashboard', async () => {
+  const f = await fixture({clubRole:'player',clubPremium:false});
+  const p = f.page;
+  try {
+    await p.goto(origin+'/home');
+    await p.getByRole('button',{name:'Ver plantilla',exact:true}).waitFor();
+    assert.equal(await p.getByText('Hitos y récords',{exact:true}).count(),0);
+    for(const route of ['/analyst','/competitions','/club-history?view=awards','/club-history?view=stats&tab=players']){
+      await p.goto(origin+route);
+      await p.getByText('⭐ Funcionalidad Prémium',{exact:true}).waitFor();
+      assert.equal(await p.getByRole('button',{name:'Ver Prémium',exact:true}).count(),0);
+    }
+    const restricted=['read_ea_club_history','read_club_tournament_record','read_club_vpg_awards','read_club_relay_schedules','read_club_dashboard_records'];
+    assert.equal(f.requests.some(req=>restricted.includes(req.endpoint)),false);
+  } finally { await f.close(); }
+});
+
+test('premium access text and Analyst tab are translated across all six locales', async () => {
+  for (const [locale, title, copy] of [
+    ['es-ES','Analista','Disponible para todos los miembros de un club con Prémium activo.'],
+    ['en-GB','Analyst','Available to all members of a club with active Premium.'],
+    ['de-DE','Analyst','Verfügbar für alle Mitglieder eines Vereins mit aktivem Premium.'],
+    ['fr-FR','Analyste','Disponible pour tous les membres d’un club avec Premium actif.'],
+    ['it-IT','Analista','Disponibile per tutti i membri di un club con Premium attivo.'],
+    ['pt-PT','Analista','Disponível para todos os membros de um clube com Premium ativo.'],
+  ]) {
+    const f = await fixture({clubRole:'player', clubPremium:false, browserLanguage:locale});
+    try {
+      await f.page.setViewportSize({width:320,height:700});
+      await f.page.goto(origin+'/analyst');
+      await f.page.getByRole('heading',{name:title,exact:true}).waitFor();
+      await f.page.getByText(copy,{exact:true}).waitFor();
+      assert.equal(await f.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    } finally { await f.close(); }
+  }
+});

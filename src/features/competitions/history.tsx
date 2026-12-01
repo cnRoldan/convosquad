@@ -1,3 +1,4 @@
+import { ClubAnalyticsGate } from '@/features/clubs/premium-analytics';
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -98,7 +99,9 @@ const advancedMetrics = new Set<Metric>(['passes_completed', 'tackles_attempted'
 const date = (value: string) => new Date(value).toLocaleString(intlLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 export function ClubHistoryScreen() {
   const { view, tab } = useLocalSearchParams<{ view?: string; tab?: string }>();
-  return view === 'awards' ? <ClubAwardsScreen /> : <ClubHistoryContent stats={view === 'stats'} initialSection={tab === 'players' ? 'players' : 'matches'} />;
+  return <ClubAnalyticsGate title={view === 'awards' ? 'Palmarés' : view === 'stats' ? 'Estadísticas' : 'Histórico del club'}>
+    {view === 'awards' ? <ClubAwardsScreen /> : <ClubHistoryContent stats={view === 'stats'} initialSection={tab === 'players' ? 'players' : 'matches'} />}
+  </ClubAnalyticsGate>;
 }
 function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initialSection: 'matches' | 'players' }) {
   useLanguage();

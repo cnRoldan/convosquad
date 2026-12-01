@@ -1,3 +1,4 @@
+import { t } from '@/features/i18n/runtime';
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { Body, Button, Card, Message } from '@/components/ui';
@@ -15,7 +16,7 @@ export function PlayerLinkRequests({clubId}:{clubId:string}){
  return <>
   {result.error ? <Message error>{result.error}</Message> : null}
   {message ? <Message error>{message}</Message> : null}
-  {result.data?.map(r=><Card key={r.userId} title="Confirmar ficha de jugador"><Body>La cuenta {r.eaId} solicita vincularse a la ficha {r.playerEaId}. Comprueba que sea la misma persona.</Body><Button label="Confirmar vinculación" disabled={busy} onPress={()=>void review(r.userId,true)}/><Button secondary label="Rechazar vinculación" disabled={busy} onPress={()=>void review(r.userId,false)}/></Card>)}
+  {result.data?.map(r=><Card key={r.userId} title={t("Confirmar ficha de jugador")}><Body>{t('La cuenta {{account}} solicita vincularse a la ficha {{player}}. Comprueba que sea la misma persona.', { account: r.eaId, player: r.playerEaId })}</Body><Button label="Confirmar vinculación" disabled={busy} onPress={()=>void review(r.userId,true)}/><Button secondary label="Rechazar vinculación" disabled={busy} onPress={()=>void review(r.userId,false)}/></Card>)}
   <Button secondary label="Actualizar vinculaciones de fichas" disabled={busy||result.isLoading} onPress={reload}/>
  </>;
 }

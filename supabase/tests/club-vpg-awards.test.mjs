@@ -11,6 +11,7 @@ before(async()=>{
   for(const [i,id] of users.entries())await db.query('insert into auth.users(id,raw_user_meta_data) values($1,$2)',[id,{username:`AwardFixture${i}`}]);
   club=(await asUser(db,users[0],tx=>tx.query("select * from public.create_club('Verified club')"))).rows[0].id;
   other=(await asUser(db,users[2],tx=>tx.query("select * from public.create_club('Other club')"))).rows[0].id;
+  await db.query("insert into public.club_feature_entitlements(club_id,lineup_premium_until) select id, now()+interval '30 days' from unnest($1::uuid[]) as id",[[club,other]]);
   await db.query("insert into public.club_members(club_id,user_id,role) values($1,$2,'player')",[club,users[1]]);
 });
 after(async()=>{await db?.close();});

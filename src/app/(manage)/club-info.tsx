@@ -104,7 +104,7 @@ function ClubInfoForm({ club }: { club: Tables<'clubs'> }) {
   return <>
     <Card title={t("Información del club")}>
       <Field label={t("Nombre del club")} value={name} onChangeText={setName} maxLength={80} editable={admin && !busy && Boolean(activation.data?.activated)} />
-      {!activation.isLoading && !activation.data?.activated ? <Body>Activa el club para cambiar su nombre.</Body> : null}
+      {!activation.isLoading && !activation.data?.activated ? <Body>{t("Activa el club para cambiar su nombre.")}</Body> : null}
       <Field label={t("Descripción (opcional)")} value={description} onChangeText={setDescription} maxLength={500} multiline editable={admin && !busy} />
       <TimezonePicker value={timezone} onChange={setTimezone} disabled={!admin || busy} />
       <Body>{t("Las convocatorias ya creadas conservarán su horario. Las nuevas usarán la zona elegida.")}</Body>
@@ -114,9 +114,9 @@ function ClubInfoForm({ club }: { club: Tables<'clubs'> }) {
       <Button label={busy ? t("Guardando…") : t("Guardar información")} disabled={!admin || busy} onPress={() => { void save(); }} />
     </Card>
     <CrestSettings />
-    {!activation.isLoading && !activation.data?.activated ? <Card title="Activa tu club">
+    {!activation.isLoading && !activation.data?.activated ? <Card title={t("Activa tu club")}>
       <Body>{activation.data?.canCreateCallUps ? 'Tu prueba de 10 días está activa. Activa el club para siempre por 2,99 €.' : 'La prueba gratuita ha finalizado. Activa el club para volver a crear convocatorias.'}</Body>
-      {!revenueCatReady() ? <Body>Las compras estarán disponibles cuando terminemos de configurar la tienda.</Body> : <Button label={busy ? 'Procesando…' : 'Activar club · 2,99 €'} disabled={!admin || busy} onPress={() => { void activateClub(); }} />}
+      {!revenueCatReady() ? <Body>{t("Las compras estarán disponibles cuando terminemos de configurar la tienda.")}</Body> : <Button label={busy ? 'Procesando…' : 'Activar club · 2,99 €'} disabled={!admin || busy} onPress={() => { void activateClub(); }} />}
     </Card> : null}
     {message ? <Message error={error}>{t(message)}</Message> : null}
     {owner ? <Card title={t("Eliminar club")}>

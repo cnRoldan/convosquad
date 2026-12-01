@@ -46,14 +46,14 @@ function CaptainLineupScreen() {
       {[['12%', '46%'], ['30%', '18%'], ['30%', '72%'], ['48%', '34%'], ['48%', '58%'], ['68%', '12%'], ['68%', '78%'], ['83%', '45%']].map(([top, left], index) => <View key={index} style={[styles.player, { top: top as `${number}%`, left: left as `${number}%` }]} />)}
       <View style={styles.blur} />
     </View>
-    <Card title={access.remaining === 0 ? '⭐ Funcionalidad Prémium' : 'Tu 11 aún no está disponible'}>
+    <Card title={access.remaining === 0 ? '⭐ Funcionalidad Prémium' : t("Tu 11 aún no está disponible")}>
       <Body>{access.remaining === 0 ? 'Las 6 generaciones gratuitas de este mes ya se han utilizado. Activa la suscripción Prémium para formar el 11 en todas las convocatorias.' : 'Un capitán debe pulsar «¡Forma tu 11!» para activar esta convocatoria para el equipo.'}</Body>
       {currentMembership?.role === 'admin' && access.remaining > 0 ? <Button label={opening ? 'Abriendo Tu 11…' : `Usar generación gratuita del mes (${access.remaining} restantes)`} disabled={opening} onPress={() => void openFreeGeneration()} /> : null}
       {access.remaining === 0 && currentMembership?.role === 'admin' ? <Button label="Ver Prémium" onPress={() => router.push('/premium')} /> : null}
       <Button secondary label={t('Regresar')} onPress={back} />
     </Card>
   </Screen>;
-  if (id && activeClub) return <Screen compact><Heading title={t('Tu 11')} subtitle={activeClub.name} /><Body>Cargando acceso…</Body></Screen>;
+  if (id && activeClub) return <Screen compact><Heading title={t('Tu 11')} subtitle={activeClub.name} /><Body>{t("Cargando acceso…")}</Body></Screen>;
   return <Screen compact>
     <Heading title={t('Tu 11')} subtitle={activeClub?.name ?? ''} />
     <View style={styles.pitch}>

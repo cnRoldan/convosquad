@@ -11,6 +11,7 @@ import { EaIdentity, type EaMetadata } from './ea-identity';
 import { TeamBadge } from './team-badge';
 import { calendarGroups, fixturesForPeriod, validFixtureTimeZone } from './model';
 import { RelaysSection } from './relays';
+import { useAuth } from '@/features/auth/auth-context';
 import type { Competition, CompetitionData, Fixture, Period, Standing } from './model';
 
 const sample = example as CompetitionData;
@@ -126,29 +127,31 @@ function CompetitionsContent({ scope, clubName, clubId, clubTimeZone, preview = 
   const [leagueTab, setLeagueTab] = useState<'table' | 'matches'>('table');
   const [rival, setRival] = useState<{ name: string; slug: string; leagueKey: string | null; logoUrl?: string | null | undefined } | null>(null);
   const slug = teamSlug ?? null;
+  const { session } = useAuth();
+  const accessToken = session?.access_token;
   useEffect(() => {
-    if (!slug || exampleMode) return;
+    if (!slug || exampleMode || !clubId || !accessToken) return;
     const controller = new AbortController();
     const base = Platform.OS === 'web' ? '' : 'https://convosquad.com';
     const timer = setTimeout(() => controller.abort(), 25000);
-    fetch(`${base}/.netlify/functions/vpg?team=${encodeURIComponent(slug)}`, { signal: controller.signal }).then(async response => {
-      if (!response.ok) throw new Error(response.status === 404 ? 'not-found' : 'unavailable');
+    fetch(`${base}/.netlify/functions/vpg?team=${encodeURIComponent(slug)}&club=${encodeURIComponent(clubId)}`, { headers: { Authorization: `Bearer ${accessToken}` }, signal: controller.signal }).then(async response => {
+      if (!response.ok) throw new Error(response.status === 404 ? 'not-found' : [401, 403].includes(response.status) ? 'access-denied' : 'unavailable');
       const data = await response.json() as CompetitionData;
       if (!data.team || !Array.isArray(data.competitions) || !Array.isArray(data.matches)) throw new Error('unavailable');
       if (!controller.signal.aborted) setState({ slug, data, revision: reload });
     }).catch(error => {
       if (cancelled) return;
-      setState(previous => ({ slug, ...(previous?.slug === slug && previous.data ? { data: previous.data } : {}), revision: reload, error: error.message === 'not-found' ? 'No se encontró ese equipo en VPG.' : 'No se pudo actualizar VPG. Inténtalo de nuevo.' }));
+      setState(previous => ({ slug, ...(error.message !== 'access-denied' && previous?.slug === slug && previous.data ? { data: previous.data } : {}), revision: reload, error: error.message === 'not-found' ? 'No se encontró ese equipo en VPG.' : 'No se pudo actualizar VPG. Inténtalo de nuevo.' }));
     }).finally(() => clearTimeout(timer));
     let cancelled = false;
     return () => { cancelled = true; clearTimeout(timer); controller.abort(); };
-  }, [slug, exampleMode, reload]);
+  }, [slug, exampleMode, clubId, accessToken, reload]);
   // VPG refreshes here; EA history is collected independently on the server.
   useEffect(() => {
-    if (!slug || exampleMode) return;
+    if (!slug || exampleMode || !clubId || !accessToken) return;
     const timer = setInterval(() => setReload(n => n + 1), 300000);
     return () => clearInterval(timer);
-  }, [slug, exampleMode]);
+  }, [slug, exampleMode, clubId, accessToken]);
   const live = state?.slug === slug ? state : null;
   const data = exampleMode ? sample : live?.data;
   const competition = data?.competitions.find(item => item.key === leagueKey);

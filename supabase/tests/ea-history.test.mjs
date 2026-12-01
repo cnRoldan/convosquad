@@ -10,6 +10,7 @@ const ingest=(job,matches,snapshots={info:{name:'Wabi Sabi'}},errors=[])=>servic
 function match(id,kind='friendlyMatch',goals='2',name='Original',time=Math.floor(Date.now()/1000)-600){return{kind,data:{matchId:id,timestamp:time,clubs:{16306:{score:'3',details:{name:'Wabi'}},42:{score:'0',details:{name:'Relámpago rival'}}},players:{16306:{77:{playername:name,goals,assists:'1',rating:'8.5',mom:'1',passesmade:'20',passattempts:'25',tacklesmade:'2',tackleattempts:'4',redcards:'0',secondsPlayed:'5400'}},42:{88:{playername:'Opponent',goals:'0'}}},aggregate:{extra:'preserved'}}};}
 before(async()=>{db=await createTestDatabase();for(const [i,id]of[admin,member,outsider].entries())await db.query('insert into auth.users(id,raw_user_meta_data)values($1,$2)',[id,{username:`History_${i}`}]);
  club=(await db.query("insert into public.clubs(name,created_by,trial_ends_at)values('History club',$1,now()+interval '30 days')returning id",[admin])).rows[0].id;
+  await db.query("insert into public.club_feature_entitlements(club_id,lineup_premium_until) select id, now()+interval '30 days' from unnest($1::uuid[]) as id",[[club]]);
  await db.query("insert into public.club_members(club_id,user_id,role)values($1,$2,'admin'),($1,$3,'player')",[club,admin,member]);
  await asUser(db,admin,tx=>tx.query("select public.link_club_ea($1,'16306','Wabi Sabi','common-gen5')",[club]));
  await db.query("update private.ea_history_periods set began_at=now()-interval '1 hour' where club_id=$1",[club]);

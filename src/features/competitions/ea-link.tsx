@@ -138,7 +138,7 @@ function EaClubContent({ scope, clubId, clubTimeZone, clubName, admin, preview =
   if (link && !editing) {
     const current = discovery?.id === eaId ? discovery : null;
     const match = current?.value?.teams.length === 1 && !current.value.incomplete ? current.value.teams[0] : null;
-    if (mode === 'competitions') {
+    if (mode === 'competitions' && !preview) {
       const discovering = !current || current.revision !== revision;
       const discoveryNotice = discovering ? 'Buscando tus competiciones en VPG…'
         : current.error ? 'EA está vinculado, pero no se pudo consultar VPG. Tu vinculación se conserva.'
@@ -154,6 +154,7 @@ function EaClubContent({ scope, clubId, clubTimeZone, clubName, admin, preview =
       <Card title={t('Club de EA vinculado')}><EaIdentity name={link.ea_name} id={link.ea_club_id} metadata={current?.value?.club} /><Body>{t(preview ? 'Esta demostración no modifica la vinculación de ningún club.' : 'La vinculación está compartida con los miembros del club.')}</Body></Card>
       {mode === 'settings' && (admin || preview) ? <><Button secondary label="Cambiar club de EA" onPress={edit} /><Button secondary label="Desvincular club de EA" onPress={() => { setUnlinkTarget(link); setUnlinkError(''); }} /></> : null}
       {mode === 'settings' ? unlinkDialog : null}
+      {preview && mode === 'competitions' ? <Button secondary label="Explorar ejemplo de WABI SABI" onPress={() => setExampleMode(true)} /> : null}
     </EaPage>;
   }
   if (selected) return <EaPage embedded={embedded}>

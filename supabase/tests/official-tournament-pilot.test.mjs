@@ -13,6 +13,7 @@ test('Wabi Sabi pilot dry-runs and imports idempotently without inferring EA mat
     await db.query('insert into auth.users(id,raw_user_meta_data) values($1,$2)',[user,{username:'OfficialPilot'}]);
     const newClub=async name=>(await db.query("insert into public.clubs(name,created_by,trial_ends_at) values($1,$2,now()+interval '7 days') returning id",[name,user])).rows[0].id;
     const club=await newClub('Pilot club'), wrong=await newClub('Wrong profile');
+  await db.query("insert into public.club_feature_entitlements(club_id,lineup_premium_until) select id, now()+interval '30 days' from unnest($1::uuid[]) as id",[[club]]);
     await db.query("insert into public.club_members(club_id,user_id,role) values($1,$2,'admin')",[club,user]);
     await db.query("insert into public.club_ea_links(club_id,ea_club_id,platform,ea_name) values($1,'16306','common-gen5','Wabi Sabi'),($2,'999','common-gen5','Other club')",[club,wrong]);
     const read=()=>asUser(db,user,async tx=>(await tx.query('select public.read_club_tournament_record($1) as record',[club])).rows[0].record);
@@ -69,6 +70,7 @@ test('operator SQL rolls back by default and can apply only to the unique confir
     assert.deepEqual(await counts(),{tournaments:5,matches:21,linked:0,vpg:1});
     assert.equal((await db.query('select count(*)::int as n from private.club_tournament_entries where club_id=$1',[other])).rows[0].n,0);
     await db.query("insert into public.club_members(club_id,user_id,role) values($1,$2,'admin')",[target,user]);
+  await db.query("insert into public.club_feature_entitlements(club_id,lineup_premium_until) select id, now()+interval '30 days' from unnest($1::uuid[]) as id",[[target]]);
     const record=await asUser(db,user,async tx=>(await tx.query('select public.read_club_tournament_record($1) as record',[target])).rows[0].record);
     assert.equal(record.titles,4);
     assert.deepEqual(record.vpgHonours,[{id:'36786:quinta-division-d:11',name:'Quinta División D',slug:'quinta-division-d',season:11,played:30,points:66}]);

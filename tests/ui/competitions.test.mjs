@@ -4,7 +4,6 @@ import { createServer } from 'node:http';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
-import { swipeTouch } from './touch-gestures.mjs';
 let browser, server, origin;
 const sample = JSON.parse(readFileSync('src/features/competitions/example.json', 'utf8'));
 before(async () => {
@@ -79,9 +78,9 @@ test('mobile preview shows matchday, full standings and opponent without page ov
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });
-test('EA search requires explicit confirmation, discovers VPG and keeps cached data on an upstream error', async () => {
+test('EA search requires explicit confirmation, shows only the example standings in the public preview', async () => {
   const context = await browser.newContext({ locale: 'es-ES', viewport: { width: 390, height: 844 }, hasTouch: true }); const page = await context.newPage();
-  let failure = false, vpgCalls = 0;
+  let vpgCalls = 0;
   await page.route('**/.netlify/functions/ea-clubs?*', route => {
     const url = new URL(route.request().url());
     return route.fulfill({ json: url.searchParams.has('q') ? { source: 'vpg', eaUnavailable: true, clubs: [
@@ -89,7 +88,7 @@ test('EA search requires explicit confirmation, discovers VPG and keeps cached d
       { id: '55', name: 'Wabi Sabi FC', platform: 'common-gen5', stadium: 'Otro estadio' },
     ] } : { club: { id: '16306', name: 'Wabi Sabi', platform: 'common-gen5' }, teams: [{ slug: 'wabisabi-eclub', id: 36786, name: 'WABI SABI' }], incomplete: false } });
   });
-  await page.route('**/.netlify/functions/vpg?*', route => { vpgCalls++; return route.fulfill(failure ? { status: 502, json: { error: 'VPG_UNAVAILABLE' } } : { json: sample }); });
+  await page.route('**/.netlify/functions/vpg?*', route => { vpgCalls++; return route.fulfill({ json: sample }); });
   try {
     await page.goto(origin + '/competitions-preview');
     await page.getByText('Vincula tu club de EA', { exact: true }).waitFor();
@@ -105,32 +104,10 @@ test('EA search requires explicit confirmation, discovers VPG and keeps cached d
     assert.equal(vpgCalls, 0);
     await page.getByRole('button', { name: 'Seleccionar este club', exact: true }).first().click();
     await page.getByRole('button', { name: 'Confirmar vinculación', exact: true }).click();
-    await page.getByRole('tab', { name: 'VPG', exact: true }).click(); await page.getByRole('button', { name: 'Ver clasificación: ZERO SILVER' }).waitFor();
-    assert.equal(await page.getByRole('button', { name: 'Actualizar', exact: true }).count(), 0);
-    await swipeTouch(page, { dx: 142, dy: 15 });
-    assert.equal(vpgCalls, 1, 'horizontal gestures do not reload competitions');
-    const scroller = page.getByRole('heading', { name: 'Competiciones', exact: true });
-    const scrollTop = (top) => scroller.evaluate((element, value) => {
-      let parent = element.parentElement;
-      while (parent && getComputedStyle(parent).overflowY !== 'auto') parent = parent.parentElement;
-      if (!parent) throw new Error('No vertical scroller');
-      parent.scrollTop = value;
-      return parent.scrollTop;
-    }, top);
-    assert.ok(await scrollTop(420) > 0);
-    await swipeTouch(page);
-    assert.equal(vpgCalls, 1, 'pulling inside a scrolled list does not refresh it');
-    assert.equal(await scrollTop(0), 0);
-    failure = true; await swipeTouch(page);
-    await page.getByText('No se pudo actualizar VPG. Inténtalo de nuevo.', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Explorar ejemplo de WABI SABI', exact: true }).click();
+    await page.getByRole('tab', { name: 'VPG', exact: true }).click();
     await page.getByRole('button', { name: 'Ver clasificación: ZERO SILVER' }).waitFor();
-    assert.equal(await page.getByText('Se muestran los últimos datos cargados; pueden estar desactualizados.', { exact: true }).count(), 1);
-    assert.equal(await page.getByRole('button', { name: 'Desvincular club de EA', exact: true }).count(), 0);
-    failure = false;
-    await page.getByRole('button', { name: 'Reintentar', exact: true }).click();
-    await page.getByText('No se pudo actualizar VPG. Inténtalo de nuevo.', { exact: true }).waitFor({ state: 'hidden' });
-    await page.reload(); await page.getByText('Vincula tu club de EA', { exact: true }).waitFor();
-    assert.equal(vpgCalls, 3, 'public demonstration does not persist a real club association');
+    assert.equal(vpgCalls, 0, 'public preview does not fetch live paid club standings');
   } finally { await context.close(); }
 });
 

@@ -75,7 +75,7 @@ function Position(props: Props & { slot: Slot; width: number; height: number }) 
   }));
   const player = props.candidates.find(p => p.id === props.slot.playerId);
   return <View {...responder.panHandlers} style={[styles.position, { left: props.slot.x * props.width - 40, top: props.slot.y * props.height - 24 }]}>
-    <Pressable disabled={!props.editable} onPressIn={() => { didDrag.current = false; }} onPress={() => { if (!didDrag.current) props.onSelect(props.slot); }} accessibilityRole="button" accessibilityLabel={player ? `${player.name}, dorsal ${player.jerseyNumber ?? 'sin asignar'}` : 'Posición vacía'} style={styles.target}>
+    <Pressable disabled={!props.editable} onPressIn={() => { didDrag.current = false; }} onPress={() => { if (!didDrag.current) props.onSelect(props.slot); }} accessibilityRole="button" accessibilityLabel={player ? `${player.name}, dorsal ${player.jerseyNumber ?? 'sin asignar'}` : t("Posición vacía")} style={styles.target}>
       <PlayerToken averageScore={player && props.historicalRatings ? props.historicalRatings.get(player.id) ?? null : undefined} player={player} warning={Boolean(player && props.incidentPlayerIds?.has(player.id))} color={props.slot.id === 0 ? props.goalkeeperColor ?? '#F4A83A' : props.playerColor} jerseyColor={props.slot.id === 0 ? goalkeeperNumberColor(props.goalkeeperColor ?? '#F4A83A') : props.jerseyColor} />
     </Pressable>
   </View>;

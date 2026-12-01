@@ -1,3 +1,4 @@
+import { t } from '@/features/i18n/runtime';
 import { useState } from 'react';
 import { router } from 'expo-router';
 import { Body, Button, Card, Heading, Message, Screen } from '@/components/ui';
@@ -39,10 +40,10 @@ export default function PremiumScreen() {
     finally { setBusy(false); }
   }
   return <Screen compact>
-    <Heading title="ConvoSquad Prémium" />
-    <Card title="Todo el potencial del club">
-      <Body>Forma el 11 en todas las convocatorias, personaliza el club y accede a las próximas funciones Prémium.</Body>
-      {!revenueCatReady() ? <Body>Las compras estarán disponibles cuando terminemos de configurar la tienda.</Body> : currentMembership?.role !== 'admin' ? <Body>Solo un capitán puede activar Prémium para el club.</Body> : <>
+    <Heading title={t("ConvoSquad Prémium")} />
+    <Card title={t("Todo el potencial del club")}>
+      <Body>{t("Forma el 11 en todas las convocatorias, personaliza el club y accede a las próximas funciones Prémium.")}</Body>
+      {!revenueCatReady() ? <Body>{t("Las compras estarán disponibles cuando terminemos de configurar la tienda.")}</Body> : currentMembership?.role !== 'admin' ? <Body>{t("Solo un capitán puede activar Prémium para el club.")}</Body> : <>
         <Button label={busy ? 'Procesando…' : 'Prémium mensual · 0,99 €/mes'} disabled={busy} onPress={() => void buy('$rc_monthly')} />
         <Button label={busy ? 'Procesando…' : 'Prémium anual · 9,99 €/año'} disabled={busy} onPress={() => void buy('$rc_annual')} />
         <Button secondary label="Restaurar compra" disabled={busy} onPress={() => void restore()} />

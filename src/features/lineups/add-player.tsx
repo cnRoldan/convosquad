@@ -33,9 +33,9 @@ export function AddLineupPlayer({ candidates, incidentPlayerIds, playerColor, je
   const visible = filter === 'all' ? candidates : candidates.filter(player => player.category === filter);
   return <Modal transparent onRequestClose={() => { if (!busy) close(); }}>
     <View style={{ flex: 1, justifyContent: 'center', padding: 20, backgroundColor: 'rgba(0,0,0,0.75)' }}>
-      <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: '85%' }}><Card title="Añadir al banquillo">
+      <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: '85%' }}><Card title={t("Añadir al banquillo")}>
         {mode === 'roster' ? <><Options value={filter} onChange={setFilter} disabled={busy} options={filters} />
-          <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ gap: 4, paddingVertical: 8 }} accessibilityLabel="Elegir jugador para el banquillo">
+          <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ gap: 4, paddingVertical: 8 }} accessibilityLabel={t("Elegir jugador para el banquillo")}>
             {visible.map(player => {
               const checked = selected.includes(player.id);
               return <Pressable accessibilityRole="checkbox" accessibilityLabel={t('Seleccionar {{v0}} para el banquillo', { v0: player.name })} aria-checked={checked} accessibilityState={{ checked, disabled: busy }} disabled={busy} key={player.id}
@@ -46,13 +46,13 @@ export function AddLineupPlayer({ candidates, incidentPlayerIds, playerColor, je
               </Pressable>;
             })}
           </ScrollView>
-          {!visible.length ? <Body>No hay jugadores en esta categoría.</Body> : null}
+          {!visible.length ? <Body>{t("No hay jugadores en esta categoría.")}</Body> : null}
           <Button label={t('Añadir seleccionados ({{v0}})', { v0: selected.length })} disabled={busy || !selected.length} onPress={() => select(selected)} />
         </> : <>
           <Field label="Nombre" value={name} onChangeText={setName} maxLength={64} editable={!busy} />
           <Field label="Notas" value={notes} onChangeText={setNotes} multiline maxLength={1000} editable={!busy} />
           <Field label="WhatsApp (con prefijo internacional)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" editable={!busy} />
-          <Body>¿Incluir en plantilla?</Body><Switch accessibilityLabel="Incluir en plantilla" value={retain} onValueChange={setRetain} disabled={busy} />
+          <Body>{t("¿Incluir en plantilla?")}</Body><Switch accessibilityLabel={t("Incluir en plantilla")} value={retain} onValueChange={setRetain} disabled={busy} />
           {selected.length ? <Body>{t('También se añadirán los jugadores seleccionados: {{v0}}.', { v0: selected.length })}</Body> : null}
         </>}
         {error ? <Body>{error}</Body> : null}

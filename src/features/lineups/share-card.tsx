@@ -1,3 +1,4 @@
+import { t } from '@/features/i18n/runtime';
 import { goalkeeperNumberColor } from './kit-colors';
 import { StyleSheet, View } from 'react-native';
 import Svg, { ClipPath, Defs, G, Image, LinearGradient, Path, Rect, Stop, Text } from 'react-native-svg';
@@ -33,7 +34,7 @@ export function LineupPoster({ clubName, crestUrl, lineup, candidates, shirtColo
       <Rect x={56} y={49} width={124} height={124} rx={18} fill="#041007" fillOpacity={0.9} stroke="#BDFF43" strokeOpacity={0.35} />
       <Image href={crestUrl} x={65} y={58} width={106} height={106} preserveAspectRatio="xMidYMid meet" onLoad={() => onAssetLoad?.('crest')} />
     </G> : null}
-    <Text x={crestUrl ? 192 : 68} y={85} fill="#BDFF43" fontFamily="Arial" fontSize={19} fontWeight="bold" letterSpacing={3}>ONCE TITULAR</Text>
+    <Text x={crestUrl ? 192 : 68} y={85} fill="#BDFF43" fontFamily="Arial" fontSize={19} fontWeight="bold" letterSpacing={3}>{t("ONCE TITULAR")}</Text>
     <Text x={crestUrl ? 192 : 68} y={140} fill="#FFFFFF" fontFamily="Arial" fontSize={clubName.length > 25 ? 32 : 44} fontWeight="bold">{clubName.toUpperCase()}</Text>
     <Text x={1250} y={95} textAnchor="end" fill="#FFFFFF" fontFamily="Arial" fontSize={22} fontWeight="bold">{recognizeFormation(lineup.slots).formation}</Text>
     {posterPlayers(lineup, candidates).map(({ slot, player, x, y, scale, fontSize: nameFontSize, nameWidth }) => {

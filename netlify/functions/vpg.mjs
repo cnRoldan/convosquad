@@ -70,20 +70,56 @@ export async function loadVpg(slug, fetcher = fetch) {
     fetchedAt: new Date().toISOString(), limited: scheduled.data.length >= 50 || completed.data.length >= 50 || leagues.length > 8 };
 }
 
-export default async function handler(request) {
-  if (request.method !== 'GET') return Response.json({ error: 'METHOD_NOT_ALLOWED' }, { status: 405 });
-  const slug = new URL(request.url).searchParams.get('team') ?? '';
-  if (!slugPattern.test(slug)) return Response.json({ error: 'INVALID_TEAM' }, { status: 400 });
-  try {
-    let entry = cache.get(slug);
-    if (!entry || Date.now() - entry.time > 120000) {
-      entry = { time: Date.now(), data: await loadVpg(slug) };
-      if (cache.size >= 40) cache.delete(cache.keys().next().value);
-      cache.set(slug, entry);
-    }
-    return Response.json(entry.data, { headers: { 'Cache-Control': 'public, max-age=30, s-maxage=120' } });
-  } catch (error) {
-    const notFound = error.message === 'NOT_FOUND';
-    return Response.json({ error: notFound ? 'NOT_FOUND' : 'VPG_UNAVAILABLE' }, { status: notFound ? 404 : 502, headers: { 'Cache-Control': 'no-store' } });
-  }
+const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+
+async function linkedPremiumClub(request, clubId, fetcher, { supabaseUrl, publishableKey }) {
+  const authorization = request.headers.get('authorization');
+  if (!authorization || !/^Bearer [^\s]+$/.test(authorization)) return { status: 401 };
+  if (!supabaseUrl || !publishableKey) return { status: 503 };
+  const origin = new URL(supabaseUrl);
+  if (origin.protocol !== 'https:' || origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash) return { status: 503 };
+  const rpc = name => fetcher(new URL(`/rest/v1/rpc/${name}`, origin), {
+    method: 'POST', headers: { authorization, apikey: publishableKey, 'content-type': 'application/json' },
+    body: JSON.stringify({ p_club_id: clubId }), signal: AbortSignal.timeout(6000), redirect: 'error',
+  });
+  const access = await rpc('read_club_premium');
+  if (!access.ok) return { status: access.status === 401 ? 401 : access.status === 403 ? 403 : 503 };
+  if (await access.json() !== true) return { status: 403 };
+  const link = await rpc('read_club_ea_link');
+  if (!link.ok) return { status: link.status === 401 ? 401 : link.status === 403 ? 403 : 503 };
+  const data = await link.json();
+  return typeof data?.ea_club_id === 'string' ? { eaId: data.ea_club_id } : { status: 404 };
 }
+
+export function makeVpgHandler({
+  fetcher = fetch, loader = loadVpg, entries = cache,
+  supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL, publishableKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+} = {}) {
+  const headers = { 'Cache-Control': 'private, no-store' };
+  const fail = (status, error) => Response.json({ error }, { status, headers });
+  return async request => {
+    if (request.method !== 'GET') return fail(405, 'METHOD_NOT_ALLOWED');
+    const params = new URL(request.url).searchParams;
+    const slug = params.get('team') ?? '';
+    const clubId = params.get('club') ?? '';
+    if (!slugPattern.test(slug) || !uuid.test(clubId)) return fail(400, 'INVALID_TEAM_OR_CLUB');
+    let access;
+    try { access = await linkedPremiumClub(request, clubId, fetcher, { supabaseUrl, publishableKey }); }
+    catch { return fail(503, 'ACCESS_UNAVAILABLE'); }
+    if (access.status) return fail(access.status, 'CLUB_ACCESS_REQUIRED');
+    try {
+      let entry = entries.get(slug);
+      if (!entry || Date.now() - entry.time > 120000) {
+        entry = { time: Date.now(), data: await loader(slug, fetcher) };
+        if (entries.size >= 40) entries.delete(entries.keys().next().value);
+        entries.set(slug, entry);
+      }
+      if (String(entry.data.team?.eaId ?? '') !== access.eaId) return fail(403, 'TEAM_OUTSIDE_CLUB');
+      return Response.json(entry.data, { headers });
+    } catch (error) {
+      const notFound = error.message === 'NOT_FOUND';
+      return fail(notFound ? 404 : 502, notFound ? 'NOT_FOUND' : 'VPG_UNAVAILABLE');
+    }
+  };
+}
+export default request => makeVpgHandler()(request);

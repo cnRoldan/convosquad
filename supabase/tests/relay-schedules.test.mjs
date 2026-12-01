@@ -14,6 +14,7 @@ test('verified relay schedule is member-scoped, idempotent and never counts as a
     const makeClub = async (name,user) => (await db.query("insert into public.clubs(name,created_by,trial_ends_at) values($1,$2,now()+interval '7 days') returning id", [name,user])).rows[0].id;
     const target = await makeClub('Wabi Sabi',captain);
     const other = await makeClub('Otro club',outsider);
+  await db.query("insert into public.club_feature_entitlements(club_id,lineup_premium_until) select id, now()+interval '30 days' from unnest($1::uuid[]) as id",[[target,other]]);
     await db.query("insert into public.club_members(club_id,user_id,role) values($1,$2,'player'),($3,$4,'admin'),($1,$5,'admin')", [target,member,other,outsider,captain]);
     await db.query("insert into public.club_ea_links(club_id,ea_club_id,platform,ea_name) values($1,'16306','common-gen5','Wabi Sabi'),($2,'16306','common-gen5','Club sin verificar')", [target,other]);
     await db.query(`insert into private.club_tournament_entries(club_id,ea_club_id,platform,edition,organizer,tournament,played_on,source_url)

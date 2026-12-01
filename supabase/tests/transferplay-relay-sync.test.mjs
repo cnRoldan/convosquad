@@ -14,6 +14,7 @@ test('scheduled provider lease imports verified fixture IDs once into the member
   for(const [id,username] of [[user,'RelayMember'],[outsider,'RelayOutsider']])
     await db.query('insert into auth.users(id,raw_user_meta_data) values($1,$2)',[id,{username}]);
   const club=(await db.query("insert into public.clubs(name,created_by,trial_ends_at,timezone) values('Relay fixture',$1,now()+interval '7 days','Europe/Madrid') returning id",[user])).rows[0].id;
+  await db.query("insert into public.club_feature_entitlements(club_id,lineup_premium_until) select id, now()+interval '30 days' from unnest($1::uuid[]) as id",[[club]]);
   await db.query("insert into public.club_members(club_id,user_id,role) values($1,$2,'admin')",[club,user]);
   await db.query("insert into public.club_ea_links(club_id,ea_club_id,platform,ea_name) values($1,'99','common-gen5','Relay fixture')",[club]);
   const {day,at}=(await db.query("select ((now() at time zone 'Europe/Madrid')::date-1)::text as day, (((now() at time zone 'Europe/Madrid')::date-1)+time '21:20') at time zone 'Europe/Madrid' as at")).rows[0];

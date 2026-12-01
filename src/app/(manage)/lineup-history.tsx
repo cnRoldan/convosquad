@@ -1,3 +1,4 @@
+import { t } from '@/features/i18n/runtime';
 import { useCallback } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Body, Button, Card, Message, Screen } from '@/components/ui';
@@ -24,8 +25,8 @@ export default function HistoricalLineup() {
   const data = result.data;
   return <Screen>
     {result.isLoading ? <Body>Cargando alineación…</Body> : result.error ? <><Message error>{result.error}</Message><Button label="Reintentar" onPress={result.reload} /></> : data?.allowed === false ? <Card title="⭐ Funcionalidad Prémium">
-      <Body>Consultar alineaciones históricas requiere que el club tenga Prémium activo en este momento.</Body>
+      <Body>{t("Consultar alineaciones históricas requiere que el club tenga Prémium activo en este momento.")}</Body>
       <Button label="Activar Prémium" onPress={() => router.push('/premium')} />
-    </Card> : data?.snapshot ? <LineupShareCard {...data.snapshot} crestUrl={data.crestUrl} /> : <Body>No se publicó ninguna alineación para esta convocatoria.</Body>}
+    </Card> : data?.snapshot ? <LineupShareCard {...data.snapshot} crestUrl={data.crestUrl} /> : <Body>{t("No se publicó ninguna alineación para esta convocatoria.")}</Body>}
   </Screen>;
 }

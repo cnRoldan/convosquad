@@ -9,6 +9,7 @@ before(async()=>{
  db=await createTestDatabase();
  for(const [index,id] of [admin,member,outsider].entries()) await db.query('insert into auth.users(id,raw_user_meta_data) values ($1,$2)',[id,{username:'Dashboard'+index}]);
  club=(await db.query("insert into public.clubs(name,created_by,trial_ends_at) values ('Dashboard club',$1,now()+interval '30 days') returning id",[admin])).rows[0].id;
+  await db.query("insert into public.club_feature_entitlements(club_id,lineup_premium_until) select id, now()+interval '30 days' from unnest($1::uuid[]) as id",[[club]]);
  await db.query("insert into public.club_members(club_id,user_id,role) values($1,$2,'admin'),($1,$3,'player')",[club,admin,member]);
  local=(await db.query("insert into public.players(club_id,ea_id,category) values($1,'Local','attackers') returning id",[club])).rows[0].id;
  bench=(await db.query("insert into public.players(club_id,ea_id,category) values($1,'Suplente','centre_backs') returning id",[club])).rows[0].id;
