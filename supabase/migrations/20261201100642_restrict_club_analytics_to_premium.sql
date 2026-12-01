@@ -30,7 +30,7 @@ begin
  end if;
  select min(began_at) into since_time from private.ea_history_periods where club_id=p_club_id and ea_club_id=target;
  with records as (
-  select * from private.ea_history_matches where club_id=p_club_id and ea_club_id=target and (p_match_type is null or match_type=p_match_type)
+  select * from private.ea_countable_matches where club_id=p_club_id and ea_club_id=target and (p_match_type is null or match_type=p_match_type)
  ), players as (
   select m.played_at,m.updated_at,p.key as player_id,p.value as stats from records m
    cross join lateral jsonb_each(case when jsonb_typeof(m.payload->'players'->target)='object' then m.payload->'players'->target else '{}' end) p
@@ -137,7 +137,7 @@ begin
         coalesce(r.goals_for, private.ea_stat_number(coalesce(m.payload->'clubs'->m.ea_club_id->>'score',m.payload->'clubs'->m.ea_club_id->>'goals'))) as gf,
         coalesce(r.goals_against, opp.score) as ga,
         r.ea_archive_id is not null as linked
-      from private.ea_history_matches m left join results r on r.ea_archive_id=m.id
+      from private.ea_countable_matches m left join results r on r.ea_archive_id=m.id
       left join lateral (
         select case when count(*)=1 then max(private.ea_stat_number(coalesce(o.value->>'score',o.value->>'goals'))) end as score
         from jsonb_each(case when jsonb_typeof(m.payload->'clubs')='object' then m.payload->'clubs' else '{}'::jsonb end) o
@@ -147,7 +147,7 @@ begin
     ), participants as (
       select e.edition,m.platform,m.played_at,m.id,p.key as player_id,p.value as stats
       from results r join entries e on e.id=r.entry_id
-      join private.ea_history_matches m on m.id=r.ea_archive_id
+      join private.ea_countable_matches m on m.id=r.ea_archive_id
       cross join lateral jsonb_each(case when jsonb_typeof(m.payload->'players'->m.ea_club_id)='object'
         then m.payload->'players'->m.ea_club_id else '{}'::jsonb end) p
       where p.key ~ '^[1-9][0-9]{0,19}$' and (
@@ -169,7 +169,7 @@ begin
       select * from player_totals order by edition desc,appearances desc,goals desc nulls last,platform,player_id limit 50
     ), recent as (
       select e.*, coalesce((select jsonb_agg(jsonb_build_object('id',r.match_key,'opponent',r.opponent,
-        'goalsFor',r.goals_for,'goalsAgainst',r.goals_against,'sourceUrl',r.source_url,'linked',r.ea_archive_id is not null)
+        'goalsFor',r.goals_for,'goalsAgainst',r.goals_against,'sourceUrl',r.source_url,'linked',exists(select 1 from private.ea_countable_matches m where m.id=r.ea_archive_id))
         order by r.sequence) from results r where r.entry_id=e.id),'[]') as matches
       from (select * from entries order by played_on desc,id desc limit 25) e
     )
@@ -246,7 +246,7 @@ begin
       private.ea_stat_number(p.value->>'assists') as assists,
       p.value->>'pos'='goalkeeper' and private.ea_stat_number(p.value->>'secondsPlayed')>0 as played_in_goal,
       private.ea_stat_number(p.value->>'cleansheetsgk') as clean_sheet
-    from private.ea_history_matches m
+    from private.ea_countable_matches m
     cross join lateral jsonb_each(case when jsonb_typeof(m.payload->'players'->target)='object'
       then m.payload->'players'->target else '{}'::jsonb end) p
     where m.club_id=p_club_id and m.ea_club_id=target and m.platform=target_platform
