@@ -1456,5 +1456,6 @@
   "No se pudo restaurar la compra.": "Kauf konnte nicht wiederhergestellt werden.",
   "Sin datos": "Keine Daten",
   "{{name}} ha sugerido {{count}} cambio.": "{{name}} hat {{count}} Änderung vorgeschlagen.",
-  "{{name}} ha sugerido {{count}} cambios.": "{{name}} hat {{count}} Änderungen vorgeschlagen."
+  "{{name}} ha sugerido {{count}} cambios.": "{{name}} hat {{count}} Änderungen vorgeschlagen.",
+  "Jugadores": "Spieler"
 }

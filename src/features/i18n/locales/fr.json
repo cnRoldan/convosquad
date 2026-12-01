@@ -1456,5 +1456,6 @@
   "No se pudo restaurar la compra.": "Impossible de restaurer l’achat.",
   "Sin datos": "Aucune donnée",
   "{{name}} ha sugerido {{count}} cambio.": "{{name}} a suggéré {{count}} modification.",
-  "{{name}} ha sugerido {{count}} cambios.": "{{name}} a suggéré {{count}} modifications."
+  "{{name}} ha sugerido {{count}} cambios.": "{{name}} a suggéré {{count}} modifications.",
+  "Jugadores": "Joueurs"
 }
