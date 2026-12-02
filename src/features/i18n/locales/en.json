@@ -1,4 +1,9 @@
 {
+  "Fecha de la prueba": "Trial date",
+  "Los capitanes con avisos activos recibirán un recordatorio por la mañana (hora del club).": "Captains with notifications enabled will get a reminder in the morning (club time).",
+  "Quitar fecha": "Remove date",
+  "Programar fecha (opcional)": "Schedule a date (optional)",
+  "Fecha de la prueba: {{v0}}": "Trial date: {{v0}}",
   "Recortar foto": "Crop photo",
   "Arrastra la imagen para encuadrar tu foto y ajusta el zoom.": "Drag the image to frame your photo and adjust the zoom.",
   "Alejar": "Zoom out",

@@ -57,6 +57,7 @@ export function TrialSection() {
     {notice ? <Message>{notice}</Message> : null}
     {admin && contacts.error ? <><Message error>{t("No se pudieron cargar los teléfonos privados.")}</Message><Button secondary label={t("Reintentar teléfonos")} onPress={contacts.reload} /></> : null}
     {trials.data?.map(trial => <Card key={trial.id} title={trial.ea_id}>
+      {trial.scheduled_on ? <Body>{t('Fecha de la prueba: {{v0}}', { v0: new Intl.DateTimeFormat(intlLocale(), { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(trial.scheduled_on + 'T12:00:00Z')) })}</Body> : null}
       {admin && trial.notes ? <Body>{trial.notes}</Body> : null}
       <Body>{t("Desde")} {new Date(trial.created_at).toLocaleDateString(intlLocale(), { timeZone: activeClub?.timezone ?? 'Europe/Madrid' })} · {trial.status === 'active' ? t("En pruebas") : trial.status === 'withdrawn' ? t("Retirado de pruebas") : t("Incorporado a la plantilla")}</Body>
       {admin && trial.player_id ? <Button secondary label={t("Ver ficha incorporada")} onPress={() => router.push({ pathname: '/players/[id]', params: { id: trial.player_id! } })} /> : null}

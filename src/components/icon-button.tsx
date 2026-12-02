@@ -1,4 +1,4 @@
-import { Platform, Pressable, StyleSheet } from 'react-native';
+import { Platform, Pressable, StyleSheet, type ColorValue } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { colors } from '@/theme';
 
@@ -15,6 +15,9 @@ const paths = {
   forward: 'M5 12h14m-7-7 7 7-7 7',
   up: 'M12 19V5M5 12l7-7 7 7',
   down: 'M12 5v14M5 12l7 7 7-7',
+  profile: 'M20 21a8 8 0 0 0-16 0M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
+  logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
+  biometric: 'M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3m0 8v3a2 2 0 0 1-2 2h-3m-8 0H5a2 2 0 0 1-2-2v-3m5-7h.01M16 9h.01M12 9v4m-3 3a5 5 0 0 0 6 0',
   edit: 'M16 3l5 5M4 16L16 4a2.1 2.1 0 013 3L7 19l-4 1 1-4z',
   play: 'M8 5l11 7-11 7V5z',
   lock: 'M6 10h12v11H6V10zM8 10V6a4 4 0 018 0v4',
@@ -29,6 +32,14 @@ const paths = {
   unlock: 'M7 10h11v11H6V10h1zm1 0V6a4 4 0 0 1 7-2',
   trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7',
 } as const;
+
+export function IconGlyph({ icon, color }: { icon: keyof typeof paths; color: ColorValue }) {
+  const whatsapp = icon === 'whatsapp';
+  return <Svg width={whatsapp ? 24 : 20} height={whatsapp ? 24 : 20} viewBox="0 0 24 24" fill={whatsapp ? color : 'none'} stroke={whatsapp ? 'none' : color}
+    strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" {...(Platform.OS === 'web' ? { 'aria-hidden': true } : { accessible: false, accessibilityElementsHidden: true })}>
+    <Path d={paths[icon]} />
+  </Svg>;
+}
 
 export function IconButton({ icon, label, onPress, disabled = false, danger = false, muted = false, variant = 'outlined', size = 44 }: {
   icon: keyof typeof paths;
@@ -45,10 +56,7 @@ export function IconButton({ icon, label, onPress, disabled = false, danger = fa
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }}
     disabled={disabled} onPress={onPress}
     style={({ pressed }) => [styles.button, { width: size, height: size, borderRadius: Math.round(size * 0.27) }, whatsapp && styles.whatsapp, variant === 'plain' && styles.plain, (pressed || disabled) && styles.dimmed]}>
-    <Svg width={whatsapp ? 24 : 20} height={whatsapp ? 24 : 20} viewBox="0 0 24 24" fill={whatsapp ? color : 'none'} stroke={whatsapp ? 'none' : color}
-      strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" {...(Platform.OS === 'web' ? { 'aria-hidden': true } : { accessible: false, accessibilityElementsHidden: true })}>
-      <Path d={paths[icon]} />
-    </Svg>
+    <IconGlyph icon={icon} color={color} />
   </Pressable>;
 }
 

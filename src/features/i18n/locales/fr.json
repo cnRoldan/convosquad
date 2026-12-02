@@ -1,4 +1,9 @@
 {
+  "Fecha de la prueba": "Date de l’essai",
+  "Los capitanes con avisos activos recibirán un recordatorio por la mañana (hora del club).": "Les capitaines qui ont activé les notifications recevront un rappel le matin (heure du club).",
+  "Quitar fecha": "Supprimer la date",
+  "Programar fecha (opcional)": "Planifier une date (facultatif)",
+  "Fecha de la prueba: {{v0}}": "Date de l’essai : {{v0}}",
   "Recortar foto": "Recadrer la photo",
   "Arrastra la imagen para encuadrar tu foto y ajusta el zoom.": "Fais glisser l’image pour cadrer ta photo, puis ajuste le zoom.",
   "Alejar": "Dézoomer",

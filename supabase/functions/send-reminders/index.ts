@@ -12,6 +12,9 @@ Deno.serve(async request => {
     async prepare() {
       const { error } = await client.rpc('prepare_due_call_up_reminders', { p_limit: 100 });
       if (error) throw new Error('No se pudieron preparar avisos');
+      // Trial scheduling is additive; any failure must not block existing pushes.
+      const trials = await client.rpc('prepare_due_trial_reminders', { p_limit: 100 });
+      if (trials.error) console.error('Trial reminders could not be prepared');
     },
     async events() {
       const { data, error } = await client.from('push_events').select('id,club_id,call_up_id,event_key,kind,club_name_snapshot,actor_ea_id,vote_availability,lineup_draft_id,lineup_draft_title,push_deliveries!inner(state)')

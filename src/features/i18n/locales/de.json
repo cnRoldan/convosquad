@@ -1,4 +1,9 @@
 {
+  "Fecha de la prueba": "Datum des Probetrainings",
+  "Los capitanes con avisos activos recibirán un recordatorio por la mañana (hora del club).": "Kapitäne mit aktiven Benachrichtigungen erhalten morgens eine Erinnerung (Vereinszeit).",
+  "Quitar fecha": "Datum entfernen",
+  "Programar fecha (opcional)": "Datum planen (optional)",
+  "Fecha de la prueba: {{v0}}": "Datum des Probetrainings: {{v0}}",
   "Recortar foto": "Foto zuschneiden",
   "Arrastra la imagen para encuadrar tu foto y ajusta el zoom.": "Ziehe das Bild in Position und passe den Zoom an.",
   "Alejar": "Verkleinern",

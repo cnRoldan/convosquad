@@ -16,7 +16,3 @@ export function useClubPickerFlow() {
 export function clubPickerHref(pathname: PickerRoute, fromPicker = true): Href {
   return fromPicker ? { pathname, params: { picker: '1' } } : pathname;
 }
-
-export function isClubPickerScreen(segment: string | undefined) {
-  return pickerRoutes.some(path => path === `/${segment}`);
-}

@@ -9,7 +9,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors } from '@/theme';
 import { useClub } from '@/features/clubs/club-context';
-import { isClubPickerScreen, useClubPickerFlow } from '@/features/clubs/picker-navigation';
 import { clubSwipeTarget, clubTabPaths, type ClubSwipeDirection } from './club-menu-swipe';
 import { ClubSwipeExclusion, useClubSwipeExclusion } from './club-swipe-exclusion';
 import { SessionIdentity } from './session-identity';
@@ -26,8 +25,6 @@ export function Screen({ children, compact = false, wide = false, footer, onRefr
   useLanguage();
   const segments = useSegments();
   const isClubDetail = clubDetailRoutes.has(segments.at(-1) ?? '');
-  const fromPicker = useClubPickerFlow();
-  const hideSessionIdentity = isClubDetail || (fromPicker && isClubPickerScreen(segments.at(-1)));
   const hasHeader = headerShown ?? (isClubDetail || segments.some(segment => segment === '(account)' || segment === '(manage)'));
   const view = useRef<View>(null);
   const scroll = useRef<ScrollView>(null);
@@ -37,7 +34,8 @@ export function Screen({ children, compact = false, wide = false, footer, onRefr
   const focused = useIsFocused();
   const { activeClub } = useClub();
   const tab = clubTabPaths.find(path => path === `/${route.name}`);
-  const allowSwipe = clubTabSwipe && focused && segments[0] === '(club)' && Boolean(tab && activeClub);
+  const primaryClubTab = clubTabSwipe && !hasHeader && segments[0] === '(club)' && segments.at(-1) === route.name && Boolean(tab);
+  const allowSwipe = primaryClubTab && focused && Boolean(activeClub);
   const canSwipe = useCallback((direction: ClubSwipeDirection) => {
     if (!tab || menuVisible.current) return false;
     const target = clubSwipeTarget(tab, direction);
@@ -55,7 +53,7 @@ export function Screen({ children, compact = false, wide = false, footer, onRefr
   return (
     <ClubSwipeExclusion.Provider value={allowSwipe ? cancelSwipe : null}>
       <SafeAreaView ref={view} {...swipeHandlers} style={styles.safe} edges={hasHeader ? ['left', 'right'] : ['top', 'left', 'right']}>
-        {!hideSessionIdentity ? <SessionIdentity compact={compact} openMenuRef={tab === '/home' ? openClubMenu : undefined} menuVisibleRef={tab ? menuVisible : undefined} /> : null}
+        {primaryClubTab ? <SessionIdentity compact={compact} openMenuRef={tab === '/home' ? openClubMenu : undefined} menuVisibleRef={tab ? menuVisible : undefined} /> : null}
         <ScrollView ref={scroll} scrollEnabled={scrollEnabled} alwaysBounceVertical={onRefresh ? true : undefined} refreshControl={onRefresh && Platform.OS !== 'web' ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} /> : undefined} style={{ flex: 1 }} contentContainerStyle={[styles.content, fill && { flexGrow: 1 }, compact && styles.compactContent, wide && { maxWidth: 1200 }, footer ? { paddingBottom: footerHeight + 24 } : undefined]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustContentInsets={false} contentInsetAdjustmentBehavior="never" automaticallyAdjustKeyboardInsets>
           {Platform.OS === 'web' && webPullToRefresh && refreshing ? <ActivityIndicator color={colors.primary} /> : null}
           {children}

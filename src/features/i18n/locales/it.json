@@ -1,4 +1,9 @@
 {
+  "Fecha de la prueba": "Data del provino",
+  "Los capitanes con avisos activos recibirán un recordatorio por la mañana (hora del club).": "I capitani con le notifiche attive riceveranno un promemoria al mattino (ora del club).",
+  "Quitar fecha": "Rimuovi data",
+  "Programar fecha (opcional)": "Programma una data (facoltativa)",
+  "Fecha de la prueba: {{v0}}": "Data del provino: {{v0}}",
   "Recortar foto": "Ritaglia foto",
   "Arrastra la imagen para encuadrar tu foto y ajusta el zoom.": "Trascina l’immagine per inquadrare la foto e regola lo zoom.",
   "Alejar": "Riduci zoom",

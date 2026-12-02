@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Path } from 'react-native-svg';
+import { IconGlyph } from './icon-button';
 import { t, useLanguage } from '@/features/i18n/runtime';
 import { useSessionLogout } from '@/features/auth/use-session-logout';
 import { logoutErrorMessage } from '@/features/auth/logout';
@@ -85,23 +85,24 @@ export function SessionMenu({ eaId }: { eaId: string }) {
           {userId ? <Pressable accessibilityRole="menuitem" accessibilityLabel={t('Foto de perfil')} disabled={isSigningOut || closingForAction}
             style={({ pressed }) => [styles.item, pressed && styles.pressed]}
             onPress={() => dismissThen(() => { setClosingForAction(false); setAvatarEditorFor(userId); })}>
+            <IconGlyph icon="profile" color={colors.primary} />
             <Text style={styles.itemText}>{t('Foto de perfil')}</Text>
           </Pressable> : null}
           <Pressable accessibilityRole="menuitem" accessibilityLabel={t('Cambiar mi ID de EA')} disabled={isSigningOut || closingForAction}
             style={({ pressed }) => [styles.item, pressed && styles.pressed]} onPress={() => dismissThen(() => { setClosingForAction(false); router.push('/change-ea-id'); })}>
+            <IconGlyph icon="edit" color={colors.primary} />
             <Text style={styles.itemText}>{t('Cambiar mi ID de EA')}</Text>
           </Pressable>
           <Pressable accessibilityRole="menuitem" accessibilityLabel={t('Cerrar sesión')} disabled={isSigningOut || closingForAction} accessibilityState={{ disabled: isSigningOut || closingForAction, busy: isSigningOut || closingForAction }}
             style={({ pressed }) => [styles.item, pressed && styles.pressed]} onPress={() => dismissThen(() => { void leave(); })}>
-            {isSigningOut ? <ActivityIndicator size="small" color={colors.primary} /> : <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={colors.primary} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" accessible={false}>
-              <Path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
-            </Svg>}
+            <View style={styles.iconSlot} aria-hidden>{isSigningOut ? <ActivityIndicator size="small" color={colors.primary} /> : <IconGlyph icon="logout" color={colors.primary} />}</View>
             <Text style={styles.itemText}>{t('Cerrar sesión')}</Text>
           </Pressable>
-          {Platform.OS !== 'web' ? <Pressable accessibilityRole="menuitem" disabled={isSigningOut || closingForAction} style={styles.item} onPress={() => dismissThen(() => { setClosingForAction(false); router.push('/biometrics'); })}><Text style={styles.itemText}>Acceso biométrico</Text></Pressable> : null}
+          {Platform.OS !== 'web' ? <Pressable accessibilityRole="menuitem" disabled={isSigningOut || closingForAction} style={styles.item} onPress={() => dismissThen(() => { setClosingForAction(false); router.push('/biometrics'); })}><IconGlyph icon="biometric" color={colors.primary} /><Text style={styles.itemText}>Acceso biométrico</Text></Pressable> : null}
           <Pressable accessibilityRole="menuitem" accessibilityLabel={t('Eliminar mi cuenta')} disabled={isSigningOut || closingForAction}
             style={({ pressed }) => [styles.item, pressed && styles.pressed]}
             onPress={() => dismissThen(() => { setClosingForAction(false); router.push('/delete-account'); })}>
+            <IconGlyph icon="trash" color={colors.danger} />
             <Text style={[styles.itemText, styles.danger]}>{t('Eliminar mi cuenta')}</Text>
           </Pressable>
           {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
@@ -118,6 +119,7 @@ const styles = StyleSheet.create({
   overlay: { flex: 1 },
   menu: { position: 'absolute', padding: 4, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, boxShadow: '0 4px 16px rgba(0,0,0,0.25)' },
   item: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 8 },
+  iconSlot: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
   itemText: { color: colors.text, fontSize: 14, fontWeight: '600', flexShrink: 1 },
   pressed: { backgroundColor: '#243622' },
   error: { color: colors.danger, fontSize: 13, padding: 12 },

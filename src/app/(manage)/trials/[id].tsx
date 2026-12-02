@@ -2,6 +2,8 @@ import { t, useLanguage } from '@/features/i18n/runtime';
 import { useCallback, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Body, Button, DemoNotice, Field, Heading, Message, Options, Screen } from '@/components/ui';
+import { DateTimeField } from '@/components/date-time-field';
+import { clubLocalDateTime } from '@/features/call-ups/local-time';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { LoadingScreen } from '@/components/loading';
 import { useAuth } from '@/features/auth/auth-context';
@@ -33,6 +35,7 @@ function TrialEditor({ trial, initialPhone, returnToCallUp }: { trial: Tables<'c
   const { isDemo } = useAuth(); const { activeClub, refreshRoster } = useClub(); const clubId = activeClub?.id;
   const [name, setName] = useState(trial?.ea_id ?? '');
   const [phone, setPhone] = useState(initialPhone);
+  const [scheduledOn, setScheduledOn] = useState<string | null>(trial?.scheduled_on ?? null);
   const [notes, setNotes] = useState(trial?.notes ?? '');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -40,7 +43,7 @@ function TrialEditor({ trial, initialPhone, returnToCallUp }: { trial: Tables<'c
   const [promoting, setPromoting] = useState(false);
   const [category, setCategory] = useState<RosterCategory | ''>('');
   const [promotionError, setPromotionError] = useState('');
-  const dirty = Boolean(trial && (name.trim() !== trial.ea_id || notes.trim() !== (trial.notes ?? '') || phone !== initialPhone));
+  const dirty = Boolean(trial && (name.trim() !== trial.ea_id || notes.trim() !== (trial.notes ?? '') || phone !== initialPhone || scheduledOn !== (trial.scheduled_on ?? null)));
   async function save() {
     if (!clubId || busy || isDemo) return;
     if (!name.trim() || name.trim().length > 64) return setMessage(t("Introduce un nombre de hasta 64 caracteres."));
@@ -49,7 +52,7 @@ function TrialEditor({ trial, initialPhone, returnToCallUp }: { trial: Tables<'c
     catch (error) { return setMessage(error instanceof Error ? error.message : backendErrorMessage(error)); }
     setBusy(true); setMessage('');
     try {
-      const saved = await saveTrial(clubId, { name: name.trim(), notes: notes.trim() || null, phone: normalizedPhone }, trial?.id);
+      const saved = await saveTrial(clubId, { name: name.trim(), notes: notes.trim() || null, phone: normalizedPhone, scheduledOn }, trial?.id);
       if (returnToCallUp && trial) await syncTrialToCallUp(returnToCallUp, saved.id);
       refreshRoster();
       router.replace(returnToCallUp ? { pathname: '/call-up', params: { id: returnToCallUp } } : '/roster');
@@ -80,6 +83,11 @@ function TrialEditor({ trial, initialPhone, returnToCallUp }: { trial: Tables<'c
     {isDemo ? <DemoNotice /> : null}
     <Field label={t("Nombre de la prueba")} value={name} onChangeText={setName} maxLength={64} editable={!busy} />
     <PrivatePhoneField label={t("Teléfono de la prueba (solo capitanes, opcional)")} value={phone} onChangeText={setPhone} editable={!busy} />
+    {scheduledOn ? <>
+      <DateTimeField label={t('Fecha de la prueba')} value={scheduledOn} mode="date" onChange={setScheduledOn} disabled={busy || isDemo} />
+      <Body>{t('Los capitanes con avisos activos recibirán un recordatorio por la mañana (hora del club).')}</Body>
+      <Button secondary label={t('Quitar fecha')} disabled={busy || isDemo} onPress={() => setScheduledOn(null)} />
+    </> : <Button secondary label={t('Programar fecha (opcional)')} disabled={busy || isDemo} onPress={() => setScheduledOn(clubLocalDateTime(activeClub?.timezone ?? 'Europe/Madrid').date)} />}
     <Field label={t("Observaciones")} value={notes} onChangeText={setNotes} maxLength={1000} multiline editable={!busy} />
     <Body>{t("Solo los capitanes pueden ver estas observaciones.")}</Body>
     {message ? <Message error>{message}</Message> : null}

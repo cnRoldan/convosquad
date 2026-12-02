@@ -189,11 +189,11 @@ async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRos
         if (failTrialContacts) return route.fulfill({status: 400, json: {message: 'Contacts unavailable'}});
         return route.fulfill({json: trialContacts});
       }
-      if (endpoint === 'save_club_trial_with_contact') {
+      if (endpoint === 'save_scheduled_club_trial') {
         assert.equal(clubRole, 'admin');
         let trial = trials.find(row => row.id === body.p_trial_id);
         if (!trial) { trial = {id: 'trial-new', club_id: club.id, status: 'active', sort_order: trials.length, created_at: '2026-10-16T12:00:00Z'}; trials.push(trial); }
-        Object.assign(trial, {ea_id: body.p_name, notes: null});
+        Object.assign(trial, {ea_id: body.p_name, notes: null, scheduled_on: body.p_scheduled_on ?? null});
         const previousNote = trialNotes.findIndex(row => row.trial_id === trial.id);
         if (previousNote >= 0) trialNotes.splice(previousNote, 1);
         if (body.p_notes) trialNotes.push({trial_id: trial.id, notes: body.p_notes});
@@ -352,7 +352,7 @@ test('capitán designa un jugador registrado, sin avisos globales ni eliminació
   const f = await fixture({ clubRole: 'admin' });
   try {
     await f.page.goto(`${origin}/club-settings`);
-    await f.page.getByText('ID: EA-Player_9', { exact: true }).waitFor();
+    assert.equal(await f.page.getByText('ID: EA-Player_9', { exact: true }).count(),0);
     await f.page.getByRole('button', { name: 'Designar capitán a Candidate', exact: true }).waitFor();
     assert.equal(await f.page.getByRole('button', { name: 'Designar capitán a SinFicha', exact: true }).count(), 0);
     assert.equal(await f.page.getByRole('button', { name: 'Eliminar club', exact: true }).count(), 0);
@@ -785,12 +785,12 @@ test('gestionar prueba: carga teléfono privado y guarda con prefijo normalizado
     await phone.fill('666666666');
     await page.getByRole('button', {name: 'Guardar prueba', exact: true}).click();
     await page.getByText('Introduce el teléfono con prefijo internacional, por ejemplo +34 612 345 678.', {exact: true}).waitFor();
-    assert.equal(f.requests.some(r => r.endpoint === 'save_club_trial_with_contact'), false);
+    assert.equal(f.requests.some(r => r.endpoint === 'save_scheduled_club_trial'), false);
     await phone.fill('+34 612 345 678');
     await page.getByRole('button', {name: 'Guardar prueba', exact: true}).click();
     await page.getByRole('button', {name: 'WhatsApp de Prueba primera', exact: true, disabled: false}).waitFor();
-    assert.equal(f.requests.find(r => r.endpoint === 'save_club_trial_with_contact').body.p_phone, '+34612345678');
-    assert.equal(f.requests.find(r => r.endpoint === 'save_club_trial_with_contact').body.p_notes, 'Seguir observando');
+    assert.equal(f.requests.find(r => r.endpoint === 'save_scheduled_club_trial').body.p_phone, '+34612345678');
+    assert.equal(f.requests.find(r => r.endpoint === 'save_scheduled_club_trial').body.p_notes, 'Seguir observando');
     await page.getByText('Seguir observando', {exact: true}).filter({visible: true}).waitFor();
     await page.evaluate(() => { window.open = url => { window.__trialWhatsapp = String(url); return null; }; });
     await page.getByRole('button', {name: 'WhatsApp de Prueba primera', exact: true, disabled: false}).click();
@@ -853,7 +853,7 @@ test('nueva prueba admite teléfono opcional; fallo al cargar contacto impide so
     await f.page.getByLabel('Teléfono de la prueba (solo capitanes, opcional)', {exact: true}).fill('+44 7000 000000');
     await f.page.getByRole('button', {name: 'Guardar prueba', exact: true}).click();
     await f.page.getByRole('button', {name: 'WhatsApp de Nueva prueba', exact: true, disabled: false}).waitFor();
-    assert.equal(f.requests.find(r => r.endpoint === 'save_club_trial_with_contact').body.p_phone, '+447000000000');
+    assert.equal(f.requests.find(r => r.endpoint === 'save_scheduled_club_trial').body.p_phone, '+447000000000');
   } finally { await f.close(); }
   const failed = await fixture({clubRole: 'admin', rosterTrials: true, failTrialContacts: true});
   try {
@@ -861,7 +861,7 @@ test('nueva prueba admite teléfono opcional; fallo al cargar contacto impide so
     await failed.page.getByRole('button', {name: 'Editar prueba de Prueba primera', exact: true}).click();
     await failed.page.getByRole('button', {name: 'Volver a la plantilla', exact: true}).waitFor();
     assert.equal(await failed.page.getByRole('button', {name: 'Guardar prueba', exact: true}).count(), 0);
-    assert.equal(failed.requests.some(r => r.endpoint === 'save_club_trial_with_contact'), false);
+    assert.equal(failed.requests.some(r => r.endpoint === 'save_scheduled_club_trial'), false);
   } finally { await failed.close(); }
 });
 
@@ -1462,7 +1462,7 @@ test('adding a trial accepts a phone copied from WhatsApp with invisible formatt
   await page.getByLabel('Teléfono de la prueba (solo capitanes, opcional)',{exact:true}).fill('\u202a+34 612 34 56 78\u202c');
   await page.getByRole('button',{name:'Guardar prueba',exact:true}).click();
   await page.waitForURL('**/roster');
-  const request=f.requests.find(r=>r.endpoint==='save_club_trial_with_contact');assert.equal(request.body.p_phone,'+34612345678');
+  const request=f.requests.find(r=>r.endpoint==='save_scheduled_club_trial');assert.equal(request.body.p_phone,'+34612345678');
   await page.getByRole('button',{name:'WhatsApp de Prueba pegada',exact:true,disabled:false}).waitFor();
  }finally{await f.close();}
 });
@@ -1509,15 +1509,15 @@ test('public invitation keeps its context through registration without joining a
 
 test('correct EA ID from the identity menu preserves the account and refreshes the displayed login',async()=>{
  const f=await fixture({clubRole:'player',renameAccount:true});try{
-  const p=f.page;await p.goto(origin+'/clubs');await p.getByRole('button',{name:'Sesión iniciada como EA-Player_9',exact:true}).click();await p.getByRole('menuitem',{name:'Cambiar mi ID de EA',exact:true}).click();await p.waitForURL('**/change-ea-id');
+  const p=f.page;await p.goto(origin+'/home');await p.getByRole('button',{name:'Sesión iniciada como EA-Player_9',exact:true}).click();await p.getByRole('menuitem',{name:'Cambiar mi ID de EA',exact:true}).click();await p.waitForURL('**/change-ea-id');
   await p.getByLabel('Nuevo ID de EA',{exact:true}).fill('Correct_Player');await p.getByLabel('Contraseña actual',{exact:true}).fill('fixture-password');await p.getByRole('button',{name:'Guardar nuevo ID',exact:true}).click();
-  await p.getByText('ID actualizado a Correct_Player. A partir de ahora, inicia sesión con este ID y tu contraseña habitual.',{exact:true}).waitFor();await p.getByRole('button',{name:'Sesión iniciada como Correct_Player',exact:true}).waitFor();
+  await p.getByText('ID actualizado a Correct_Player. A partir de ahora, inicia sesión con este ID y tu contraseña habitual.',{exact:true}).waitFor();await p.getByRole('button',{name:'Volver',exact:true}).click();await p.waitForURL('**/home');await p.getByRole('button',{name:'Sesión iniciada como Correct_Player',exact:true}).waitFor();
   const session=await p.evaluate(()=>JSON.parse(localStorage.getItem('sb-auth-auth-token')));assert.equal(session.user.id,'00000000-0000-4000-8000-000000000901');assert.equal(session.user.email,'ea.correct_player@accounts.convosquad.invalid');assert.equal(JSON.stringify(session).includes('fixture-password'),false);assert.equal(f.requests.filter(r=>r.endpoint==='change_my_ea_id').length,1);
  }finally{await f.close();}
 });
 test('taken EA ID shows a safe error, clears the password and keeps the original account name',async()=>{
  const f=await fixture({clubRole:'player',renameAccount:true,renameError:'P4102'});try{
-  const p=f.page;await p.goto(origin+'/change-ea-id');await p.getByLabel('Nuevo ID de EA',{exact:true}).fill('Taken_Player');await p.getByLabel('Contraseña actual',{exact:true}).fill('fixture-password');await p.getByRole('button',{name:'Guardar nuevo ID',exact:true}).click();await p.getByText('Este ID de EA ya está registrado. Elige otro.',{exact:true}).waitFor();assert.equal(await p.getByLabel('Contraseña actual',{exact:true}).inputValue(),'');await p.getByRole('button',{name:'Sesión iniciada como EA-Player_9',exact:true}).waitFor();assert.equal((await p.locator('body').innerText()).includes('Private backend detail'),false);
+  const p=f.page;await p.goto(origin+'/change-ea-id');await p.getByLabel('Nuevo ID de EA',{exact:true}).fill('Taken_Player');await p.getByLabel('Contraseña actual',{exact:true}).fill('fixture-password');await p.getByRole('button',{name:'Guardar nuevo ID',exact:true}).click();await p.getByText('Este ID de EA ya está registrado. Elige otro.',{exact:true}).waitFor();assert.equal(await p.getByLabel('Contraseña actual',{exact:true}).inputValue(),'');assert.equal(await p.getByLabel('ID de EA actual',{exact:true}).inputValue(),'EA-Player_9');assert.equal((await p.locator('body').innerText()).includes('Private backend detail'),false);
  }finally{await f.close();}
 });
 
@@ -2741,8 +2741,9 @@ test('club picker flow hides identity, crest menu and language throughout its de
     assert.equal(new URL(page.url()).searchParams.get('picker'), null);
     await page.goto(origin + '/clubs');
     await button('Entrar al club').waitFor();
-    await controls[1].waitFor();
-    await controls[2].waitFor();
+    for (const control of controls) assert.equal(await control.count(),0);
+    await button('Cambiar mi ID de EA').waitFor();
+    await button('Cerrar sesión').waitFor();
   } finally { await f.close(); }
 });
 
@@ -2833,5 +2834,88 @@ for (const input of ['mouse', 'touch']) test(`own avatar crops with ${input}, sa
     assert.equal(ops('DELETE').length,1);
     assert.equal((await header.getByTestId('profile-avatar').boundingBox()).width,26);
     assert.equal((await card.getByTestId('profile-avatar').boundingBox()).width,44);
+  } finally { await f.close(); }
+});
+
+
+test('a captain can add, edit and clear the optional trial date', async()=>{
+  const f=await fixture({clubRole:'admin'});
+  const {page}=f;
+  const button = name=>page.getByRole('button',{name,exact:true});
+  const writes = ()=>f.requests.filter(r=>r.endpoint==='save_scheduled_club_trial');
+  try {
+    await page.goto(origin+'/roster');
+    await button('Añadir prueba').click();
+    await page.getByLabel('Nombre de la prueba',{exact:true}).fill('Prueba agendada');
+    assert.equal(await page.getByLabel('Fecha de la prueba',{exact:true}).count(),0);
+    await button('Programar fecha (opcional)').click();
+    await page.getByLabel('Fecha de la prueba',{exact:true}).fill('2027-04-15');
+    await button('Guardar prueba').click();
+    await page.waitForURL('**/roster');
+    await button('Editar prueba de Prueba agendada').waitFor();
+    await page.getByText(/^Fecha de la prueba:/).filter({visible:true}).last().waitFor();
+    assert.equal(writes().at(-1).body.p_scheduled_on,'2027-04-15');
+    await button('Editar prueba de Prueba agendada').click();
+    const date=page.getByLabel('Fecha de la prueba',{exact:true});
+    await date.waitFor();
+    assert.equal(await date.inputValue(),'2027-04-15');
+    await date.fill('2027-04-19');
+    await button('Guardar prueba').click();
+    await page.waitForURL('**/roster');
+    assert.equal(writes().at(-1).body.p_scheduled_on,'2027-04-19');
+    await button('Editar prueba de Prueba agendada').click();
+    await button('Quitar fecha').click();
+    await button('Guardar prueba').click();
+    await page.waitForURL('**/roster');
+    await button('Editar prueba de Prueba agendada').waitFor();
+    assert.equal('p_scheduled_on' in writes().at(-1).body,false);
+    await page.getByText(/^Fecha de la prueba:/).filter({visible:true}).last().waitFor({state:'hidden'});
+  } finally {await f.close();}
+});
+
+test('only the five club tabs display account controls, not player editing or trial forms', async()=>{
+  const f = await fixture({clubRole:'admin'});
+  const {page} = f;
+  const button = name => page.getByRole('button',{name,exact:true});
+  const controls = [button('Abrir menú del club'), button('Sesión iniciada como EA-Player_9'), button('Cambiar idioma')];
+  try {
+    await page.goto(origin+'/home');
+    for (const [label,path] of [['Inicio','home'],['Plantilla','roster'],['Convocatoria','call-up'],['Competiciones','competitions'],['Analista','analyst']]) {
+      await page.getByRole('tab',{name:label,exact:true}).click();
+      await page.waitForURL('**/'+path);
+      for (const control of controls) await control.waitFor();
+    }
+    await page.getByRole('tab',{name:'Plantilla',exact:true}).click();
+    await button('Editar Candidate').click();
+    await page.getByRole('heading',{name:'Editar ficha',exact:true}).waitFor();
+    for (const control of controls) assert.equal(await control.count(),0);
+    await button('Volver').click();
+    await page.waitForURL('**/roster');
+    await button('Añadir prueba').click();
+    await page.getByRole('heading',{name:'Añadir prueba',exact:true}).waitFor();
+    for (const control of controls) assert.equal(await control.count(),0);
+    await button('Volver').click();
+    await page.waitForURL('**/roster');
+    for (const control of controls) await control.waitFor();
+  } finally { await f.close(); }
+});
+
+test('ID menu options share an aligned icon and text column', async()=>{
+  const f = await fixture({clubRole:'admin'});
+  const {page}=f;
+  try {
+    await page.setViewportSize({width:320,height:680});
+    await page.goto(origin+'/home');
+    await page.getByRole('button',{name:'Sesión iniciada como EA-Player_9',exact:true}).click();
+    const rows = page.getByRole('menuitem');
+    await rows.first().waitFor();
+    assert.deepEqual(await rows.allTextContents(),['Foto de perfil','Cambiar mi ID de EA','Cerrar sesión','Eliminar mi cuenta']);
+    const layout = await rows.evaluateAll(items => items.map(item=>{
+      const icon=item.querySelector('svg');
+      const text=[...item.children].at(-1);
+      const ix=icon?.getBoundingClientRect(),tx=text.getBoundingClientRect();
+      return { x:ix?.x,width:ix?.width,labelX:tx.x,hidden:icon?.getAttribute('aria-hidden') };
+    }));
+    assert.ok(layout.every(row=>row.width===20 && row.hidden==='true' && row.x===layout[0].x && row.labelX===layout[0].labelX));
   } finally { await f.close(); }
 });

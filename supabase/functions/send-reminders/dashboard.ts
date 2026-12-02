@@ -10,10 +10,22 @@ const copy = {
  it: {"lineup_instruction":"Hai indicazioni per questa convocazione","instructionBody":"Il capitano ti ha lasciato delle indicazioni. Apri «Le mie indicazioni» per leggerle.","evaluation_deadline":"Ultime ore per valutare","evaluationDeadlineBody":"Valuta i giocatori della tua ultima convocazione prima che scada il tempo!","club_join_request":"Nuova richiesta di accesso","joinRequestBody":"vuole unirsi a","reviewRequests":"Controlla le richieste in attesa.","club_approved":"Richiesta accettata","admissionBody":"ti ha accettato nel suo club. Ora puoi accedere alle sue convocazioni.","evaluation":"È il momento di valutare i giocatori","evaluationBody":"Ora puoi valutare i giocatori di questa convocazione. Apri ConvoSquad per dare i tuoi voti.","cancelled":"Convocazione annullata","vote":"Nuova risposta alla tua convocazione","published":"Nuova convocazione","reminder":"Ultimo promemoria per rispondere","pending":"Conferma la tua disponibilità","lineup_review":"🗳️ Nuova formazione da valutare","lineup_suggestion":"💡 Modifica suggerita a una formazione","lineup_selected":"🎉 Complimenti, sei negli 11 titolari!","lineup_not_selected":"⚽ Formazione pubblicata","cancelledBody":"Il tuo club ha annullato questa convocazione. Non è più possibile rispondere.","publishedBody":"Tieni premuta la notifica per scegliere Disponibile, Non disponibile o Backup.","readOnly":"Il tuo club ha una convocazione. Apri ConvoSquad per consultarla.","reminderBody":"Non hai ancora risposto. Tieni premuta la notifica per scegliere Disponibile, Non disponibile o Backup.","pendingBody":"Una convocazione attende la tua risposta. Tieni premuta la notifica per rispondere.","available":"Disponibile","unavailable":"Non disponibile","backup":"Backup","player":"Un giocatore","voted":"ha risposto"},
  pt: {"lineup_instruction":"Tem indicações para esta convocatória","instructionBody":"O seu capitão deixou-lhe indicações. Abra «As minhas indicações» para as consultar.","evaluation_deadline":"Últimas horas para avaliar","evaluationDeadlineBody":"Avalie os jogadores da última convocatória antes de terminar o prazo!","club_join_request":"Novo pedido de adesão","joinRequestBody":"quer juntar-se a","reviewRequests":"Consulte os pedidos pendentes.","club_approved":"Pedido aceite","admissionBody":"aceitou a sua entrada no clube. Já pode aceder às convocatórias.","evaluation":"Está na hora de avaliar os jogadores","evaluationBody":"Já pode avaliar os jogadores desta convocatória. Abra o ConvoSquad para atribuir as suas notas.","cancelled":"Convocatória cancelada","vote":"Nova resposta à sua convocatória","published":"Nova convocatória","reminder":"Último lembrete para responder","pending":"Confirme a sua disponibilidade","lineup_review":"🗳️ Novo onze para avaliar","lineup_suggestion":"💡 Alteração sugerida num onze","lineup_selected":"🎉 Parabéns, está no onze titular!","lineup_not_selected":"⚽ Onze publicado","cancelledBody":"O seu clube cancelou esta convocatória. Já não é possível responder.","publishedBody":"Mantenha esta notificação premida para escolher Disponível, Indisponível ou Backup.","readOnly":"O seu clube tem uma convocatória. Abra o ConvoSquad para a consultar.","reminderBody":"Ainda não respondeu. Mantenha esta notificação premida para escolher Disponível, Indisponível ou Backup.","pendingBody":"Há uma convocatória à espera da sua resposta. Mantenha esta notificação premida para responder.","available":"Disponível","unavailable":"Indisponível","backup":"Backup","player":"Um jogador","voted":"respondeu"},
 } as const;
+const trialCopy = {
+  es: { title: 'Prueba programada', body: 'Recuerda que hoy tienes a {{name}} de prueba.' },
+  en: { title: 'Scheduled trial', body: 'Remember that {{name}} is on trial today.' },
+  de: { title: 'Probetraining geplant', body: 'Denk daran, dass {{name}} heute zum Probetraining kommt.' },
+  fr: { title: 'Essai prévu', body: 'Rappelle-toi que {{name}} vient faire un essai aujourd’hui.' },
+  it: { title: 'Provino programmato', body: 'Ricorda che oggi hai il provino di {{name}}.' },
+  pt: { title: 'Experiência agendada', body: 'Lembra-te de que hoje tens {{name}} à experiência.' },
+} as const;
+export function trialReminderCopy(language: string, name: string) {
+  const match = trialCopy[language === 'en' || language === 'de' || language === 'fr' || language === 'it' || language === 'pt' ? language : 'es'];
+  return { title: match.title, body: '🤔 ' + match.body.replace('{{name}}', () => name) };
+}
 export function pushCopy(language: string | null | undefined) { return copy[language === 'en' || language === 'de' || language === 'fr' || language === 'it' || language === 'pt' ? language : 'es']; }
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export type PushEventInput = { clubId: string; callUpId: string | null; eventKey: string; kind: 'published' | 'pending' | 'reminder' | 'vote' | 'cancelled' | 'evaluation' | 'evaluation_deadline' | 'club_approved' | 'club_join_request' | 'lineup_review' | 'lineup_suggestion' | 'lineup_selected' | 'lineup_not_selected' | 'lineup_instruction'; clubName?: string | null; actorEaId?: string | null; availability?: string | null; lineupDraftId?: string | null; lineupDraftTitle?: string | null };
+export type PushEventInput = { clubId: string; callUpId: string | null; eventKey: string; kind: 'published' | 'pending' | 'reminder' | 'vote' | 'cancelled' | 'evaluation' | 'evaluation_deadline' | 'club_approved' | 'club_join_request' | 'lineup_review' | 'lineup_suggestion' | 'lineup_selected' | 'lineup_not_selected' | 'lineup_instruction' | 'trial_reminder'; clubName?: string | null; actorEaId?: string | null; availability?: string | null; lineupDraftId?: string | null; lineupDraftTitle?: string | null };
 export function parsePushEvent(data: unknown): PushEventInput | null {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
   if (Object.keys(data).some(key => !['clubId','callUpId','eventKey','kind'].includes(key))) return null;
@@ -28,6 +40,11 @@ export function authorizedWorker(header: string | null, secret: string | undefin
 }
 export function pushMessage(event: PushEventInput, token: string, recipientUserId?: string | null, canVote = true, language = 'es') {
   const text = pushCopy(language);
+  if (event.kind === 'trial_reminder') return {
+    to: token, ...trialReminderCopy(language, event.actorEaId?.slice(0, 64) || text.player),
+    channelId: 'call-ups', sound: 'default', ttl: 900,
+    data: { type: 'trial_reminder', clubId: event.clubId, ...(recipientUserId ? { userId: recipientUserId } : {}) },
+  };
   if (event.kind === 'lineup_instruction') return {
     to: token, title: text.lineup_instruction, body: text.instructionBody,
     channelId: 'call-ups', sound: 'default',
@@ -67,7 +84,7 @@ export function pushMessage(event: PushEventInput, token: string, recipientUserI
   };
 }
 
-type Event = { id: string; club_id: string; call_up_id: string | null; event_key: string; kind?: 'published' | 'pending' | 'reminder' | 'vote' | 'cancelled' | 'evaluation' | 'evaluation_deadline' | 'club_approved' | 'club_join_request' | 'lineup_review' | 'lineup_suggestion' | 'lineup_selected' | 'lineup_not_selected' | 'lineup_instruction'; club_name_snapshot?: string | null; actor_ea_id?: string | null; vote_availability?: string | null; lineup_draft_id?: string | null; lineup_draft_title?: string | null };
+type Event = { id: string; club_id: string; call_up_id: string | null; event_key: string; kind?: 'published' | 'pending' | 'reminder' | 'vote' | 'cancelled' | 'evaluation' | 'evaluation_deadline' | 'club_approved' | 'club_join_request' | 'lineup_review' | 'lineup_suggestion' | 'lineup_selected' | 'lineup_not_selected' | 'lineup_instruction' | 'trial_reminder'; club_name_snapshot?: string | null; actor_ea_id?: string | null; vote_availability?: string | null; lineup_draft_id?: string | null; lineup_draft_title?: string | null };
 type Delivery = { id: string; token_snapshot: string; user_id?: string | null; can_vote?: boolean; preferred_language?: string | null };
 type State = 'sent' | 'failed' | 'unknown';
 export type ReminderStore = {
@@ -114,6 +131,9 @@ Deno.serve(async request => {
     async prepare() {
       const { error } = await client.rpc('prepare_due_call_up_reminders', { p_limit: 100 });
       if (error) throw new Error('No se pudieron preparar avisos');
+      // Trial scheduling is additive; any failure must not block existing pushes.
+      const trials = await client.rpc('prepare_due_trial_reminders', { p_limit: 100 });
+      if (trials.error) console.error('Trial reminders could not be prepared');
     },
     async events() {
       const { data, error } = await client.from('push_events').select('id,club_id,call_up_id,event_key,kind,club_name_snapshot,actor_ea_id,vote_availability,lineup_draft_id,lineup_draft_title,push_deliveries!inner(state)')

@@ -9,12 +9,13 @@ export async function listTrials(clubId: string, all = false, includePrivateNote
   const notes = unwrap(await requireSupabase().from('club_trial_notes').select('trial_id,notes').eq('club_id', clubId));
   return trials.map(trial => ({ ...trial, notes: notes.find(note => note.trial_id === trial.id)?.notes ?? null }));
 }
-export async function saveTrial(clubId: string, input: { name: string; notes: string | null; phone: string | null }, id?: string) {
-  return unwrap(await requireSupabase().rpc('save_club_trial_with_contact', {
+export async function saveTrial(clubId: string, input: { name: string; notes: string | null; phone: string | null; scheduledOn: string | null }, id?: string) {
+  return unwrap(await requireSupabase().rpc('save_scheduled_club_trial', {
     p_club_id: clubId, p_name: input.name,
     ...(input.notes ? { p_notes: input.notes } : {}),
     ...(input.phone ? { p_phone: input.phone } : {}),
     ...(id ? { p_trial_id: id } : {}),
+    ...(input.scheduledOn ? { p_scheduled_on: input.scheduledOn } : {}),
   }).single());
 }
 export async function withdrawTrial(id: string) { return unwrap(await requireSupabase().rpc('withdraw_trial', { p_trial_id: id }).single()); }

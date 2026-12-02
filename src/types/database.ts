@@ -784,6 +784,7 @@ export type Database = {
           created_at: string;
           incorporated_at: string | null;
           resolved_at: string | null;
+          scheduled_on: string | null;
         };
         Insert: {
           id?: string;
@@ -798,6 +799,7 @@ export type Database = {
           created_at?: string;
           incorporated_at?: string | null;
           resolved_at?: string | null;
+          scheduled_on?: string | null;
         };
         Update: {
           id?: string;
@@ -812,6 +814,7 @@ export type Database = {
           created_at?: string;
           incorporated_at?: string | null;
           resolved_at?: string | null;
+          scheduled_on?: string | null;
         };
         Relationships: [
           { foreignKeyName: 'club_trials_club_id_fkey'; columns: ["club_id"]; isOneToOne: false; referencedRelation: 'clubs'; referencedColumns: ["id"]; },
@@ -2209,6 +2212,17 @@ export type Database = {
           p_notes?: string;
           p_phone?: string;
           p_trial_id?: string;
+        };
+        Returns: Database['public']['Tables']['club_trials']['Row'][];
+      };
+      save_scheduled_club_trial: {
+        Args: {
+          p_club_id: string;
+          p_name: string;
+          p_notes?: string;
+          p_phone?: string;
+          p_trial_id?: string;
+          p_scheduled_on?: string;
         };
         Returns: Database['public']['Tables']['club_trials']['Row'][];
       };

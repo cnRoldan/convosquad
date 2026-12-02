@@ -80,3 +80,30 @@ test('solicitud entrante usa nombres reales e idioma del capitán, sin botones d
  await dispatchReminders({async prepare(){},async events(){return [{id:'e',club_id:'club',call_up_id:null,event_key:'club-join-request:r',kind:'club_join_request',club_name_snapshot:'Wabi Sabi',actor_ea_id:'NuevoEA'}]},async claim(){return [{id:'d',token_snapshot:'token',user_id:'captain',can_vote:false,preferred_language:'en'}]},async finish(){}},async messages=>{captured=messages[0];return {data:[{status:'ok',id:'ticket'}]}});
  assert.equal(captured.body,'NuevoEA wants to join Wabi Sabi. Review the pending requests.');
 });
+
+test('trial notice is captain-scoped, expires quickly and never includes private details or voting', async()=>{
+  const trial = { clubId:'club',callUpId:null,eventKey:'trial:today',kind:'trial_reminder',actorEaId:'Una Prueba',notes:'private note',phone:'private phone' };
+  const titles = new Set();
+  for (const language of ['es','en','de','fr','it','pt']) {
+    const message = pushMessage(trial,'token','captain',true,language);
+    assert.equal(message.ttl,900);
+    assert.equal('categoryId' in message,false);
+    assert.deepEqual(message.data,{type:'trial_reminder',clubId:'club',userId:'captain'});
+    assert.match(message.body,/^🤔 .*Una Prueba/);
+    assert.equal(JSON.stringify(message).includes('private'),false);
+    if(language==='es') assert.equal(message.body,'🤔 Recuerda que hoy tienes a Una Prueba de prueba.');
+    titles.add(message.title);
+  }
+  assert.equal(titles.size,6);
+  let pending = true, attempts = 0;
+  const store = {
+    async prepare(){},
+    async events(){return [{id:'e',club_id:'club',call_up_id:null,event_key:'trial:today',kind:'trial_reminder',actor_ea_id:'Una Prueba'}];},
+    async claim(){if(!pending)return [];pending=false;return [{id:'d',token_snapshot:'token',user_id:'captain',preferred_language:'es',can_vote:false}];},
+    async finish(id,state){assert.equal(id,'d');assert.equal(state,'unknown');},
+  };
+  const send = async messages=>{attempts++;assert.equal(messages[0].ttl,900);throw Error('ambiguous');};
+  assert.equal((await dispatchReminders(store,send)).unknown,1);
+  assert.equal((await dispatchReminders(store,send)).attempted,0);
+  assert.equal(attempts,1);
+});
