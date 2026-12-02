@@ -1977,6 +1977,64 @@ test('club drawer has one outlined crest button with a tappable menu glyph at 32
   } finally {await f.close();}
 });
 
+test('club drawer opens from an edge swipe but ignores vertical, short and interior drags', async () => {
+  const f = await fixture({clubRole:'player',hasTouch:true});
+  const {page} = f;
+  try {
+    await page.setViewportSize({width:320,height:680});
+    await page.goto(origin+'/home');
+    const trigger=page.getByRole('button',{name:'Abrir menú del club',exact:true});
+    const drawer=page.getByRole('dialog',{name:'Menú del club',exact:true});
+    await trigger.waitFor();
+    for (const gesture of [{x:18,y:240,dx:4,dy:118},{x:85,y:240,dx:111,dy:4},{x:18,y:240,dx:42,dy:4}]) {
+      await swipeTouch(page,gesture);
+      assert.equal(await trigger.getAttribute('aria-expanded'),'false');
+    }
+    await swipeTouch(page,{x:18,y:240,dx:112,dy:6});
+    await drawer.waitFor();
+    await drawer.getByRole('button',{name:'Cerrar menú del club',exact:true}).click();
+    await drawer.waitFor({state:'hidden'});
+    await page.getByRole('tab',{name:'Plantilla',exact:true}).click();
+    await page.waitForURL('**/roster');
+    await swipeTouch(page,{x:18,y:240,dx:112,dy:6});
+    await drawer.waitFor();
+    await drawer.getByRole('button',{name:'Capitanes',exact:true}).click();
+    await page.waitForURL('**/club-settings');
+    await swipeTouch(page,{x:18,y:240,dx:112,dy:6});
+    assert.equal(await drawer.count(),0,'no drawer gesture in nested screens');
+    await page.getByRole('button',{name:'Volver',exact:true}).click();
+    await page.waitForURL('**/roster');
+  } finally { await f.close(); }
+});
+
+test('club drawer updates the captain badge when a request arrives and removes it when resolved', async () => {
+  const f=await fixture({clubRole:'admin'});
+  const {page}=f;
+  try {
+    await page.goto(origin+'/home');
+    const trigger=page.getByRole('button',{name:'Abrir menú del club',exact:true});
+    await trigger.click();
+    const drawer=page.getByTestId('club-side-menu');
+    const empty=drawer.getByRole('button',{name:'Solicitudes pendientes',exact:true});
+    await empty.waitFor();
+    const request={id:'00000000-0000-4000-8000-000000000922',club_id:f.club.id,user_id:'00000000-0000-4000-8000-000000000925',status:'pending',created_at:new Date().toISOString()};
+    f.joinRequests.push(request);
+    f.emitRequest('INSERT',request);
+    const pending=drawer.getByRole('button',{name:'Solicitudes pendientes, 1 pendientes de revisión',exact:true});
+    await pending.waitFor();
+    assert.match(await pending.innerText(),/1$/);
+    request.status='approved';
+    f.emitRequest('UPDATE',request);
+    await empty.waitFor();
+    await drawer.getByRole('button',{name:'Cerrar menú del club',exact:true}).click();
+    await drawer.waitFor({state:'hidden'});
+    // No realtime event: opening the drawer itself refreshes the captain's list.
+    request.status='pending';
+    await trigger.click();
+    await pending.waitFor();
+  } finally { await f.close(); }
+});
+
 test('club drawer slides horizontally, dims the backdrop, and restores focus after dismissal', async () => {
   const f = await fixture({ clubRole: 'player' });
   const { page } = f;

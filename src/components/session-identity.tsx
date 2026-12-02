@@ -1,3 +1,4 @@
+import type { RefObject } from 'react';
 import { useLanguage } from '@/features/i18n/runtime';
 import { LanguageSelector } from '@/features/i18n/language-selector';
 import { useSegments } from 'expo-router';
@@ -8,7 +9,7 @@ import { useClub } from '@/features/clubs/club-context';
 import { eaIdPattern } from '@/features/auth/ea-account';
 import { SessionMenu } from './session-menu';
 
-export function SessionIdentity({ compact }: { compact: boolean }) {
+export function SessionIdentity({ compact, openMenuRef }: { compact: boolean; openMenuRef?: RefObject<(() => void) | null> | undefined }) {
   useLanguage();
   const { session, isDemo } = useAuth();
   const segments = useSegments();
@@ -17,7 +18,7 @@ export function SessionIdentity({ compact }: { compact: boolean }) {
   const eaId = accountEaId ?? (typeof username === 'string' && eaIdPattern.test(username) ? username : null);
   if (!session || isDemo || !eaId) return null;
   return <View style={[styles.row, compact && styles.compact]}>
-    <View>{activeClub && segments.some(segment => segment === '(club)' || segment === '(manage)') ? <ClubMenu key={activeClub.id} clubId={activeClub.id} crest={activeClub.crestPath} name={activeClub.name} /> : null}</View>
+    <View>{activeClub && segments.some(segment => segment === '(club)' || segment === '(manage)') ? <ClubMenu key={activeClub.id} clubId={activeClub.id} crest={activeClub.crestPath} name={activeClub.name} openMenuRef={openMenuRef} /> : null}</View>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 }}><SessionMenu eaId={eaId} /><LanguageSelector /></View>
   </View>;
 }

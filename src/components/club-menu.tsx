@@ -1,5 +1,5 @@
 import { router, usePathname, type Href } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { AccessibilityInfo, Animated, Easing, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ClubCrest } from '@/features/clubs/club-crest';
@@ -17,10 +17,10 @@ import { AppVersion } from './app-version';
 const panelMaxWidth = 340;
 const panelGutter = 24;
 const clubTabs = ['/home', '/roster', '/call-up', '/competitions', '/analyst'] as const;
-export function ClubMenu({ clubId, name, crest }: { clubId: string; name: string; crest: string | null | undefined }) {
+export function ClubMenu({ clubId, name, crest, openMenuRef }: { clubId: string; name: string; crest: string | null | undefined; openMenuRef?: RefObject<(() => void) | null> | undefined }) {
   useLanguage();
   const { currentMembership, activeClub } = useClub();
-  const { incoming } = useRequests();
+  const { incoming, refresh: refreshRequests } = useRequests();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -85,12 +85,19 @@ export function ClubMenu({ clubId, name, crest }: { clubId: string; name: string
       if (finished) complete?.();
     });
   }, [progress]);
-  const openMenu = () => {
+  const openMenu = useCallback(() => {
+    if (visible || navigating) return;
+    if (admin) refreshRequests();
     closing.current = false;
     progress.setValue(reduceMotion.current ? 1 : 0);
     setOpen(true);
     setVisible(true);
-  };
+  }, [admin, navigating, progress, refreshRequests, visible]);
+  useEffect(() => {
+    if (!openMenuRef) return;
+    openMenuRef.current = openMenu;
+    return () => { if (openMenuRef.current === openMenu) openMenuRef.current = null; };
+  }, [openMenu, openMenuRef]);
   const close = useCallback(() => {
     if (closing.current) return;
     closing.current = true;
