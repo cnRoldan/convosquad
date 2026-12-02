@@ -1132,7 +1132,7 @@ test('navegación móvil: rendimiento vuelve al club sin perder sesión y hay re
   const {page}=f; await page.goto(`${origin}/home`);
   await page.getByRole('button',{name:'Abrir menú del club',exact:true}).click();await page.getByRole('button',{name:'Valoraciones y rendimiento',exact:true}).click();
   await page.waitForURL('**/performance');
-  await page.getByRole('button',{name:'Volver al club',exact:true}).first().click();
+  await page.getByRole('button',{name:'Volver',exact:true}).click();
   await page.waitForURL('**/home');
   await page.getByRole('button',{name:'Ver plantilla',exact:true}).waitFor();
   assert.equal(f.requests.filter(r=>r.endpoint==='logout').length,0);
