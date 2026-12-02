@@ -86,8 +86,13 @@ export default function HomeScreen() {
           <Button label={t("Ver convocatoria")} onPress={() => router.navigate({ pathname: '/call-up', params: { id: upcomingCallUp.id } })} />
         </> : !rosterPending && !rosterError ? <Body>{t("Todavía no hay convocatorias.")}</Body> : null}
       </Card>
-      {ratingsEnabled && !rosterPending && ratingCall && ratingWindowOpen(ratingCall, clock) ? <Button secondary
-        label={t('Valorar rendimiento de jugadores')} onPress={() => router.push({ pathname: '/call-up-ratings', params: { id: ratingCall.id } })} /> : null}
+      {ratingsEnabled && !rosterPending && ratingCall && ratingWindowOpen(ratingCall, clock) ? (
+        <Card title={t('Valoración de jugadores')}
+          subtitle={t('Convocatoria · {{v0}}', { v0: formatCallUpStart(ratingCall.starts_at, ratingCall.timezone) })}>
+          <Body>{t('Aún estás a tiempo de valorar a tus jugadores.')}</Body>
+          <Button secondary label={t('Valorar jugadores')} onPress={() => router.push({ pathname: '/call-up-ratings', params: { id: ratingCall.id } })} />
+        </Card>
+      ) : null}
       {admin && !hasCurrentCallUp && !rosterPending && !rosterError ? <Button secondary label={t("Crear convocatoria")} onPress={() => router.push('/create-call-up')} /> : null}
       {clubId && !isDemo ? <><DashboardClubLink clubId={clubId} admin={admin} /><DashboardClubRecords clubId={clubId} /></> : null}
       {currentMembership?.role === 'player' && !isDemo ? <Button secondary label={t("Abandonar club")} disabled={leaving} onPress={() => { setLeaveError(''); setConfirmingLeave(true); }} /> : null}
