@@ -2746,8 +2746,8 @@ test('club picker flow hides identity, crest menu and language throughout its de
   } finally { await f.close(); }
 });
 
-test('own avatar previews, saves, appears next to EA ID and on roster, then removes',async()=>{
-  const f = await fixture({clubRole:'admin'});
+for (const input of ['mouse', 'touch']) test(`own avatar crops with ${input}, saves in header and roster, then removes`,async()=>{
+  const f = await fixture({clubRole:'admin', hasTouch: input === 'touch'});
   const {page} = f;
   const button = name => page.getByRole('button',{name, exact:true});
   const header = button('Sesión iniciada como EA-Player_9');
@@ -2766,15 +2766,35 @@ test('own avatar previews, saves, appears next to EA ID and on roster, then remo
     assert.equal(before.width,26);
     assert.ok(before.x > (await header.getByText('ID: EA-Player_9',{exact:true}).boundingBox()).x);
     const png = await page.evaluate(() => {
-      const canvas = document.createElement('canvas'); canvas.width=300; canvas.height=160;
-      const ctx = canvas.getContext('2d'); ctx.fillStyle = '#db6774'; ctx.fillRect(0,0,300,160);
+      const canvas = document.createElement('canvas'); canvas.width=600; canvas.height=320;
+      const ctx = canvas.getContext('2d'); ctx.fillStyle = '#db6774'; ctx.fillRect(0,0,600,320); ctx.fillStyle = '#1644dd'; ctx.fillRect(390,0,210,320);
       return canvas.toDataURL('image/png').split(',')[1];
     });
     await open();
     const choose = page.waitForEvent('filechooser');
     await button('Elegir foto').click();
     await (await choose).setFiles({name:'avatar.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
-    await button('Guardar').waitFor();
+    const frame = page.getByTestId('avatar-crop-frame');
+    await frame.waitFor();
+    assert.equal(ops('POST').length,0);
+    await button('Cancelar').click();
+    assert.equal(await frame.count(),0);
+    assert.equal(await button('Guardar').isDisabled(),true);
+    const chooseAgain = page.waitForEvent('filechooser');
+    await button('Elegir foto').click();
+    await (await chooseAgain).setFiles({name:'avatar.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+    await frame.waitFor();
+    await button('Acercar').click();
+    await button('Acercar').click();
+    const box = await frame.boundingBox();
+    if (input === 'touch') await swipeTouch(page, { x:box.x+box.width*.85, y:box.y+box.height*.5, dx:-box.width*.75, dy:0 });
+    else {
+      await page.mouse.move(box.x+box.width*.85,box.y+box.height*.5);
+      await page.mouse.down();
+      await page.mouse.move(box.x+box.width*.1,box.y+box.height*.5,{steps:10});
+      await page.mouse.up();
+    }
+    await button('Usar recorte').click();
     await photo(page).waitFor();
     assert.equal(ops('POST').length,0);
     await button('Guardar').click();
@@ -2792,6 +2812,13 @@ test('own avatar previews, saves, appears next to EA ID and on roster, then remo
       return [img.width,img.height];
     },sent.jpeg_base64);
     assert.deepEqual(size,[128,128]);
+    const pixel = await page.evaluate(async data => {
+      const img = new Image(); img.src = 'data:image/jpeg;base64,'+data; await img.decode();
+      const canvas = document.createElement('canvas'); canvas.width=128; canvas.height=128;
+      const ctx = canvas.getContext('2d'); ctx.drawImage(img,0,0);
+      return Array.from(ctx.getImageData(64,64,1,1).data);
+    },sent.jpeg_base64);
+    assert.ok(pixel[2] > 170 && pixel[0] < 65, 'the saved crop contains the far-right blue region, not the original center');
     assert.ok(ops('GET').some(op=>op.filter.includes(',')), 'one roster query contains multiple member IDs');
     await open();
     await button('Quitar foto').click();

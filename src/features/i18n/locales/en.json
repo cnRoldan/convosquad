@@ -1,4 +1,10 @@
 {
+  "Recortar foto": "Crop photo",
+  "Arrastra la imagen para encuadrar tu foto y ajusta el zoom.": "Drag the image to frame your photo and adjust the zoom.",
+  "Alejar": "Zoom out",
+  "Acercar": "Zoom in",
+  "Usar recorte": "Use crop",
+  "No se pudo recortar la foto. Prueba con otra imagen.": "Could not crop the photo. Try a different image.",
   "Foto de perfil": "Profile photo",
   "Solo tú y los miembros de tus clubes pueden ver tu foto. Puedes quitarla en cualquier momento.": "Only you and members of your clubs can see your photo. You can remove it at any time.",
   "Elegir foto": "Choose photo",

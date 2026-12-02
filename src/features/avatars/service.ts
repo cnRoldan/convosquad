@@ -1,4 +1,5 @@
 import { requireSupabase } from '@/lib/supabase';
+import { frameCrop, type AvatarSource, type CropPose } from './crop-geometry';
 
 const avatarPixels = 128;
 const maxEncodedLength = 32_768;
@@ -12,7 +13,7 @@ export function avatarUri(jpeg: string | null | undefined): string | null {
   return jpeg && isAvatar(jpeg) ? `data:image/jpeg;base64,${jpeg}` : null;
 }
 
-export async function pickProfileAvatar(): Promise<string | null> {
+export async function pickProfileAvatar(): Promise<AvatarSource | null> {
   const picker = await import('expo-image-picker');
   const result = await picker.launchImageLibraryAsync({
     mediaTypes: ['images'], allowsEditing: false, quality: 1,
@@ -20,13 +21,17 @@ export async function pickProfileAvatar(): Promise<string | null> {
   });
   const image = result.assets?.[0];
   if (result.canceled || !image) return null;
-  const edge = Math.min(image.width, image.height);
-  if (!Number.isInteger(edge) || edge <= 0) throw new Error('Invalid image dimensions');
+  if (![image.width, image.height].every(n => Number.isInteger(n) && n > 0)) throw new Error('Invalid image dimensions');
+  return { uri: image.uri, width: image.width, height: image.height };
+}
+
+export async function renderProfileAvatar(source: AvatarSource, pose: CropPose): Promise<string> {
   const { ImageManipulator, SaveFormat } = await import('expo-image-manipulator');
-  const context = ImageManipulator.manipulate(image.uri);
+  const box = frameCrop(source, pose);
+  const context = ImageManipulator.manipulate(source.uri);
   try {
-    context.crop({ originX: Math.floor((image.width - edge) / 2), originY: Math.floor((image.height - edge) / 2), width: edge, height: edge });
-    if (edge > avatarPixels) context.resize({ width: avatarPixels, height: avatarPixels });
+    context.crop(box);
+    if (box.width > avatarPixels) context.resize({ width: avatarPixels, height: avatarPixels });
     const rendered = await context.renderAsync();
     try {
       for (const compress of [0.72, 0.5]) {

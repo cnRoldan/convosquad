@@ -3,24 +3,34 @@ import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, View } f
 import { Body, Button, Card, Message } from '@/components/ui';
 import { t, useLanguage } from '@/features/i18n/runtime';
 import { ProfileAvatar } from './profile-avatar';
-import { pickProfileAvatar, saveProfileAvatar } from './service';
+import { pickProfileAvatar, renderProfileAvatar, saveProfileAvatar } from './service';
+import { AvatarCrop } from './avatar-crop';
+import type { AvatarSource, CropPose } from './crop-geometry';
 
 export function AvatarEditor({ userId, name, existing, close }: { userId: string; name: string; existing: string | undefined; close: () => void }) {
   useLanguage();
   const [draft, setDraft] = useState<string | null | undefined>(undefined);
+  const [source, setSource] = useState<AvatarSource | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const current = draft === undefined ? existing : draft;
-  function dismiss() { if (!lock.current) close(); }
+  function dismiss() { if (!lock.current) { if (source) { setSource(null); setError(''); } else close(); } }
 
   async function choose() {
     if (lock.current) return;
     lock.current = true; setBusy(true); setError('');
     try {
       const chosen = await pickProfileAvatar();
-      if (chosen) setDraft(chosen);
+      if (chosen) setSource(chosen);
     } catch { setError(t('No se pudo leer la imagen. Revisa el acceso a tus fotos o prueba con una imagen PNG o JPG.')); }
+    finally { lock.current = false; setBusy(false); }
+  }
+  async function applyCrop(pose: CropPose) {
+    if (lock.current || !source) return;
+    lock.current = true; setBusy(true); setError('');
+    try { setDraft(await renderProfileAvatar(source, pose)); setSource(null); }
+    catch { setError(t('No se pudo recortar la foto. Prueba con otra imagen.')); }
     finally { lock.current = false; setBusy(false); }
   }
   async function save() {
@@ -35,7 +45,7 @@ export function AvatarEditor({ userId, name, existing, close }: { userId: string
     <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.center}>
         <View accessibilityViewIsModal style={styles.panel}>
-          <Card title={t('Foto de perfil')}>
+          {source ? <AvatarCrop source={source} busy={busy} error={error} cancel={dismiss} accept={pose => { void applyCrop(pose); }} /> : <Card title={t('Foto de perfil')}>
             <View style={styles.avatar}><ProfileAvatar name={name} jpeg={current} size={96} /></View>
             <Body>{t('Solo tú y los miembros de tus clubes pueden ver tu foto. Puedes quitarla en cualquier momento.')}</Body>
             {error ? <Message error>{error}</Message> : null}
@@ -43,7 +53,7 @@ export function AvatarEditor({ userId, name, existing, close }: { userId: string
             {current ? <Button secondary label={t('Quitar foto')} disabled={busy} onPress={() => { setError(''); setDraft(null); }} /> : null}
             <Button label={t(busy ? 'Un momento…' : 'Guardar')} disabled={busy || draft === undefined} onPress={() => { void save(); }} />
             <Button secondary label={t('Cancelar')} disabled={busy} onPress={dismiss} />
-          </Card>
+          </Card>}
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

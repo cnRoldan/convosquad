@@ -1,4 +1,10 @@
 {
+  "Recortar foto": "Recadrer la photo",
+  "Arrastra la imagen para encuadrar tu foto y ajusta el zoom.": "Fais glisser l’image pour cadrer ta photo, puis ajuste le zoom.",
+  "Alejar": "Dézoomer",
+  "Acercar": "Zoomer",
+  "Usar recorte": "Utiliser ce cadrage",
+  "No se pudo recortar la foto. Prueba con otra imagen.": "Impossible de recadrer la photo. Essaie une autre image.",
   "Foto de perfil": "Photo de profil",
   "Solo tú y los miembros de tus clubes pueden ver tu foto. Puedes quitarla en cualquier momento.": "Seuls toi et les membres de tes clubs pouvez voir ta photo. Tu peux la supprimer à tout moment.",
   "Elegir foto": "Choisir une photo",
