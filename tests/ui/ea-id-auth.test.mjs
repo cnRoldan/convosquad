@@ -288,7 +288,7 @@ async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRos
     if (['clubs', 'club_members', 'search_clubs', 'join_requests', 'club_directory'].includes(endpoint)) return route.fulfill({ json: [] });
     throw new Error(`Unexpected fixture endpoint: ${endpoint}`);
   });
-  return { page, requests, players, joinRequests, emitRequest, crestFixture: transparentPng, async close() { assert.deepEqual(errors, []); await context.close(); } };
+  return { page, requests, players, club, joinRequests, emitRequest, crestFixture: transparentPng, async close() { assert.deepEqual(errors, []); await context.close(); } };
 }
 
 test('registro móvil: dos campos, sesión inmediata y navegación a clubes sin confirmar correo', async () => {
@@ -521,7 +521,7 @@ test('escudo PNG se selecciona, se convierte sin perder alfa y aparece junto al 
     const imageBox = await cardImage.boundingBox(); const nameBox = await page.getByText('Club de prueba', {exact: true}).boundingBox();
     assert.ok(imageBox.x > nameBox.x);
     await page.getByRole('button', {name: 'Entrar al club', exact: true}).click();
-    const headerImage = page.getByRole('img', {name: 'Escudo de Club de prueba', exact: true}); await headerImage.waitFor();
+    const headerImage = page.getByRole('button', {name: 'Abrir menú del club', exact: true}).locator('img'); await headerImage.waitFor();
     const headerBox = await headerImage.boundingBox(); assert.equal(headerBox.width, 32); assert.ok(headerBox.x < 60);
   } finally { await f.close(); }
 });
@@ -543,7 +543,7 @@ test('crear club con escudo permite reintentar una subida fallida sin duplicar e
     await page.waitForURL('**/home');
     assert.equal(f.requests.filter(request => request.endpoint === 'create_club').length, 1);
     assert.equal(f.requests.filter(request => request.endpoint === 'crest-upload').length, 2);
-    await page.getByRole('img', {name: 'Escudo de Club con escudo', exact: true}).waitFor();
+    await page.getByRole('button', {name: 'Abrir menú del club', exact: true}).locator('img').waitFor();
   } finally { await f.close(); }
 });
 
@@ -691,10 +691,10 @@ test('escudos reutilizan URL al navegar y se invalidan al guardar una sustituci�
   await page.getByRole('button',{name:'Guardar escudo',exact:true}).click();await page.getByText('Escudo actualizado.',{exact:true}).waitFor();
   await page.getByRole('img',{name:/Club de prueba/}).last().waitFor();
   const signedBefore=f.requests.filter(r=>r.endpoint==='crest-sign').length;
-  await page.goBack();await page.getByRole('img',{name:/Club de prueba/}).waitFor();
+  await page.goBack();await page.getByRole('button',{name:'Abrir menú del club',exact:true}).locator('img').waitFor();
   await page.getByRole('button',{name:'Cambiar idioma',exact:true}).click();
   await page.getByRole('radio',{name:'English',exact:true}).click();
-  await page.getByRole('tab',{name:'Roster',exact:true}).click();await page.getByRole('img',{name:/Club de prueba/}).waitFor();
+  await page.getByRole('tab',{name:'Roster',exact:true}).click();await page.getByRole('button',{name:'Open club menu',exact:true}).locator('img').waitFor();
   assert.equal(f.requests.filter(r=>r.endpoint==='crest-sign').length,signedBefore);
  }finally{await f.close();}
 });
@@ -1946,6 +1946,35 @@ test('club drawer moves admin shortcuts out of Inicio and opens Playoffs from Es
     await page.getByRole('button',{name:'Volver',exact:true}).first().click();
     await page.waitForURL('**/home');
   } finally { await f.close(); }
+});
+
+test('club drawer has one outlined crest button with a tappable menu glyph at 320px', async () => {
+  const f = await fixture({clubRole:'player',hasTouch:true});
+  const {page} = f;
+  try {
+    await page.setViewportSize({width:320,height:680});
+    // Exercise a club with a signed crest in addition to the fallback in the other drawer tests.
+    f.club.crest_path=`${f.club.id}/crest.png`;
+    await page.goto(origin+'/home');
+    const trigger=page.getByRole('button',{name:'Abrir menú del club',exact:true});
+    const glyph=trigger.locator('svg');
+    await glyph.waitFor();
+    await trigger.locator('img').waitFor();
+    assert.equal(await trigger.count(),1);
+    assert.equal(await trigger.getByRole('img').count(),0,'decorative children do not get a separate accessible name');
+    assert.equal(await trigger.getAttribute('aria-expanded'),'false');
+    assert.equal(await trigger.evaluate(node=>getComputedStyle(node).borderTopWidth),'1px');
+    assert.ok((await trigger.boundingBox()).height>=44);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    const icon=await glyph.boundingBox();
+    await page.touchscreen.tap(icon.x+icon.width/2,icon.y+icon.height/2);
+    const drawer=page.getByRole('dialog',{name:'Menú del club',exact:true});
+    await drawer.waitFor();
+    assert.equal(await page.locator('[aria-label="Abrir menú del club"]').getAttribute('aria-expanded'),'true');
+    await drawer.getByRole('button',{name:'Cerrar menú del club',exact:true}).click();
+    await drawer.waitFor({state:'hidden'});
+    assert.equal(await trigger.getAttribute('aria-expanded'),'false');
+  } finally {await f.close();}
 });
 
 test('club drawer slides horizontally, dims the backdrop, and restores focus after dismissal', async () => {

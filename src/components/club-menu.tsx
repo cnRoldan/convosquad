@@ -11,6 +11,7 @@ import { requireSupabase } from '@/lib/supabase';
 import { colors } from '@/theme';
 import { DismissedMenuAction } from './dismissed-menu-action';
 import { IconButton } from './icon-button';
+import { NavigationIcon } from './navigation-icon';
 import { AppVersion } from './app-version';
 
 const panelMaxWidth = 340;
@@ -133,9 +134,12 @@ export function ClubMenu({ clubId, name, crest }: { clubId: string; name: string
   const triggerDisabled = navigating || (visible && !open);
   return <>
     <Pressable ref={trigger} accessibilityRole="button" accessibilityLabel={t('Abrir menú del club')}
-      accessibilityState={{ expanded: open, disabled: triggerDisabled }} disabled={triggerDisabled} onPress={openMenu}
+      aria-expanded={open} accessibilityState={{ expanded: open, disabled: triggerDisabled }} disabled={triggerDisabled} onPress={openMenu}
       style={({ pressed }) => [styles.trigger, pressed && styles.pressed]}>
-      <ClubCrest path={crest} name={name} size={32} fallback={crestPlaceholder} />
+      <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.triggerContent}>
+        <ClubCrest path={crest} name={name} size={32} fallback={crestPlaceholder} />
+        <NavigationIcon name="menu" color={colors.primary} size={17} />
+      </View>
     </Pressable>
     <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent
       animationType="none" onShow={() => { if (!closing.current) move(1); }}
@@ -175,7 +179,8 @@ export function ClubMenu({ clubId, name, crest }: { clubId: string; name: string
   </>;
 }
 const styles = StyleSheet.create({
-  trigger: { minWidth: 44, minHeight: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  trigger: { minWidth: 44, minHeight: 44, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
+  triggerContent: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   initials: { color: colors.primary, fontWeight: '800', fontSize: 13, backgroundColor: colors.background, padding: 6, borderRadius: 8, overflow: 'hidden' },
   overlay: { flex: 1, flexDirection: 'row', overflow: 'hidden' },
   scrim: { backgroundColor: 'rgba(0,0,0,0.62)' },
