@@ -18,6 +18,7 @@ import { MyPlayerNotice } from '@/features/players/my-player-notice';
 import { listRosterNotificationStatus } from '@/features/notifications/roster-status';
 import { RosterNotificationBadge } from '@/features/notifications/roster-status-badge';
 import { RosterHelpers } from '@/features/lineups/roster-helpers';
+import { useProfileAvatars } from '@/features/avatars/use-profile-avatars';
 export default function RosterScreen() {
   useLanguage();
   const { activeClub, currentMembership, roster, rosterVersion, rosterLoading, notice, refreshRoster } = useClub();
@@ -33,6 +34,7 @@ export default function RosterScreen() {
   const [busy, setBusy] = useState(false); const [message, setMessage] = useState('');
   const load = useCallback(() => clubId ? listPlayers(clubId) : Promise.resolve([]), [clubId]);
   const result = useResource(`players:${session?.user.id}:${clubId}:${admin}:${rosterVersion}`, load, Boolean(session && clubId) && !isDemo);
+  const avatarRows = useProfileAvatars(isDemo ? undefined : session?.user.id, clubId ?? '', result.data?.filter(player => player.is_active).map(player => player.user_id) ?? []);
   const loadNotifications = useCallback(() => clubId ? listRosterNotificationStatus(clubId) : Promise.resolve([]), [clubId]);
   const notifications = useResource(`roster-notifications:${session?.user.id}:${clubId}:${admin}:${rosterVersion}`, loadNotifications, Boolean(session && clubId && admin) && !isDemo);
   const reloadNotifications = notifications.reload;
@@ -53,7 +55,7 @@ export default function RosterScreen() {
     catch (error) { setMessage(backendErrorMessage(error)); result.reload(); }
     finally { setBusy(false); }
   }
-  function refresh() { result.reload(); notifications.reload(); refreshRoster(); }
+  function refresh() { result.reload(); notifications.reload(); avatarRows.reload(); refreshRoster(); }
   return <Screen onRefresh={!isDemo && clubId ? refresh : undefined} refreshing={result.isLoading || rosterLoading}>
     <Heading title={t("La plantilla")} subtitle={activeClub?.name ?? t("Tu club")} />
     <MyPlayerNotice />
@@ -77,7 +79,7 @@ export default function RosterScreen() {
       const group = displayed.filter(player => player.category === category);
       return <Card key={category} title={t(categoryLabels[category])}>
         {category === 'backups' ? <Body>{t("Miembros habituales de la plantilla. Su categoría no determina su respuesta a una convocatoria.")}</Body> : null}
-        {group.map((player, index) => <PlayerCard key={player.id} player={player}
+        {group.map((player, index) => <PlayerCard key={player.id} player={player} avatar={player.userId ? avatarRows.data?.[player.userId] : undefined}
           notificationBadge={admin && !isDemo ? <RosterNotificationBadge key={`${scope}:${player.id}`} name={player.eaId} value={notifications.data?.find(value => value.player_id === player.id)} /> : undefined}
           {...(admin ? { actions: {
             first: index === 0, last: index === group.length - 1,

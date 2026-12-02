@@ -11,7 +11,8 @@
       "title": "2. Conta e acesso",
       "paragraphs": [
         "Tratamos o ID de jogador que introduz, um identificador interno de conta, o idioma e as datas de registo e acesso. A palavra-passe é enviada ao serviço de autenticação do Supabase através de uma ligação encriptada e guardada de forma protegida como hash; não é guardada como texto legível nas tabelas da aplicação.",
-        "O registo atual não pede um endereço de correio eletrónico real: gera um identificador técnico a partir do ID de jogador. Não acedemos à sua conta da Electronic Arts nem recebemos a sua palavra-passe da EA. Se contactar o suporte, receberemos o seu endereço de correio eletrónico e as informações que enviar."
+        "O registo atual não pede um endereço de correio eletrónico real: gera um identificador técnico a partir do ID de jogador. Não acedemos à sua conta da Electronic Arts nem recebemos a sua palavra-passe da EA. Se contactar o suporte, receberemos o seu endereço de correio eletrónico e as informações que enviar.",
+        "Podes adicionar uma foto de perfil opcional. É guardada como miniatura e só tu e os membros ativos dos teus clubes a podem ver. Podes substituí-la ou removê-la no menu do teu ID. Ao eliminares a conta, a foto também é eliminada."
       ]
     },
     {

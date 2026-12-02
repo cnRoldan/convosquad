@@ -86,6 +86,7 @@ async function fixture({ width = 390, role = 'player', empty = false, status = '
     if (url.origin === origin) return route.continue();
     if (url.hostname !== 'auth.example.test') { unexpected.push(url.hostname); return route.abort(); }
     const endpoint = url.pathname.split('/').at(-1);
+    if (endpoint === 'profile_avatars' && request.method() === 'GET') return route.fulfill({json:[]});
     if(endpoint === 'list_player_link_requests') return route.fulfill({json:[]});
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204 });
     if (request.method() !== 'GET') {

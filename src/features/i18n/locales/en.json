@@ -1,4 +1,9 @@
 {
+  "Foto de perfil": "Profile photo",
+  "Solo tú y los miembros de tus clubes pueden ver tu foto. Puedes quitarla en cualquier momento.": "Only you and members of your clubs can see your photo. You can remove it at any time.",
+  "Elegir foto": "Choose photo",
+  "Quitar foto": "Remove photo",
+  "No se pudo actualizar la foto de perfil. Inténtalo de nuevo.": "Could not update your profile photo. Try again.",
   "AAAA-MM-DD": "YYYY-MM-DD",
   "ATACANTES": "FORWARDS",
   "AYUDAS": "GUESTS",

@@ -3,7 +3,7 @@ import pt from './locales/pt.json' with { type: 'json' };
 import type { Language } from '../i18n/runtime';
 
 export const privacyContact = 'convosquad.soporte@gmail.com';
-export const privacyUpdatedAt = '2026-11-28';
+export const privacyUpdatedAt = '2026-12-02';
 export const privacyController = 'Claudio Roldán Ramos';
 
 type Policy = { intro: string; sections: { title: string; paragraphs: string[] }[]; providerLinks: { label: string; href: `https://${string}` }[] };
@@ -31,6 +31,7 @@ export const privacyPolicies: Record<Language, Policy> = {
       { title: '2. Cuenta y acceso', paragraphs: [
         'Tratamos el ID de jugador que introduces, un identificador interno de cuenta, tu idioma y las fechas de alta y acceso. La contraseña se envía al servicio de autenticación de Supabase mediante conexión cifrada y se almacena de forma protegida mediante hash; no se guarda como texto legible en las tablas de la app.',
         'El registro actual no pide un correo electrónico real: genera un identificador técnico a partir del ID de jugador. No accedemos a tu cuenta de Electronic Arts ni recibimos tu contraseña de EA. Si contactas con soporte, recibiremos el correo y la información que nos envíes.',
+        "Puedes añadir una foto de perfil opcional. Se guarda como miniatura y solo pueden verla tú y los miembros activos de tus clubes. Puedes sustituirla o quitarla desde el menú de tu ID. Si eliminas tu cuenta, también se elimina la foto.",
       ] },
       { title: '3. Datos de clubes y jugadores', paragraphs: [
         'Guardamos los nombres, descripciones, escudos y zonas horarias de los clubes; sus miembros, roles, solicitudes e invitaciones; los identificadores de jugadores, dorsales y posiciones; y las convocatorias, votos de disponibilidad y decisiones mantenidas. Los capitanes pueden añadir nombres de ayudas o pruebas, un teléfono opcional y observaciones. Estos datos pueden referirse a personas que no tienen cuenta.',
@@ -87,6 +88,7 @@ export const privacyPolicies: Record<Language, Policy> = {
       { title: '2. Account and sign-in', paragraphs: [
         'We process the player ID you enter, an internal account identifier, your language and registration and sign-in dates. Your password is transmitted to Supabase authentication over an encrypted connection and stored securely as a hash, not as readable text in the app’s tables.',
         'Current registration does not request a real email address: it generates a technical identifier from your player ID. We do not access your Electronic Arts account or receive your EA password. If you contact support, we receive your email address and the information you send.',
+        "You can add an optional profile photo. It is saved as a thumbnail and only you and active members of your clubs can view it. Use your ID menu to replace or remove it. Deleting your account also deletes the photo.",
       ] },
       { title: '3. Club and player data', paragraphs: [
         'We store club names, descriptions, crests and time zones; memberships, roles, requests and invitations; player identifiers, shirt numbers and positions; and call-ups, availability votes and retained decisions. Captains can add helper or trial player names, an optional phone number and notes. This information may concern people without an account.',
@@ -143,6 +145,7 @@ export const privacyPolicies: Record<Language, Policy> = {
       { title: '2. Konto und Anmeldung', paragraphs: [
         'Wir verarbeiten die eingegebene Spieler-ID, eine interne Kontokennung, deine Sprache sowie Registrierungs- und Anmeldedaten. Das Passwort wird verschlüsselt an den Authentifizierungsdienst von Supabase übertragen und als geschützter Hash gespeichert, nicht als lesbarer Text in den Tabellen der App.',
         'Die aktuelle Registrierung fragt keine echte E-Mail-Adresse ab, sondern erzeugt eine technische Kennung aus der Spieler-ID. Wir greifen weder auf dein Electronic-Arts-Konto zu noch erhalten wir dein EA-Passwort. Bei einer Supportanfrage erhalten wir deine E-Mail-Adresse und die mitgesendeten Informationen.',
+        "Du kannst ein optionales Profilfoto hinzufügen. Es wird als Miniatur gespeichert und ist nur für dich und aktive Mitglieder deiner Clubs sichtbar. Du kannst es über das ID-Menü ändern oder entfernen. Wenn du dein Konto löschst, wird auch das Foto gelöscht.",
       ] },
       { title: '3. Club- und Spielerdaten', paragraphs: [
         'Gespeichert werden Clubnamen, Beschreibungen, Wappen und Zeitzonen; Mitgliedschaften, Rollen, Anfragen und Einladungen; Spielerkennungen, Rückennummern und Positionen sowie Aufgebote, Verfügbarkeitsstimmen und beibehaltene Entscheidungen. Kapitäne können Namen von Aushilfen oder Testspielern, eine optionale Telefonnummer und Notizen hinzufügen. Diese Angaben können auch Personen ohne Konto betreffen.',
@@ -199,6 +202,7 @@ export const privacyPolicies: Record<Language, Policy> = {
       { title: '2. Compte et connexion', paragraphs: [
         'Nous traitons l’identifiant de joueur saisi, un identifiant interne de compte, ta langue et les dates d’inscription et de connexion. Le mot de passe est transmis au service d’authentification Supabase par une connexion chiffrée et stocké sous forme de hachage sécurisé, jamais en texte lisible dans les tables de l’application.',
         'L’inscription actuelle ne demande pas d’adresse électronique réelle : elle génère un identifiant technique à partir de l’identifiant de joueur. Nous n’accédons pas à ton compte Electronic Arts et ne recevons pas ton mot de passe EA. Si tu contactes le support, nous recevons ton adresse électronique et les informations envoyées.',
+        "Tu peux ajouter une photo de profil facultative. Elle est enregistrée en miniature et seuls toi et les membres actifs de tes clubs pouvez la consulter. Tu peux la remplacer ou la supprimer dans le menu de ton identifiant. La suppression de ton compte supprime aussi la photo.",
       ] },
       { title: '3. Données des clubs et des joueurs', paragraphs: [
         'Nous conservons les noms, descriptions, écussons et fuseaux horaires des clubs ; les membres, rôles, demandes et invitations ; les identifiants de joueurs, numéros et postes ; ainsi que les convocations, votes de disponibilité et décisions conservées. Les capitaines peuvent ajouter les noms de renforts ou de joueurs à l’essai, un téléphone facultatif et des observations. Ces données peuvent concerner des personnes sans compte.',

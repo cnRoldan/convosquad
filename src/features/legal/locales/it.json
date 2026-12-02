@@ -11,7 +11,8 @@
       "title": "2. Account e accesso",
       "paragraphs": [
         "Trattiamo l’ID giocatore che inserisci, un identificatore interno dell’account, la lingua e le date di registrazione e accesso. La password viene trasmessa al servizio di autenticazione di Supabase tramite una connessione cifrata e conservata in modo protetto come hash; non viene salvata come testo leggibile nelle tabelle dell’app.",
-        "La registrazione attuale non richiede un indirizzo email reale: genera un identificatore tecnico a partire dall’ID giocatore. Non accediamo al tuo account Electronic Arts e non riceviamo la tua password EA. Se contatti l’assistenza, riceviamo il tuo indirizzo email e le informazioni che ci invii."
+        "La registrazione attuale non richiede un indirizzo email reale: genera un identificatore tecnico a partire dall’ID giocatore. Non accediamo al tuo account Electronic Arts e non riceviamo la tua password EA. Se contatti l’assistenza, riceviamo il tuo indirizzo email e le informazioni che ci invii.",
+        "Puoi aggiungere una foto del profilo facoltativa. Viene salvata come miniatura e possono vederla solo tu e i membri attivi dei tuoi club. Puoi sostituirla o rimuoverla dal menu del tuo ID. Se elimini il tuo account, viene eliminata anche la foto."
       ]
     },
     {

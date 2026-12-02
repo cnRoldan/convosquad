@@ -7,6 +7,10 @@ import { t, useLanguage } from '@/features/i18n/runtime';
 import { useSessionLogout } from '@/features/auth/use-session-logout';
 import { logoutErrorMessage } from '@/features/auth/logout';
 import { colors } from '@/theme';
+import { useAuth } from '@/features/auth/auth-context';
+import { ProfileAvatar } from '@/features/avatars/profile-avatar';
+import { AvatarEditor } from '@/features/avatars/avatar-editor';
+import { useProfileAvatars } from '@/features/avatars/use-profile-avatars';
 import { DismissedMenuAction } from './dismissed-menu-action';
 
 export function SessionMenu({ eaId }: { eaId: string }) {
@@ -15,6 +19,10 @@ export function SessionMenu({ eaId }: { eaId: string }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { logout, isSigningOut } = useSessionLogout();
+  const userId = useAuth().session?.user.id;
+  const avatars = useProfileAvatars(userId, 'session', [userId ?? null]);
+  const avatar = userId ? avatars.data?.[userId] : undefined;
+  const [avatarEditorFor, setAvatarEditorFor] = useState<string | null>(null);
   const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [closingForAction, setClosingForAction] = useState(false);
@@ -39,7 +47,7 @@ export function SessionMenu({ eaId }: { eaId: string }) {
     setError('');
     trigger.current?.measureInWindow((x, y, triggerWidth, triggerHeight) => {
       setAnchor({
-        top: Math.max(insets.top + 8, Math.min(y + triggerHeight + 6, height - insets.bottom - 240)),
+        top: Math.max(insets.top + 8, Math.min(y + triggerHeight + 6, height - insets.bottom - 288)),
         right: Math.max(16, Math.min(width - x - triggerWidth, width - menuWidth - 16)),
       });
       setMenuOpen(true);
@@ -68,11 +76,17 @@ export function SessionMenu({ eaId }: { eaId: string }) {
       accessibilityState={{ expanded: menuOpen, disabled: isSigningOut || closingForAction }} disabled={isSigningOut || closingForAction}
       onPress={open} style={({ pressed }) => [styles.badge, pressed && styles.pressed]}>
       <Text numberOfLines={1} ellipsizeMode="tail" style={styles.identity}>ID: {eaId}</Text>
+      <ProfileAvatar name={eaId} jpeg={avatar} size={26} />
     </Pressable>
     <Modal visible={menuOpen} transparent animationType={Platform.OS === 'android' && closingForAction ? 'none' : 'fade'} statusBarTranslucent navigationBarTranslucent onRequestClose={close} onDismiss={() => dismissal.current.dismissed()}>
       <View style={styles.overlay} accessibilityViewIsModal onAccessibilityEscape={close}>
         <Pressable accessibilityRole="button" accessibilityLabel={t('Cerrar')} style={StyleSheet.absoluteFill} onPress={close} />
         <View accessibilityRole="menu" style={[styles.menu, { width: menuWidth, top: anchor?.top, right: anchor?.right }]}>
+          {userId ? <Pressable accessibilityRole="menuitem" accessibilityLabel={t('Foto de perfil')} disabled={isSigningOut || closingForAction}
+            style={({ pressed }) => [styles.item, pressed && styles.pressed]}
+            onPress={() => dismissThen(() => { setClosingForAction(false); setAvatarEditorFor(userId); })}>
+            <Text style={styles.itemText}>{t('Foto de perfil')}</Text>
+          </Pressable> : null}
           <Pressable accessibilityRole="menuitem" accessibilityLabel={t('Cambiar mi ID de EA')} disabled={isSigningOut || closingForAction}
             style={({ pressed }) => [styles.item, pressed && styles.pressed]} onPress={() => dismissThen(() => { setClosingForAction(false); router.push('/change-ea-id'); })}>
             <Text style={styles.itemText}>{t('Cambiar mi ID de EA')}</Text>
@@ -94,12 +108,13 @@ export function SessionMenu({ eaId }: { eaId: string }) {
         </View>
       </View>
     </Modal>
+    {userId && avatarEditorFor === userId ? <AvatarEditor key={userId} userId={userId} name={eaId} existing={avatar} close={() => setAvatarEditorFor(null)} /> : null}
   </>;
 }
 
 const styles = StyleSheet.create({
-  badge: { maxWidth: '85%', flexShrink: 1, minHeight: 44, justifyContent: 'center', backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6 },
-  identity: { color: colors.primary, fontSize: 13, fontWeight: '600' },
+  badge: { maxWidth: '85%', flexShrink: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 7, justifyContent: 'center', backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 6 },
+  identity: { minWidth: 0, flexShrink: 1, color: colors.primary, fontSize: 13, fontWeight: '600' },
   overlay: { flex: 1 },
   menu: { position: 'absolute', padding: 4, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, boxShadow: '0 4px 16px rgba(0,0,0,0.25)' },
   item: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 8 },

@@ -1223,6 +1223,14 @@ export type Database = {
           { foreignKeyName: 'players_club_id_user_id_fkey'; columns: ["club_id","user_id"]; isOneToOne: true; referencedRelation: 'club_members'; referencedColumns: ["club_id","user_id"]; },
         ];
       };
+      profile_avatars: {
+        Row: { user_id: string; jpeg_base64: string };
+        Insert: { user_id: string; jpeg_base64: string };
+        Update: { user_id?: string; jpeg_base64?: string };
+        Relationships: [
+          { foreignKeyName: 'profile_avatars_user_id_fkey'; columns: ["user_id"]; isOneToOne: true; referencedRelation: 'profiles'; referencedColumns: ["id"]; },
+        ];
+      };
       profiles: {
         Row: {
           id: string;

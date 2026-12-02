@@ -85,6 +85,7 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
     const request = route.request(), url = new URL(request.url()), endpoint = url.pathname.split('/').at(-1);
     if (url.origin === origin) return route.continue();
     if (url.hostname !== 'auth.example.test') { unexpected.push(url.hostname); return route.abort(); }
+    if (endpoint === 'profile_avatars' && request.method() === 'GET') return route.fulfill({json:[]});
     if(url.pathname.includes('/storage/v1/object/')) {
       if(request.method()==='GET') {
         await new Promise(resolve=>setTimeout(resolve,250));
@@ -936,6 +937,15 @@ test('only captains see notification warnings and can open their reason', async(
  const captain=await fixture({route:'/roster',notificationStatus:'denied'});
  try {
   const warning=captain.page.getByRole('button',{name:'Notificaciones de Selu: Permisos de notificaciones bloqueados',exact:true});
+  await warning.waitFor();
+  const edit = captain.page.getByRole('button',{name:'Editar Selu',exact:true});
+  const trash = captain.page.getByRole('button',{name:'Quitar de la plantilla a Selu',exact:true});
+  const badgeBox=await warning.boundingBox(), editBox=await edit.boundingBox(), trashBox=await trash.boundingBox();
+  assert.equal(badgeBox.y,editBox.y);
+  assert.equal(badgeBox.y,trashBox.y);
+  assert.ok(badgeBox.x>trashBox.x);
+  const card = captain.page.getByText('Selu',{exact:true}).locator('../..');
+  assert.equal((await card.getByTestId('profile-avatar').boundingBox()).width,44);
   await warning.click();
   await captain.page.getByText('Los permisos están bloqueados en un dispositivo comprobado recientemente y no consta otro dispositivo habilitado.',{exact:true}).waitFor();
   await captain.page.getByRole('button',{name:'Cerrar',exact:true}).click();

@@ -82,6 +82,7 @@ async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRos
     availability: ratingAvailability[index], responded_at: matchAt, auto_response: false}));
   const ratings = seedRatings ? ratingPlayers.map((entry,index)=>({call_up_player_id:entry.id,call_up_id:ratingCall.id,club_id:club.id,player_id:entry.source_player_id,player_name:entry.ea_id_snapshot,score:index?4:8,not_selected:false,updated_at:matchAt})) : [];
   let accountName = 'EA-Player_9';
+  const avatars = new Map();
   let preferredLanguage = profileLanguage;
   let recurringRule = null;
   let voteNotifications = true;
@@ -103,6 +104,15 @@ async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRos
     }
     const endpoint = url.pathname.split('/').at(-1); const body = req.postData() ? req.postDataJSON() : null;
     requests.push({ endpoint, body, ...(endpoint === 'logout' ? { scope: url.searchParams.get('scope') } : {}) });
+    if (endpoint === 'profile_avatars') {
+      const filter = url.searchParams.get('user_id');
+      requests.push({ endpoint: 'avatar-operation', method: req.method(), filter, body });
+      if (req.method() === 'GET') return route.fulfill({ json: [...avatars].flatMap(([id, jpeg_base64]) =>
+        filter.includes(id) ? [{user_id:id,jpeg_base64}] : []) });
+      if (req.method() === 'POST') { assert.equal(body.user_id,userId); avatars.set(userId,body.jpeg_base64); }
+      else { assert.equal(req.method(),'DELETE'); assert.equal(filter,`eq.${userId}`); avatars.delete(userId); }
+      return route.fulfill({status: req.method() === 'POST' ? 201 : 204});
+    }
     if (endpoint === 'read_club_ea_link') return route.fulfill({json:null});
     if (endpoint === 'read_club_dashboard_records') return route.fulfill({json:{since:null,leaders:{},goalkeepers:[],callRank:[]}});
     if (endpoint === 'read_club_vpg_awards') return route.fulfill({json:[]});
@@ -2733,5 +2743,68 @@ test('club picker flow hides identity, crest menu and language throughout its de
     await button('Entrar al club').waitFor();
     await controls[1].waitFor();
     await controls[2].waitFor();
+  } finally { await f.close(); }
+});
+
+test('own avatar previews, saves, appears next to EA ID and on roster, then removes',async()=>{
+  const f = await fixture({clubRole:'admin'});
+  const {page} = f;
+  const button = name => page.getByRole('button',{name, exact:true});
+  const header = button('Sesión iniciada como EA-Player_9');
+  const photo = scope => scope.locator('img[src^="data:image/jpeg;base64,"]');
+  const open = async () => {
+    await header.click();
+    await page.getByRole('menuitem',{name:'Foto de perfil',exact:true}).click();
+    await button('Elegir foto').waitFor();
+  };
+  const ops = (method) => f.requests.filter(x=>x.endpoint==='avatar-operation' && x.method===method);
+  try {
+    await page.goto(origin+'/roster');
+    await header.waitFor();
+    await page.getByTestId('profile-avatar').nth(1).waitFor();
+    const before = await header.getByTestId('profile-avatar').boundingBox();
+    assert.equal(before.width,26);
+    assert.ok(before.x > (await header.getByText('ID: EA-Player_9',{exact:true}).boundingBox()).x);
+    const png = await page.evaluate(() => {
+      const canvas = document.createElement('canvas'); canvas.width=300; canvas.height=160;
+      const ctx = canvas.getContext('2d'); ctx.fillStyle = '#db6774'; ctx.fillRect(0,0,300,160);
+      return canvas.toDataURL('image/png').split(',')[1];
+    });
+    await open();
+    const choose = page.waitForEvent('filechooser');
+    await button('Elegir foto').click();
+    await (await choose).setFiles({name:'avatar.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+    await button('Guardar').waitFor();
+    await photo(page).waitFor();
+    assert.equal(ops('POST').length,0);
+    await button('Guardar').click();
+    await photo(header).waitFor();
+    const card = page.getByText('EA-Player_9',{exact:true}).first().locator('../..');
+    await photo(card).waitFor();
+    const top = await header.getByTestId('profile-avatar').boundingBox();
+    const roster = await card.getByTestId('profile-avatar').boundingBox();
+    assert.equal(top.width,26); assert.equal(roster.width,44);
+    const [{body: sent}] = ops('POST');
+    assert.ok(sent.jpeg_base64.length < 32768);
+    assert.equal(Buffer.from(sent.jpeg_base64,'base64').subarray(0,3).toString('hex'),'ffd8ff');
+    const size = await page.evaluate(async data => {
+      const img = new Image(); img.src = 'data:image/jpeg;base64,'+data; await img.decode();
+      return [img.width,img.height];
+    },sent.jpeg_base64);
+    assert.deepEqual(size,[128,128]);
+    assert.ok(ops('GET').some(op=>op.filter.includes(',')), 'one roster query contains multiple member IDs');
+    await open();
+    await button('Quitar foto').click();
+    await button('Cancelar').click();
+    assert.equal(ops('DELETE').length,0);
+    await photo(header).waitFor();
+    await open();
+    await button('Quitar foto').click();
+    await button('Guardar').click();
+    await photo(header).waitFor({state:'hidden'});
+    await photo(card).waitFor({state:'hidden'});
+    assert.equal(ops('DELETE').length,1);
+    assert.equal((await header.getByTestId('profile-avatar').boundingBox()).width,26);
+    assert.equal((await card.getByTestId('profile-avatar').boundingBox()).width,44);
   } finally { await f.close(); }
 });
