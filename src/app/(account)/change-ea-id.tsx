@@ -1,3 +1,4 @@
+import { clubPickerHref, useClubPickerFlow } from '@/features/clubs/picker-navigation';
 import { useRef, useState } from 'react';
 import { Redirect, router } from 'expo-router';
 import { Body, Button, Field, Heading, Message, Screen } from '@/components/ui';
@@ -18,6 +19,7 @@ export default function ChangeEaIdScreen() {
   return <ChangeEaIdForm key={session.user.id} userId={session.user.id} currentEaId={name} />;
 }
 function ChangeEaIdForm({ userId, currentEaId }: { userId: string; currentEaId: string }) {
+  const fromPicker = useClubPickerFlow();
   useLanguage();
   const { reloadClubs } = useClub();
   const [newEaId, setNewEaId] = useState('');
@@ -52,6 +54,6 @@ function ChangeEaIdForm({ userId, currentEaId }: { userId: string; currentEaId: 
       {message ? <Message error>{message}</Message> : null}
       <Button label={busy ? t('Guardando…') : t('Guardar nuevo ID')} disabled={busy || !password || !eaIdPattern.test(newEaId.trim()) || newEaId.trim() === currentEaId} onPress={() => { void submit(); }} />
     </>}
-    <Button secondary label={t('Volver a mis clubes')} disabled={busy} onPress={() => router.replace('/clubs')} />
+    <Button secondary label={t('Volver a mis clubes')} disabled={busy} onPress={() => router.replace(clubPickerHref('/clubs', fromPicker))} />
   </Screen>;
 }

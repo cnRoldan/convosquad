@@ -1,3 +1,4 @@
+import { clubPickerHref, useClubPickerFlow } from '@/features/clubs/picker-navigation';
 import { t, useLanguage } from '@/features/i18n/runtime';
 import { useState } from 'react';
 import { router } from 'expo-router';
@@ -10,6 +11,7 @@ import { backendErrorMessage } from '@/lib/backend-result';
 
 const statuses = { pending: 'Pendiente de revisión', approved: 'Aprobada', rejected: 'Rechazada' } as const;
 export default function MyRequestsScreen() {
+  const fromPicker = useClubPickerFlow();
   useLanguage();
   const { isDemo } = useAuth();
   const { reloadClubs, ownMemberships } = useClub();
@@ -34,6 +36,6 @@ export default function MyRequestsScreen() {
     </Card>)}
     {!requests.isLoading && !requests.error && !requests.outgoing.length ? <Body>{t("No tienes solicitudes.")}</Body> : null}
     <Button secondary label={t("Actualizar solicitudes")} disabled={isDemo || requests.isLoading} onPress={requests.refresh} />
-    <Button secondary label={t("Buscar clubes")} onPress={() => router.push('/search-clubs')} />
+    <Button secondary label={t("Buscar clubes")} onPress={() => router.push(clubPickerHref('/search-clubs', fromPicker))} />
   </Screen>;
 }

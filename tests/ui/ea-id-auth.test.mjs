@@ -2650,3 +2650,88 @@ for (const state of ['premium', 'free', 'error']) {
     } finally { grant(); await f.close(); }
   });
 }
+
+test('club picker flow hides identity, crest menu and language throughout its destinations', async () => {
+  const f = await fixture({ clubRole: 'admin' });
+  const { page } = f;
+  const button = name => page.getByRole('button', { name, exact: true });
+  const controls = [button('Abrir menú del club'), page.getByRole('button', { name: /^Sesión iniciada como / }), button('Cambiar idioma')];
+  const clean = async () => {
+    assert.equal(new URL(page.url()).searchParams.get('picker'), '1');
+    for (const control of controls) assert.equal(await control.count(), 0);
+  };
+  const at = (pathname, picker = true) => page.waitForURL(url => url.pathname === pathname && (!picker || url.searchParams.get('picker') === '1'));
+  const back = async () => { await button('Volver').click(); };
+  try {
+    await page.setViewportSize({ width: 320, height: 740 });
+    await page.goto(origin + '/home');
+    for (const control of controls) await control.waitFor();
+    await controls[0].click();
+    await page.getByRole('dialog', { name: 'Menú del club', exact: true }).getByRole('button', { name: 'Cambiar de club', exact: true }).click();
+    await at('/clubs');
+    await button('Entrar al club').waitFor();
+    await clean();
+
+    await button('Buscar clubes').click();
+    await at('/search-clubs');
+    await button('Buscar').waitFor();
+    await clean();
+    await button('Ver mis solicitudes').click();
+    await at('/my-requests');
+    await button('Buscar clubes').waitFor();
+    await clean();
+    await back();
+    await at('/search-clubs');
+    await button('Buscar').waitFor();
+    await clean();
+    await back();
+    await at('/clubs');
+
+    for (const [label, pathname, heading] of [
+      ['Crear un club', '/create-club', 'Tu propio vestuario'],
+      ['Notificaciones', '/notifications', 'Notificaciones'],
+      ['Cambiar mi ID de EA', '/change-ea-id', 'Cambiar mi ID de EA'],
+      ['Cambiar mi contraseña', '/change-password', 'Cambiar mi contraseña'],
+    ]) {
+      await button(label).click();
+      await at(pathname);
+      await page.getByRole('heading', { name: heading, exact: true }).last().waitFor();
+      await clean();
+      await back();
+      await at('/clubs');
+    }
+
+    await button('Política de privacidad').click();
+    await at('/privacy');
+    await page.getByRole('link', { name: 'Eliminar mi cuenta', exact: true }).waitFor();
+    await clean();
+    await page.getByRole('link', { name: 'Eliminar mi cuenta', exact: true }).click();
+    await at('/delete-account');
+    await page.getByRole('heading', { name: 'Eliminar mi cuenta', exact: true }).waitFor();
+    await clean();
+    await button('Volver a mis clubes').click();
+    await at('/clubs');
+    await clean();
+
+    await page.evaluate(() => sessionStorage.setItem('convosquad:pending-invite', JSON.stringify({
+      clubId: '00000000-0000-4000-8000-000000000903', token: 'a'.repeat(64), savedAt: Date.now(),
+    })));
+    await page.reload();
+    await button('Continuar invitación').click();
+    await at('/invite');
+    await button('Abrir mi club').waitFor();
+    await clean();
+    await button('Cancelar').click();
+    await at('/clubs');
+    await clean();
+
+    await button('Entrar al club').click();
+    await at('/home', false);
+    for (const control of controls) await control.waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('picker'), null);
+    await page.goto(origin + '/clubs');
+    await button('Entrar al club').waitFor();
+    await controls[1].waitFor();
+    await controls[2].waitFor();
+  } finally { await f.close(); }
+});

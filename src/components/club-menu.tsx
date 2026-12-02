@@ -1,3 +1,4 @@
+import { clubPickerHref } from '@/features/clubs/picker-navigation';
 import { router, usePathname, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { AccessibilityInfo, Animated, Easing, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -183,7 +184,7 @@ export function ClubMenu({ clubId, name, crest, openMenuRef, menuVisibleRef }: {
               {item('Convocatorias periódicas', '/recurring-call-ups')}
               {item('Histórico de incidencias', '/incident-history')}
             </> : null}
-            {item('Cambiar de club', '/clubs', 0, true)}
+            {item('Cambiar de club', clubPickerHref('/clubs'), 0, true)}
           </ScrollView>
           <View style={styles.footer}><AppVersion compact /></View>
         </Animated.View>

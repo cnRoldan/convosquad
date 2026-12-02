@@ -1,3 +1,4 @@
+import { clubPickerHref, useClubPickerFlow } from '@/features/clubs/picker-navigation';
 import { t, useLanguage } from '@/features/i18n/runtime';
 import { useState } from 'react';
 import { router } from 'expo-router';
@@ -14,6 +15,7 @@ import { backendErrorMessage } from '@/lib/backend-result';
 import { colors } from '@/theme';
 
 export default function CreateClubScreen() {
+  const fromPicker = useClubPickerFlow();
   useLanguage();
   const { isDemo } = useAuth();
   const { reloadClubs, notifyClub } = useClub();
@@ -67,6 +69,6 @@ export default function CreateClubScreen() {
     </Card>
     {message ? <Message error>{message}</Message> : null}
     <Button label={busy ? createdClubId ? t("Cargando el club…") : t("Creando el club…") : createdClubId ? t("Entrar al club creado") : t("Crear club")} disabled={busy || isDemo} onPress={() => { void submit(); }} />
-    <Button secondary label={t("Volver a mis clubes")} disabled={busy} onPress={() => router.replace('/clubs')} />
+    <Button secondary label={t("Volver a mis clubes")} disabled={busy} onPress={() => router.replace(clubPickerHref('/clubs', fromPicker))} />
   </Screen>;
 }

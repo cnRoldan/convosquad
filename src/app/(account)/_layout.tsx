@@ -1,3 +1,4 @@
+import { clubPickerHref } from '@/features/clubs/picker-navigation';
 import { t, useLanguage } from '@/features/i18n/runtime';
 import { clubDetailBackOptions, headerBackOptions } from '@/components/header-back-options';
 import { router, Stack } from 'expo-router';
@@ -5,7 +6,13 @@ import { AuthAccess } from '@/components/access';
 
 export default function AccountLayout() {
   useLanguage();
-  return <AuthAccess><Stack screenOptions={{ ...headerBackOptions(() => { if (router.canGoBack()) router.back(); else router.replace('/clubs'); }, t('Volver')), headerBackButtonDisplayMode: 'minimal', headerShadowVisible: false }}>
+  return <AuthAccess><Stack screenOptions={({ route }) => ({
+    ...headerBackOptions(() => {
+      if (router.canGoBack()) router.back();
+      else router.replace(clubPickerHref('/clubs', (route.params as { picker?: string } | undefined)?.picker === '1'));
+    }, t('Volver')),
+    headerBackButtonDisplayMode: 'minimal', headerShadowVisible: false,
+  })}>
     <Stack.Screen name="performance" options={{ title: t("Valoraciones y rendimiento"), ...clubDetailBackOptions() }} />
     <Stack.Screen name="change-ea-id" options={{ title: t("Cambiar mi ID de EA") }} />
     <Stack.Screen name="change-password" options={{ title: t("Cambiar mi contraseña") }} />

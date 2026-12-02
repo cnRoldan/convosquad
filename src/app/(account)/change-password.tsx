@@ -1,3 +1,4 @@
+import { clubPickerHref, useClubPickerFlow } from '@/features/clubs/picker-navigation';
 import { t, useLanguage } from '@/features/i18n/runtime';
 import { useRef, useState } from 'react';
 import { Redirect, router } from 'expo-router';
@@ -6,6 +7,7 @@ import { useAuth } from '@/features/auth/auth-context';
 import { changeAccountPassword, authErrorMessage } from '@/features/auth/service';
 
 export default function ChangePasswordScreen() {
+  const fromPicker = useClubPickerFlow();
   useLanguage();
   const { session, isDemo } = useAuth();
   const [currentPassword, setCurrentPassword] = useState('');
@@ -39,6 +41,6 @@ export default function ChangePasswordScreen() {
       {message ? <Message error>{message}</Message> : null}
       <Button label={busy ? t("Guardando…") : t("Guardar contraseña")} disabled={busy || !currentPassword || !newPassword || !confirmation} onPress={() => { void submit(); }} />
     </>}
-    <Button secondary label={t("Volver a mis clubes")} disabled={busy} onPress={() => router.replace('/clubs')} />
+    <Button secondary label={t("Volver a mis clubes")} disabled={busy} onPress={() => router.replace(clubPickerHref('/clubs', fromPicker))} />
   </Screen>;
 }

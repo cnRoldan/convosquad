@@ -1,3 +1,4 @@
+import { clubPickerHref, useClubPickerFlow } from '@/features/clubs/picker-navigation';
 import { Link, router } from 'expo-router';
 import Head from 'expo-router/head';
 import { Linking, Platform, Text, View } from 'react-native';
@@ -11,6 +12,7 @@ import { colors } from '@/theme';
 const linkStyle = { color: colors.primary, fontSize: 16, lineHeight: 24, textDecorationLine: 'underline' as const };
 
 export default function PrivacyScreen() {
+  const fromPicker = useClubPickerFlow();
   const language = supportedLanguage(useLanguage());
   const { session, isDemo } = useAuth();
   const policy = privacyPolicies[language];
@@ -22,7 +24,7 @@ export default function PrivacyScreen() {
     <Body>{t('Última actualización: {{v0}}', { v0: date })}</Body>
     <Body>{policy.intro}</Body>
     <Link href={`mailto:${privacyContact}`} style={linkStyle}>{privacyContact}</Link>
-    <Link href="/delete-account" style={linkStyle}>{t('Eliminar mi cuenta')}</Link>
+    <Link href={clubPickerHref('/delete-account', fromPicker)} style={linkStyle}>{t('Eliminar mi cuenta')}</Link>
     {policy.sections.map(section => <Card key={section.title}>
       <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 20, fontWeight: '700' }}>{section.title}</Text>
       {section.paragraphs.map(paragraph => <Body key={paragraph}>{paragraph}</Body>)}
@@ -31,6 +33,6 @@ export default function PrivacyScreen() {
       {policy.providerLinks.map(provider => <Text key={provider.href} accessibilityRole="link" onPress={() => { void Linking.openURL(provider.href); }} style={linkStyle}>{provider.label}</Text>)}
       <Text accessibilityRole="link" onPress={() => { void Linking.openURL('https://www.aepd.es/'); }} style={linkStyle}>Agencia Española de Protección de Datos (AEPD)</Text>
     </Card>
-    <Button secondary label={t('Volver')} onPress={() => { if (router.canGoBack()) router.back(); else router.replace(session || isDemo ? '/clubs' : '/'); }} />
+    <Button secondary label={t('Volver')} onPress={() => { if (router.canGoBack()) router.back(); else router.replace(session || isDemo ? clubPickerHref('/clubs', fromPicker) : '/'); }} />
   </Screen>;
 }

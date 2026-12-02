@@ -1,3 +1,4 @@
+import { clubPickerHref, useClubPickerFlow } from '@/features/clubs/picker-navigation';
 import { t, useLanguage } from '@/features/i18n/runtime';
 import { Linking as ExternalLinking, Platform } from 'react-native';
 import Head from 'expo-router/head';
@@ -14,6 +15,7 @@ import { redeemClubInvitation } from '@/features/invitations/service';
 import { backendErrorMessage } from '@/lib/backend-result';
 
 export default function InviteScreen() {
+  const fromPicker = useClubPickerFlow();
   useLanguage();
   const incomingUrl = Linking.useURL();
   const params = useLocalSearchParams<{ club?: string; token?: string }>();
@@ -50,7 +52,7 @@ export default function InviteScreen() {
       if (!ownClub) await redeemClubInvitation(invitation.clubId, invitation.token);
       await reloadClubs(invitation.clubId);
       clearInvite();
-      router.replace({ pathname: '/complete-player', params: { club: invitation.clubId } });
+      router.replace({ pathname: '/complete-player', params: { club: invitation.clubId, ...(fromPicker ? { picker: '1' } : {}) } });
     } catch (error) {
       setMessage(typeof error === 'object' && error !== null && 'code' in error && error.code === '22023'
         ? t("La invitación no es válida, ha caducado, está revocada o se han agotado sus usos. Solicita un enlace nuevo.")
@@ -80,6 +82,6 @@ export default function InviteScreen() {
       </Card> : null}
     </>}
     {message ? <Message error>{message}</Message> : null}
-    <Button secondary label={t("Cancelar")} disabled={busy} onPress={() => { clearInvite(); router.replace(session && !isDemo ? '/clubs' : '/'); }} />
+    <Button secondary label={t("Cancelar")} disabled={busy} onPress={() => { clearInvite(); router.replace(session && !isDemo ? clubPickerHref('/clubs', fromPicker) : '/'); }} />
   </Screen>;
 }

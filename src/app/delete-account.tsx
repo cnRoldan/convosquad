@@ -1,3 +1,4 @@
+import { clubPickerHref, useClubPickerFlow } from '@/features/clubs/picker-navigation';
 import { useCallback, useRef, useState } from 'react';
 import { router } from 'expo-router';
 import { Body, Button, Card, Field, Heading, Message, Screen } from '@/components/ui';
@@ -14,6 +15,7 @@ import { useResource } from '@/hooks/use-resource';
 import { requireSupabase } from '@/lib/supabase';
 
 export default function DeleteAccountScreen() {
+  const fromPicker = useClubPickerFlow();
   useLanguage();
   const { session, isDemo, isLoading, finishAccountDeletion } = useAuth();
   const { selectClub, clearClub } = useClub();
@@ -88,11 +90,11 @@ export default function DeleteAccountScreen() {
         </>}
       </> : null}
       {message ? <Message error>{t(message)}</Message> : null}
-      <Button secondary label={session || isDemo ? t('Volver a mis clubes') : t('Volver a la bienvenida')} disabled={busy} onPress={() => router.replace(session || isDemo ? '/clubs' : '/')} />
+      <Button secondary label={session || isDemo ? t('Volver a mis clubes') : t('Volver a la bienvenida')} disabled={busy} onPress={() => router.replace(session || isDemo ? clubPickerHref('/clubs', fromPicker) : '/')} />
       <ConfirmDialog visible={confirming} busy={busy} title={t('¿Eliminar tu cuenta definitivamente?')}
         description={t('Se borrarán tu cuenta y sus datos vinculados. No podrás recuperarlos. Esta acción no elimina las cuentas de otros jugadores.')}
         confirmLabel={t('Eliminar definitivamente')} onCancel={() => setConfirming(false)} onConfirm={() => { void remove(); }} />
     </>}
-    <Button secondary label={t("Política de privacidad")} onPress={() => router.push('/privacy')} />
+    <Button secondary label={t("Política de privacidad")} onPress={() => router.push(clubPickerHref('/privacy', fromPicker))} />
   </Screen>;
 }

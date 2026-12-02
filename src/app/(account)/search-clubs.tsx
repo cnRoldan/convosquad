@@ -1,3 +1,4 @@
+import { clubPickerHref, useClubPickerFlow } from '@/features/clubs/picker-navigation';
 import { t, useLanguage } from '@/features/i18n/runtime';
 import { useCallback, useState } from 'react';
 import { Keyboard, Text, View } from 'react-native';
@@ -13,6 +14,7 @@ import { ClubCrest } from '@/features/clubs/club-crest';
 import { colors } from '@/theme';
 
 export default function SearchClubsScreen() {
+  const fromPicker = useClubPickerFlow();
   useLanguage();
   const { session, isDemo } = useAuth();
   const { availableClubs } = useClub();
@@ -64,6 +66,6 @@ export default function SearchClubsScreen() {
       </Card>;
     })}
     {searched !== null && result.data?.clubs.length === 0 && !result.isLoading ? <Body>{t("No se han encontrado clubes públicos con ese nombre.")}</Body> : null}
-    <Button secondary label={t("Ver mis solicitudes")} onPress={() => router.push('/my-requests')} />
+    <Button secondary label={t("Ver mis solicitudes")} onPress={() => router.push(clubPickerHref('/my-requests', fromPicker))} />
   </Screen>;
 }
