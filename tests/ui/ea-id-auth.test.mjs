@@ -1977,7 +1977,7 @@ test('club drawer has one outlined crest button with a tappable menu glyph at 32
   } finally {await f.close();}
 });
 
-test('club drawer opens from an edge swipe but ignores vertical, short and interior drags', async () => {
+test('club drawer swipes work across Inicio only and leave vertical drags and the crest alone', async () => {
   const f = await fixture({clubRole:'player',hasTouch:true});
   const {page} = f;
   try {
@@ -1985,25 +1985,43 @@ test('club drawer opens from an edge swipe but ignores vertical, short and inter
     await page.goto(origin+'/home');
     const trigger=page.getByRole('button',{name:'Abrir menú del club',exact:true});
     const drawer=page.getByRole('dialog',{name:'Menú del club',exact:true});
+    const dismiss=async()=>{
+      await drawer.getByRole('button',{name:'Cerrar menú del club',exact:true}).click();
+      await drawer.waitFor({state:'hidden'});
+    };
     await trigger.waitFor();
-    for (const gesture of [{x:18,y:240,dx:4,dy:118},{x:85,y:240,dx:111,dy:4},{x:18,y:240,dx:42,dy:4}]) {
+    for (const gesture of [{x:156,y:240,dx:4,dy:118},{x:156,y:240,dx:42,dy:4},{x:156,y:240,dx:-93,dy:4}]) {
       await swipeTouch(page,gesture);
       assert.equal(await trigger.getAttribute('aria-expanded'),'false');
     }
-    await swipeTouch(page,{x:18,y:240,dx:112,dy:6});
-    await drawer.waitFor();
-    await drawer.getByRole('button',{name:'Cerrar menú del club',exact:true}).click();
-    await drawer.waitFor({state:'hidden'});
-    await page.getByRole('tab',{name:'Plantilla',exact:true}).click();
-    await page.waitForURL('**/roster');
-    await swipeTouch(page,{x:18,y:240,dx:112,dy:6});
+    for (const x of [18, 125, 221]) {
+      await swipeTouch(page,{x,y:240,dx:85,dy:5});
+      await drawer.waitFor();
+      assert.equal(new URL(page.url()).pathname,'/home');
+      await dismiss();
+    }
+    for (const [label, pathname] of [['Plantilla','roster'],['Convocatoria','call-up'],['Competiciones','competitions'],['Analista','analyst']]) {
+      await page.getByRole('tab',{name:label,exact:true}).click();
+      await page.waitForURL(`**/${pathname}`);
+      await trigger.waitFor();
+      for (const x of [18, 125]) {
+        await swipeTouch(page,{x,y:240,dx:90,dy:5});
+        assert.equal(await trigger.getAttribute('aria-expanded'),'false');
+      }
+      await trigger.click();
+      await drawer.waitFor();
+      await dismiss();
+    }
+    await page.getByRole('tab',{name:'Inicio',exact:true}).click();
+    await page.waitForURL('**/home');
+    await swipeTouch(page,{x:125,y:240,dx:95,dy:5});
     await drawer.waitFor();
     await drawer.getByRole('button',{name:'Capitanes',exact:true}).click();
     await page.waitForURL('**/club-settings');
-    await swipeTouch(page,{x:18,y:240,dx:112,dy:6});
+    await swipeTouch(page,{x:125,y:240,dx:95,dy:5});
     assert.equal(await drawer.count(),0,'no drawer gesture in nested screens');
     await page.getByRole('button',{name:'Volver',exact:true}).click();
-    await page.waitForURL('**/roster');
+    await page.waitForURL('**/home');
   } finally { await f.close(); }
 });
 

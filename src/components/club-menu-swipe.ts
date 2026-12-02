@@ -1,18 +1,17 @@
-// Keep the gesture near the edge; never claim ordinary vertical scrolling.
-const edgeWidth = 30;
+// Wait for clear rightward intent without taking over vertical scrolling.
 const directionSlop = 12;
 const distance = 64;
 
 type Point = { x: number; y: number };
 
-export function createClubEdgeSwipe() {
+export function createClubMenuSwipe() {
   let start: Point | null = null;
   let claimed = false;
   function cancel() { start = null; claimed = false; }
   return {
     begin(x: number, y: number, touches: number) {
       cancel();
-      if (touches === 1 && x >= 0 && x <= edgeWidth) start = { x, y };
+      if (touches === 1) start = { x, y };
     },
     move(x: number, y: number, touches: number) {
       if (touches !== 1) { cancel(); return false; }

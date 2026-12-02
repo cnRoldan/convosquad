@@ -1,12 +1,12 @@
 import { useEffect, type RefObject } from 'react';
 import type { View } from 'react-native';
-import { createClubEdgeSwipe } from './club-edge-swipe';
+import { createClubMenuSwipe } from './club-menu-swipe';
 
 export function useClubMenuSwipe(view: RefObject<View | null>, openMenu: RefObject<(() => void) | null>, enabled: boolean) {
   useEffect(() => {
     const node = view.current as unknown as HTMLElement | null;
     if (!enabled || !node) return;
-    const swipe = createClubEdgeSwipe();
+    const swipe = createClubMenuSwipe();
     let finger: number | null = null;
     const cancel = () => { finger = null; swipe.cancel(); };
     const start = (event: TouchEvent) => {

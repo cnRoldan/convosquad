@@ -17,8 +17,6 @@ const clubMenuDetails = new Set([
   'join-requests', 'invitations', 'recurring-call-ups', 'incident-history',
 ]);
 
-const clubMenuTabs = new Set(['home', 'roster', 'call-up', 'competitions', 'analyst']);
-
 export function Screen({ children, compact = false, wide = false, footer, onRefresh, refreshing = false, scrollEnabled = true, headerShown, fill = false, webPullToRefresh = false }: PropsWithChildren<{ compact?: boolean; wide?: boolean; footer?: ReactNode; onRefresh?: (() => void) | undefined; refreshing?: boolean; scrollEnabled?: boolean; headerShown?: boolean; fill?: boolean; webPullToRefresh?: boolean }>) {
   useLanguage();
   const segments = useSegments();
@@ -26,7 +24,7 @@ export function Screen({ children, compact = false, wide = false, footer, onRefr
   const hasHeader = headerShown ?? (isClubMenuDetail || segments.some(segment => segment === '(account)' || segment === '(manage)' || segment === 'lineup'));
   const view = useRef<View>(null);
   const openClubMenu = useRef<(() => void) | null>(null);
-  const allowSwipe = segments[0] === '(club)' && clubMenuTabs.has(segments.at(-1) ?? '');
+  const allowSwipe = segments[0] === '(club)' && segments.at(-1) === 'home';
   const swipeHandlers = useClubMenuSwipe(view, openClubMenu, allowSwipe);
   const [footerHeight, setFooterHeight] = useState(0);
   const scroll = useRef<ScrollView>(null);

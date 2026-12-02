@@ -1,11 +1,11 @@
 import { useMemo, type RefObject } from 'react';
 import { PanResponder, type View } from 'react-native';
-import { createClubEdgeSwipe } from './club-edge-swipe';
+import { createClubMenuSwipe } from './club-menu-swipe';
 
 export function useClubMenuSwipe(_view: RefObject<View | null>, openMenu: RefObject<(() => void) | null>, enabled: boolean) {
   return useMemo(() => {
     if (!enabled) return {};
-    const swipe = createClubEdgeSwipe();
+    const swipe = createClubMenuSwipe();
     return PanResponder.create({
       onStartShouldSetPanResponderCapture: ({ nativeEvent: e }) => {
         if (openMenu.current) swipe.begin(e.pageX, e.pageY, e.touches.length);
