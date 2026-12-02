@@ -15,17 +15,17 @@ import { SessionIdentity } from './session-identity';
 import { useClubMenuSwipe } from './use-club-menu-swipe';
 import { useWebPullToRefresh } from './use-web-pull-to-refresh';
 
-// These club menu destinations already have a navigation header and a way back.
-const clubMenuDetails = new Set([
+// These club detail routes already have a navigation header and a way back.
+const clubDetailRoutes = new Set([
   'club-info', 'club-settings', 'call-up-history', 'club-history', 'performance',
-  'join-requests', 'invitations', 'recurring-call-ups', 'incident-history',
+  'join-requests', 'invitations', 'recurring-call-ups', 'incident-history', 'lineup',
 ]);
 
 export function Screen({ children, compact = false, wide = false, footer, onRefresh, refreshing = false, scrollEnabled = true, headerShown, fill = false, webPullToRefresh = false, clubTabSwipe = true }: PropsWithChildren<{ compact?: boolean; wide?: boolean; footer?: ReactNode; onRefresh?: (() => void) | undefined; refreshing?: boolean; scrollEnabled?: boolean; headerShown?: boolean; fill?: boolean; webPullToRefresh?: boolean; clubTabSwipe?: boolean }>) {
   useLanguage();
   const segments = useSegments();
-  const isClubMenuDetail = clubMenuDetails.has(segments.at(-1) ?? '');
-  const hasHeader = headerShown ?? (isClubMenuDetail || segments.some(segment => segment === '(account)' || segment === '(manage)' || segment === 'lineup'));
+  const isClubDetail = clubDetailRoutes.has(segments.at(-1) ?? '');
+  const hasHeader = headerShown ?? (isClubDetail || segments.some(segment => segment === '(account)' || segment === '(manage)'));
   const view = useRef<View>(null);
   const scroll = useRef<ScrollView>(null);
   const openClubMenu = useRef<(() => void) | null>(null);
@@ -52,7 +52,7 @@ export function Screen({ children, compact = false, wide = false, footer, onRefr
   return (
     <ClubSwipeExclusion.Provider value={allowSwipe ? cancelSwipe : null}>
       <SafeAreaView ref={view} {...swipeHandlers} style={styles.safe} edges={hasHeader ? ['left', 'right'] : ['top', 'left', 'right']}>
-        {!isClubMenuDetail ? <SessionIdentity compact={compact} openMenuRef={tab === '/home' ? openClubMenu : undefined} menuVisibleRef={tab ? menuVisible : undefined} /> : null}
+        {!isClubDetail ? <SessionIdentity compact={compact} openMenuRef={tab === '/home' ? openClubMenu : undefined} menuVisibleRef={tab ? menuVisible : undefined} /> : null}
         <ScrollView ref={scroll} scrollEnabled={scrollEnabled} alwaysBounceVertical={onRefresh ? true : undefined} refreshControl={onRefresh && Platform.OS !== 'web' ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} /> : undefined} style={{ flex: 1 }} contentContainerStyle={[styles.content, fill && { flexGrow: 1 }, compact && styles.compactContent, wide && { maxWidth: 1200 }, footer ? { paddingBottom: footerHeight + 24 } : undefined]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustContentInsets={false} contentInsetAdjustmentBehavior="never" automaticallyAdjustKeyboardInsets>
           {Platform.OS === 'web' && webPullToRefresh && refreshing ? <ActivityIndicator color={colors.primary} /> : null}
           {children}

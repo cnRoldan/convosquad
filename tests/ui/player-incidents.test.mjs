@@ -171,7 +171,12 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
       state.publishedReads++;
       assert.equal(body.p_call_id,nextId);
       result={allowed:true,snapshot:noPublishedLineup?null:{clubName:club.name,crestPath:withCrest?club.crest_path:null,lineup:document,candidates:roster.map(p=>({id:p.id,name:p.ea_id,jerseyNumber:p.jersey_number,active:true,eligible:true})),shirtColor:'#4C000B',numberColor:'#B3FF61',goalkeeperColor:'#F4A83A'}};
-    } else if (endpoint === 'read_lineup_access') { state.lineupAccessReads++; assert.equal(role,'admin'); result = { allowed: true, premium: true, activated: true, remaining: 6 }; }
+    } else if (endpoint === 'read_lineup_access' || endpoint === 'activate_lineup_access') {
+      if (endpoint === 'read_lineup_access') state.lineupAccessReads++;
+      assert.equal(role,'admin');
+      assert.equal(body.p_call_id,nextId);
+      result = { allowed: true, premium: true, activated: true, remaining: 6 };
+    }
     else if (endpoint === 'read_lineup') { state.lineupReads++; assert.equal(role,'admin'); result = { document, revision: 0, inherited: false }; }
     else if (endpoint === 'list_lineup_drafts') result = draft ? (alternateDraft ? [{...draft,id:uuid(89),title:'Otra propuesta',ordinal:1},draft] : [draft]) : [];
     else if (endpoint === 'set_lineup_position_lock') { positionLocked=body.p_locked; result=positionLocked; }
@@ -302,6 +307,29 @@ test('captain can inspect unlinked members and must confirm removal; own account
     await page.getByText('Capitán sin ficha',{exact:true}).waitFor();
   } finally {await f.close();}
 });
+
+for (const [role, action] of [['admin', '¡Forma tu 11!'], ['player', 'Consulta el 11']]) {
+  test(`lineup detail hides account controls and returns to the call-up for ${role}`, async () => {
+    const f = await fixture({ route: '/call-up', role, viewport: { width: 320, height: 780 } });
+    try {
+      const { page } = f;
+      const menu = page.getByRole('button', { name: 'Abrir menú del club', exact: true });
+      const identity = page.getByRole('button', { name: /^Sesión iniciada como / });
+      const language = page.getByRole('button', { name: 'Cambiar idioma', exact: true });
+      for (const control of [menu, identity, language]) await control.waitFor();
+      await page.getByRole('button', { name: action, exact: true }).click();
+      await page.waitForURL('**/lineup?*');
+      if (role === 'admin') await page.getByRole('button', { name: 'Guardar borrador', exact: true }).waitFor();
+      else await page.getByTestId('published-lineup-image').waitFor();
+      for (const control of [menu, identity, language]) assert.equal(await control.count(), 0);
+      const back = page.getByRole('button', { name: 'Convocatoria actual', exact: true });
+      assert.equal(await back.count(), 1);
+      await back.click();
+      await page.waitForURL('**/call-up');
+      for (const control of [menu, identity, language]) await control.waitFor();
+    } finally { await f.close(); }
+  });
+}
 
 test('lineup warns only for active starters, lists details and requires renewed consent when incidents change', async () => {
   const f = await fixture({ race: true });
