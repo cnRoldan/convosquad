@@ -1515,6 +1515,47 @@ for(const[language,label,login]of[['it','Italiano','Accedi'],['pt','Português',
  const f=await fixture();try{const p=f.page;await p.setViewportSize({width:320,height:568});await p.goto(origin+'/login');await p.getByRole('button',{name:'Cambiar idioma',exact:true}).click();assert.equal(await p.getByRole('radio').count(),6);await p.getByRole('radio',{name:label,exact:true}).click();await p.getByRole('button',{name:login,exact:true}).waitFor();await p.reload();await p.getByRole('button',{name:login,exact:true}).waitFor();assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);assert.equal(f.requests.some(r=>r.endpoint==='set_preferred_language'),false);}finally{await f.close();}
 });
 
+test('home shows player ratings alongside the next call for captains without Premium',async()=>{
+ const f=await fixture({clubRole:'admin',performance:true});
+ try {
+  const p=f.page;
+  const now=Date.now();
+  const next={id:'00000000-0000-4000-8000-000000000910',club_id:'00000000-0000-4000-8000-000000000903',starts_at:new Date(now+3600000).toISOString(),
+    ends_at:new Date(now+7200000).toISOString(),local_date:new Date(now+3600000).toISOString().slice(0,10),timezone:'UTC',status:'open',closes_at:null};
+  await p.route('**/rest/v1/call_ups?*',route=>new URL(route.request().url()).searchParams.has('ends_at')
+    ? route.fulfill({json:[next]}) : route.fallback());
+  for(const endpoint of ['read_my_player_ratings','read_call_up_rating_averages'])await p.route('**/rest/v1/rpc/'+endpoint,route=>route.fulfill({json:[]}));
+  await p.goto(origin+'/home');
+  await p.getByRole('button',{name:'Ver convocatoria',exact:true}).waitFor();
+  await p.getByRole('button',{name:'Valorar rendimiento de jugadores',exact:true}).click();
+  await p.waitForURL('**/call-up-ratings?*');
+  assert.equal(new URL(p.url()).searchParams.get('id'),'00000000-0000-4000-8000-000000000906');
+  await p.getByRole('button',{name:'Guardar valoraciones',exact:true}).waitFor();
+ } finally {await f.close();}
+});
+
+test('home player rating shortcut is unavailable to members and expires for captains',async()=>{
+ const member=await fixture({clubRole:'player',performance:true,ratingsVisibility:'members'});
+ try {
+  await member.page.goto(origin+'/home');
+  await member.page.getByRole('button',{name:'Ver plantilla',exact:true}).waitFor();
+  assert.equal(await member.page.getByRole('button',{name:'Valorar rendimiento de jugadores',exact:true}).count(),0);
+  assert.equal(member.requests.some(request=>request.endpoint==='list_rating_call_ups'),false);
+ } finally {await member.close();}
+ const f=await fixture({clubRole:'admin',performance:true,ratingAgeHours:23.99});
+ try {
+  const p=f.page;
+  await p.clock.install({time:new Date()});
+  await p.route('**/rest/v1/call_ups?*',route=>new URL(route.request().url()).searchParams.has('ends_at')
+    ? route.fulfill({json:[]}) : route.fallback());
+  await p.goto(origin+'/home');
+  const shortcut=p.getByRole('button',{name:'Valorar rendimiento de jugadores',exact:true});
+  await shortcut.waitFor();
+  await p.clock.fastForward(38000);
+  await shortcut.waitFor({state:'hidden'});
+ } finally {await f.close();}
+});
+
 test('home rating shortcut stays mounted and clickable during a delayed background roster poll',async()=>{
  const f=await fixture({clubRole:'admin',performance:true,missingOwnPlayer:true});let release;let hold=false;let entered;
  const gate=new Promise(resolve=>{release=resolve;});const waiting=new Promise(resolve=>{entered=resolve;});

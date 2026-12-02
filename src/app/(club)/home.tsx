@@ -17,6 +17,7 @@ import { useCallUpSync } from '@/features/call-ups/use-call-up-sync';
 import { colors } from '@/theme';
 import { MyPlayerNotice } from '@/features/players/my-player-notice';
 import { listRatingCalls } from '@/features/ratings/service';
+import { ratingWindowOpen } from '@/features/ratings/window';
 import { useResource } from '@/hooks/use-resource';
 import { DashboardClubLink, DashboardClubRecords } from '@/features/competitions/dashboard';
 
@@ -34,9 +35,10 @@ export default function HomeScreen() {
   const clubId = activeClub?.id;
   const admin = currentMembership?.role === 'admin';
   const loadRatingCalls = useCallback(() => clubId ? listRatingCalls(clubId) : Promise.resolve([]), [clubId]);
-  const ratingCalls = useResource(`home-rating-call:${session?.user.id}:${clubId}`, loadRatingCalls, Boolean(session && clubId && admin && !isDemo));
+  const ratingsEnabled = Boolean(session && clubId && admin && !isDemo);
+  const ratingCalls = useResource(`home-rating-call:${session?.user.id}:${clubId}`, loadRatingCalls, ratingsEnabled);
   const { reload: reloadRatingCalls } = ratingCalls;
-  const ratingCall = ratingCalls.data?.[0];
+  const ratingCall = ratingCalls.error ? undefined : ratingCalls.data?.[0];
   useFocusEffect(useCallback(() => { refreshRoster(); reloadRatingCalls(); }, [refreshRoster, reloadRatingCalls]));
   useCallUpSync(`home:${session?.user.id}:${activeClub?.id}`, activeClub?.id, Boolean(session && activeClub && !isDemo && pathname === '/home'), refreshRoster);
   useEffect(() => {
@@ -44,6 +46,11 @@ export default function HomeScreen() {
     const timer = setInterval(() => setClock(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [pathname]);
+  useEffect(() => {
+    if (pathname !== '/home' || !ratingsEnabled) return;
+    const timer = setInterval(reloadRatingCalls, 60000);
+    return () => clearInterval(timer);
+  }, [pathname, ratingsEnabled, reloadRatingCalls]);
   async function leaveCurrentClub() {
     if (!clubId || currentMembership?.role !== 'player' || leaving || isDemo) return;
     setLeaving(true); setLeaveError('');
@@ -77,11 +84,10 @@ export default function HomeScreen() {
             v1: upcomingCallUp.responses.length,
           })}</Text>
           <Button label={t("Ver convocatoria")} onPress={() => router.navigate({ pathname: '/call-up', params: { id: upcomingCallUp.id } })} />
-        </> : !rosterPending && !rosterError ? <>
-          <Body>{t("Todavía no hay convocatorias.")}</Body>
-          {admin && ratingCall ? <Button label={t('Valorar rendimiento de jugadores')} onPress={() => router.push({ pathname: '/call-up-ratings', params: { id: ratingCall.id } })} /> : null}
-        </> : null}
+        </> : !rosterPending && !rosterError ? <Body>{t("Todavía no hay convocatorias.")}</Body> : null}
       </Card>
+      {ratingsEnabled && !rosterPending && ratingCall && ratingWindowOpen(ratingCall, clock) ? <Button secondary
+        label={t('Valorar rendimiento de jugadores')} onPress={() => router.push({ pathname: '/call-up-ratings', params: { id: ratingCall.id } })} /> : null}
       {admin && !hasCurrentCallUp && !rosterPending && !rosterError ? <Button secondary label={t("Crear convocatoria")} onPress={() => router.push('/create-call-up')} /> : null}
       {clubId && !isDemo ? <><DashboardClubLink clubId={clubId} admin={admin} /><DashboardClubRecords clubId={clubId} /></> : null}
       {currentMembership?.role === 'player' && !isDemo ? <Button secondary label={t("Abandonar club")} disabled={leaving} onPress={() => { setLeaveError(''); setConfirmingLeave(true); }} /> : null}
