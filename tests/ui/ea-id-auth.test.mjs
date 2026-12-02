@@ -2008,12 +2008,16 @@ test('club drawer has one outlined crest button with a tappable menu glyph at 32
   } finally {await f.close();}
 });
 
-test('club drawer swipes work across Inicio only and leave vertical drags and the crest alone', async () => {
+test('club swipes move between visible tabs and open the drawer on Inicio', async () => {
   const f = await fixture({clubRole:'player',hasTouch:true});
   const {page} = f;
   try {
     await page.setViewportSize({width:320,height:680});
-    await page.goto(origin+'/home');
+    await page.goto(origin+'/clubs');
+    await page.getByRole('button',{name:'Entrar al club',exact:true}).waitFor();
+    await page.goto(origin+'/clubs?picker=1');
+    await page.getByRole('button',{name:'Entrar al club',exact:true}).click();
+    await page.waitForURL('**/home');
     const trigger=page.getByRole('button',{name:'Abrir menú del club',exact:true});
     const drawer=page.getByRole('dialog',{name:'Menú del club',exact:true});
     const dismiss=async()=>{
@@ -2021,38 +2025,85 @@ test('club drawer swipes work across Inicio only and leave vertical drags and th
       await drawer.waitFor({state:'hidden'});
     };
     await trigger.waitFor();
-    for (const gesture of [{x:156,y:240,dx:4,dy:118},{x:156,y:240,dx:42,dy:4},{x:156,y:240,dx:-93,dy:4}]) {
+    await page.waitForFunction(()=>document.documentElement.style.overscrollBehaviorX==='none');
+    for (const gesture of [{x:156,y:240,dx:4,dy:118},{x:156,y:240,dx:42,dy:4}]) {
       await swipeTouch(page,gesture);
       assert.equal(await trigger.getAttribute('aria-expanded'),'false');
+      assert.equal(new URL(page.url()).pathname,'/home');
     }
-    for (const x of [18, 125, 221]) {
+    for (const x of [1, 18, 125, 221]) {
       await swipeTouch(page,{x,y:240,dx:85,dy:5});
       await drawer.waitFor();
       assert.equal(new URL(page.url()).pathname,'/home');
       await dismiss();
     }
-    for (const [label, pathname] of [['Plantilla','roster'],['Convocatoria','call-up'],['Competiciones','competitions'],['Analista','analyst']]) {
-      await page.getByRole('tab',{name:label,exact:true}).click();
-      await page.waitForURL(`**/${pathname}`);
+    for (const path of ['roster','call-up','competitions','analyst']) {
+      await swipeTouch(page,{x:220,y:240,dx:-90,dy:5});
+      await page.waitForURL(`**/${path}`);
       await trigger.waitFor();
-      for (const x of [18, 125]) {
-        await swipeTouch(page,{x,y:240,dx:90,dy:5});
-        assert.equal(await trigger.getAttribute('aria-expanded'),'false');
-      }
-      await trigger.click();
-      await drawer.waitFor();
-      await dismiss();
+      assert.equal(await trigger.getAttribute('aria-expanded'),'false');
     }
-    await page.getByRole('tab',{name:'Inicio',exact:true}).click();
-    await page.waitForURL('**/home');
-    await swipeTouch(page,{x:125,y:240,dx:95,dy:5});
+    await swipeTouch(page,{x:220,y:240,dx:-90,dy:5});
+    assert.equal(new URL(page.url()).pathname,'/analyst','last tab does not wrap');
+    for (const path of ['competitions','call-up','roster','home']) {
+      await swipeTouch(page,{x:1,y:240,dx:90,dy:5});
+      await page.waitForURL(`**/${path}`);
+      await trigger.waitFor();
+      assert.equal(await trigger.getAttribute('aria-expanded'),'false');
+    }
+    await page.getByRole('tab',{name:'Plantilla',exact:true}).click();
+    await page.waitForURL('**/roster');
+    await page.getByRole('button',{name:'Buscar jugadores',exact:true}).click();
+    const search=page.getByRole('textbox',{name:'Buscar jugador',exact:true});
+    await search.waitFor();
+    const box=await search.boundingBox();
+    assert.ok(box);
+    await swipeTouch(page,{x:box.x+25,y:box.y+box.height/2,dx:90,dy:2});
+    assert.equal(new URL(page.url()).pathname,'/roster','leave text field control alone');
+    await trigger.click();
     await drawer.waitFor();
+    await swipeTouch(page,{x:215,y:240,dx:-90,dy:4});
+    assert.equal(new URL(page.url()).pathname,'/roster','do not navigate behind the drawer');
     await drawer.getByRole('button',{name:'Capitanes',exact:true}).click();
     await page.waitForURL('**/club-settings');
+    await page.waitForFunction(()=>document.documentElement.style.overscrollBehaviorX==='');
     await swipeTouch(page,{x:125,y:240,dx:95,dy:5});
     assert.equal(await drawer.count(),0,'no drawer gesture in nested screens');
+    assert.equal(new URL(page.url()).pathname,'/club-settings');
     await page.getByRole('button',{name:'Volver',exact:true}).click();
-    await page.waitForURL('**/home');
+    await page.waitForURL('**/roster');
+  } finally { await f.close(); }
+});
+
+test('club swipes do not steal horizontal standings or leave a VPG detail', async () => {
+  const f=await fixture({clubRole:'player',hasTouch:true});
+  const {page}=f;
+  try {
+    await page.setViewportSize({width:320,height:680});
+    const sample=JSON.parse(readFileSync('src/features/competitions/example.json','utf8'));
+    await page.route('**/rest/v1/rpc/read_club_ea_link',r=>r.fulfill({json:{ea_club_id:'16306',ea_name:'Equipo de prueba',platform:'common-gen5'}}));
+    await page.route('**/.netlify/functions/ea-clubs?*',r=>r.fulfill({json:{club:{id:'16306'},teams:[sample.team],incomplete:false}}));
+    await page.route('**/.netlify/functions/vpg?*',r=>r.fulfill({json:sample}));
+    await page.goto(origin+'/competitions');
+    await page.getByRole('tab',{name:'VPG',exact:true}).click();
+    await page.getByRole('button',{name:'Ver clasificación: CUARTA DIVISION B'}).click();
+    const standings=page.getByTestId('standings-scroll');
+    await standings.waitFor();
+    await page.waitForFunction(()=>document.documentElement.style.overscrollBehaviorX==='');
+    const box=await standings.boundingBox();
+    assert.ok(box);
+    const from = await standings.evaluate(element=>{ element.scrollLeft=145; return element.scrollLeft; });
+    assert.ok(from>0);
+    await swipeTouch(page,{x:box.x+10,y:Math.max(220,box.y+55),dx:75,dy:2});
+    await page.waitForFunction(previous=>document.querySelector('[data-testid="standings-scroll"]').scrollLeft<previous,from);
+    await swipeTouch(page,{x:18,y:240,dx:90,dy:5});
+    await page.getByRole('heading',{name:'CUARTA DIVISION B',exact:true}).waitFor();
+    assert.equal(new URL(page.url()).pathname,'/competitions');
+    await page.getByRole('button',{name:'Volver',exact:true}).click();
+    await page.getByRole('tab',{name:'VPG',exact:true}).waitFor();
+    await page.waitForFunction(()=>document.documentElement.style.overscrollBehaviorX==='none');
+    await swipeTouch(page,{x:18,y:240,dx:90,dy:5});
+    await page.waitForURL('**/call-up');
   } finally { await f.close(); }
 });
 

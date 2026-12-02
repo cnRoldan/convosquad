@@ -1,12 +1,16 @@
 import { t, useLanguage } from '@/features/i18n/runtime';
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { PropsWithChildren, ReactNode } from 'react';
 import { ActivityIndicator, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { TextInputProps } from 'react-native';
-import { useSegments } from 'expo-router';
+import { router, useSegments } from 'expo-router';
+import { useIsFocused, useRoute } from 'expo-router/react-navigation';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors } from '@/theme';
+import { useClub } from '@/features/clubs/club-context';
+import { clubSwipeTarget, clubTabPaths, type ClubSwipeDirection } from './club-menu-swipe';
+import { ClubSwipeExclusion, useClubSwipeExclusion } from './club-swipe-exclusion';
 import { SessionIdentity } from './session-identity';
 import { useClubMenuSwipe } from './use-club-menu-swipe';
 import { useWebPullToRefresh } from './use-web-pull-to-refresh';
@@ -17,27 +21,45 @@ const clubMenuDetails = new Set([
   'join-requests', 'invitations', 'recurring-call-ups', 'incident-history',
 ]);
 
-export function Screen({ children, compact = false, wide = false, footer, onRefresh, refreshing = false, scrollEnabled = true, headerShown, fill = false, webPullToRefresh = false }: PropsWithChildren<{ compact?: boolean; wide?: boolean; footer?: ReactNode; onRefresh?: (() => void) | undefined; refreshing?: boolean; scrollEnabled?: boolean; headerShown?: boolean; fill?: boolean; webPullToRefresh?: boolean }>) {
+export function Screen({ children, compact = false, wide = false, footer, onRefresh, refreshing = false, scrollEnabled = true, headerShown, fill = false, webPullToRefresh = false, clubTabSwipe = true }: PropsWithChildren<{ compact?: boolean; wide?: boolean; footer?: ReactNode; onRefresh?: (() => void) | undefined; refreshing?: boolean; scrollEnabled?: boolean; headerShown?: boolean; fill?: boolean; webPullToRefresh?: boolean; clubTabSwipe?: boolean }>) {
   useLanguage();
   const segments = useSegments();
   const isClubMenuDetail = clubMenuDetails.has(segments.at(-1) ?? '');
   const hasHeader = headerShown ?? (isClubMenuDetail || segments.some(segment => segment === '(account)' || segment === '(manage)' || segment === 'lineup'));
   const view = useRef<View>(null);
-  const openClubMenu = useRef<(() => void) | null>(null);
-  const allowSwipe = segments[0] === '(club)' && segments.at(-1) === 'home';
-  const swipeHandlers = useClubMenuSwipe(view, openClubMenu, allowSwipe);
-  const [footerHeight, setFooterHeight] = useState(0);
   const scroll = useRef<ScrollView>(null);
+  const openClubMenu = useRef<(() => void) | null>(null);
+  const menuVisible = useRef(false);
+  const route = useRoute();
+  const focused = useIsFocused();
+  const { activeClub } = useClub();
+  const tab = clubTabPaths.find(path => path === `/${route.name}`);
+  const allowSwipe = clubTabSwipe && focused && segments[0] === '(club)' && Boolean(tab && activeClub);
+  const canSwipe = useCallback((direction: ClubSwipeDirection) => {
+    if (!tab || menuVisible.current) return false;
+    const target = clubSwipeTarget(tab, direction);
+    return target === 'menu' ? Boolean(openClubMenu.current) : Boolean(target);
+  }, [tab]);
+  const onSwipe = useCallback((direction: ClubSwipeDirection) => {
+    if (!tab || !canSwipe(direction)) return;
+    const target = clubSwipeTarget(tab, direction);
+    if (target === 'menu') openClubMenu.current?.();
+    else if (target) router.navigate(target);
+  }, [tab, canSwipe]);
+  const { handlers: swipeHandlers, cancel: cancelSwipe } = useClubMenuSwipe(view, scroll, allowSwipe, canSwipe, onSwipe);
+  const [footerHeight, setFooterHeight] = useState(0);
   useWebPullToRefresh(scroll, webPullToRefresh && scrollEnabled ? onRefresh : undefined, refreshing);
   return (
-    <SafeAreaView ref={view} {...swipeHandlers} style={styles.safe} edges={hasHeader ? ['left', 'right'] : ['top', 'left', 'right']}>
-      {!isClubMenuDetail ? <SessionIdentity compact={compact} openMenuRef={allowSwipe ? openClubMenu : undefined} /> : null}
-      <ScrollView ref={scroll} scrollEnabled={scrollEnabled} alwaysBounceVertical={onRefresh ? true : undefined} refreshControl={onRefresh && Platform.OS !== 'web' ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} /> : undefined} style={{ flex: 1 }} contentContainerStyle={[styles.content, fill && { flexGrow: 1 }, compact && styles.compactContent, wide && { maxWidth: 1200 }, footer ? { paddingBottom: footerHeight + 24 } : undefined]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustContentInsets={false} contentInsetAdjustmentBehavior="never" automaticallyAdjustKeyboardInsets>
-        {Platform.OS === 'web' && webPullToRefresh && refreshing ? <ActivityIndicator color={colors.primary} /> : null}
-        {children}
-      </ScrollView>
-      {footer ? <View pointerEvents="box-none" style={{ position: 'absolute', bottom: 0, left: 0, right: 0 }} onLayout={event => setFooterHeight(Math.ceil(event.nativeEvent.layout.height))}>{footer}</View> : null}
-    </SafeAreaView>
+    <ClubSwipeExclusion.Provider value={allowSwipe ? cancelSwipe : null}>
+      <SafeAreaView ref={view} {...swipeHandlers} style={styles.safe} edges={hasHeader ? ['left', 'right'] : ['top', 'left', 'right']}>
+        {!isClubMenuDetail ? <SessionIdentity compact={compact} openMenuRef={tab === '/home' ? openClubMenu : undefined} menuVisibleRef={tab ? menuVisible : undefined} /> : null}
+        <ScrollView ref={scroll} scrollEnabled={scrollEnabled} alwaysBounceVertical={onRefresh ? true : undefined} refreshControl={onRefresh && Platform.OS !== 'web' ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} /> : undefined} style={{ flex: 1 }} contentContainerStyle={[styles.content, fill && { flexGrow: 1 }, compact && styles.compactContent, wide && { maxWidth: 1200 }, footer ? { paddingBottom: footerHeight + 24 } : undefined]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustContentInsets={false} contentInsetAdjustmentBehavior="never" automaticallyAdjustKeyboardInsets>
+          {Platform.OS === 'web' && webPullToRefresh && refreshing ? <ActivityIndicator color={colors.primary} /> : null}
+          {children}
+        </ScrollView>
+        {footer ? <View pointerEvents="box-none" style={{ position: 'absolute', bottom: 0, left: 0, right: 0 }} onLayout={event => setFooterHeight(Math.ceil(event.nativeEvent.layout.height))}>{footer}</View> : null}
+      </SafeAreaView>
+    </ClubSwipeExclusion.Provider>
   );
 }
 
@@ -115,8 +137,9 @@ export function Button({ label, onPress, secondary = false, disabled = false, ba
 
 export function Field({ label, ...props }: TextInputProps & { label: string }) {
   useLanguage();
+  const cancelSwipe = useClubSwipeExclusion();
   return (
-    <View style={styles.field}>
+    <View style={styles.field} onTouchStart={cancelSwipe ?? undefined}>
       <Text style={styles.fieldLabel}>{t(label)}</Text>
       <TextInput
         {...props}

@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Body, Button, Card, Heading, Options, Screen, styles as uiStyles } from '@/components/ui';
+import { useClubSwipeExclusion } from '@/components/club-swipe-exclusion';
 import { IconButton } from '@/components/icon-button';
 import { NavigationIcon } from '@/components/navigation-icon';
 import { colors } from '@/theme';
@@ -52,6 +53,7 @@ function Standings({ competition, teamSlug, ownLogo, onRival }: { competition: C
   const compact = width < 370;
   const [metricsWidth, setMetricsWidth] = useState(0);
   const metricsScroll = useRef<ScrollView>(null);
+  const cancelSwipe = useClubSwipeExclusion();
   const headerHeight = Math.ceil(44 * Math.max(1, fontScale));
   const rowHeight = Math.ceil(58 * Math.max(1, fontScale));
   if (competition.tableError) return <Body>{t('La clasificación no está disponible. Prueba a actualizar.')}</Body>;
@@ -93,7 +95,7 @@ function Standings({ competition, teamSlug, ownLogo, onRival }: { competition: C
                 onPress={() => onRival(row)} style={rowStyle}>{content}</Pressable>;
         })}
       </View>
-      <ScrollView ref={metricsScroll} testID="standings-scroll" horizontal style={styles.tableScroll} onLayout={event => setMetricsWidth(event.nativeEvent.layout.width)} showsHorizontalScrollIndicator accessibilityLabel={t('Estadísticas de la clasificación')}>
+      <ScrollView ref={metricsScroll} testID="standings-scroll" onTouchStart={cancelSwipe ?? undefined} horizontal style={styles.tableScroll} onLayout={event => setMetricsWidth(event.nativeEvent.layout.width)} showsHorizontalScrollIndicator accessibilityLabel={t('Estadísticas de la clasificación')}>
         <View style={{ width: columns.length * cellWidth }}>
           <View testID="standings-metrics-header" style={[styles.tableHeader, styles.metricsRow, { height: headerHeight }]}>
             {columns.map(col => <Text key={col.key} style={[styles.cell, { width: cellWidth }]}>{t(col.label)}</Text>)}
@@ -171,7 +173,7 @@ function CompetitionsContent({ scope, clubName, clubId, clubTimeZone, preview = 
     setLeagueKey(key); setLeagueTab('table'); setRival(null);
   }
   const back = () => { if (rival) setRival(null); else setLeagueKey(null); };
-  return <Screen key={`${leagueKey ?? 'home'}:${rival?.slug ?? ''}`} footer={preview ? <View style={styles.previewNav}>{(['house', 'shirt', 'user-round-check', 'trophy', 'sparkles'] as const).map((name, index) => <View key={name} style={styles.previewNavItem}><NavigationIcon name={name} color={index === 3 ? colors.primary : colors.muted} /><Text style={{ color: index === 3 ? colors.primary : colors.muted, fontSize: 10 }}>{t(['Inicio', 'Plantilla', 'Convocatoria', 'Competiciones', 'Analista'][index]!)}</Text></View>)}</View> : undefined} onRefresh={!exampleMode ? refresh : undefined} refreshing={loading} webPullToRefresh={!exampleMode}>
+  return <Screen clubTabSwipe={!competition && !rival} key={`${leagueKey ?? 'home'}:${rival?.slug ?? ''}`} footer={preview ? <View style={styles.previewNav}>{(['house', 'shirt', 'user-round-check', 'trophy', 'sparkles'] as const).map((name, index) => <View key={name} style={styles.previewNavItem}><NavigationIcon name={name} color={index === 3 ? colors.primary : colors.muted} /><Text style={{ color: index === 3 ? colors.primary : colors.muted, fontSize: 10 }}>{t(['Inicio', 'Plantilla', 'Convocatoria', 'Competiciones', 'Analista'][index]!)}</Text></View>)}</View> : undefined} onRefresh={!exampleMode ? refresh : undefined} refreshing={loading} webPullToRefresh={!exampleMode}>
     <Heading title={t(rival ? 'El rival' : competition ? competition.name : 'Competiciones')} subtitle={data?.team.name ?? clubName}
       leading={competition || rival ? <IconButton icon="back" label={t('Volver')} onPress={back} variant="plain" /> : undefined} />
     {preview ? <Card title={t('VISTA PREVIA')}><Body>{t(exampleMode ? 'Ejemplo con datos de VPG guardados el 28/11/2026. No es una conexión a tu club.' : 'Esta demostración no modifica la vinculación de ningún club.')}</Body></Card> : null}

@@ -13,11 +13,11 @@ import { DismissedMenuAction } from './dismissed-menu-action';
 import { IconButton } from './icon-button';
 import { NavigationIcon } from './navigation-icon';
 import { AppVersion } from './app-version';
+import { clubTabPaths } from './club-menu-swipe';
 
 const panelMaxWidth = 340;
 const panelGutter = 24;
-const clubTabs = ['/home', '/roster', '/call-up', '/competitions', '/analyst'] as const;
-export function ClubMenu({ clubId, name, crest, openMenuRef }: { clubId: string; name: string; crest: string | null | undefined; openMenuRef?: RefObject<(() => void) | null> | undefined }) {
+export function ClubMenu({ clubId, name, crest, openMenuRef, menuVisibleRef }: { clubId: string; name: string; crest: string | null | undefined; openMenuRef?: RefObject<(() => void) | null> | undefined; menuVisibleRef?: RefObject<boolean> | undefined }) {
   useLanguage();
   const { currentMembership, activeClub } = useClub();
   const { incoming, refresh: refreshRequests } = useRequests();
@@ -87,12 +87,18 @@ export function ClubMenu({ clubId, name, crest, openMenuRef }: { clubId: string;
   }, [progress]);
   const openMenu = useCallback(() => {
     if (visible || navigating) return;
+    if (menuVisibleRef) menuVisibleRef.current = true;
     if (admin) refreshRequests();
     closing.current = false;
     progress.setValue(reduceMotion.current ? 1 : 0);
     setOpen(true);
     setVisible(true);
-  }, [admin, navigating, progress, refreshRequests, visible]);
+  }, [admin, navigating, progress, refreshRequests, visible, menuVisibleRef]);
+  useEffect(() => {
+    if (!menuVisibleRef) return;
+    menuVisibleRef.current = visible;
+    return () => { menuVisibleRef.current = false; };
+  }, [menuVisibleRef, visible]);
   useEffect(() => {
     if (!openMenuRef) return;
     openMenuRef.current = openMenu;
@@ -133,7 +139,7 @@ export function ClubMenu({ clubId, name, crest, openMenuRef }: { clubId: string;
   }
   const initials = name.trim().split(/\s+/).slice(0, 2).map(word => word[0]?.toUpperCase()).join('') || '—';
   const crestPlaceholder = <Text style={styles.initials} accessible={false}>{initials}</Text>;
-  const back = clubTabs.find(path => path === pathname) ?? '/home';
+  const back = clubTabPaths.find(path => path === pathname) ?? '/home';
   const panelWidth = Math.max(0, Math.min(panelMaxWidth, width - panelGutter));
   const translateX = useMemo(() => progress.interpolate({
     inputRange: [0, 1], outputRange: [-panelWidth, 0],
