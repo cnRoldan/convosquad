@@ -1,11 +1,11 @@
 import { t, useLanguage } from '@/features/i18n/runtime';
-import { headerBackOptions } from '@/components/header-back-options';
-import { router, Stack } from 'expo-router';
+import { clubDetailBackOptions } from '@/components/header-back-options';
+import { Stack } from 'expo-router';
 import { ClubAccess } from '@/components/access';
 
 export default function ManageLayout() {
   useLanguage();
-  return <ClubAccess admin><Stack screenOptions={{ ...headerBackOptions(() => { if (router.canGoBack()) router.back(); else router.replace('/home'); }, t('Volver')), headerBackButtonDisplayMode: 'minimal', headerShadowVisible: false }}>
+  return <ClubAccess admin><Stack screenOptions={{ ...clubDetailBackOptions(), headerBackButtonDisplayMode: 'minimal', headerShadowVisible: false }}>
     <Stack.Screen name="club-info" options={{ title: t("Editar información") }} />
     <Stack.Screen name="lineup-history" options={{ title: t("Alineación histórica") }} />
     <Stack.Screen name="call-up-history" options={{ title: t("Historial de convocatorias") }} />

@@ -26,7 +26,7 @@ export default function ClubLayout() {
         const params = route.params as { view?: string; back?: string } | undefined;
         const destination = (['/home','/roster','/call-up','/competitions','/analyst'] as const).find(path => path === params?.back) ?? '/competitions';
         // Expo only resolves the href shortcut on static tab options. Hide this dynamic route explicitly.
-        return { tabBarButton: () => null, tabBarItemStyle: { display: 'none' }, title: t(params?.view === 'stats' ? 'Estadísticas' : params?.view === 'awards' ? 'Palmarés' : 'Histórico del club'), headerShown: true,
+        return { tabBarButton: () => null, tabBarItemStyle: { display: 'none' }, title: t(params?.view === 'stats' ? 'Estadísticas' : params?.view === 'awards' ? 'Palmarés' : 'Histórico del club'), headerShown: true, headerShadowVisible: false,
           ...headerBackOptions(() => router.navigate(destination), t('Volver')) };
       }} />
       <Tabs.Screen name="lineup" options={{

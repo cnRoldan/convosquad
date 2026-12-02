@@ -46,7 +46,6 @@ export default function RecurringCallUpsScreen() {
       {error ? <Message error>{t('No se pudo detener la repetición. Inténtalo de nuevo.')}</Message> : null}
       <Button secondary label={t('Actualizar')} onPress={schedule.reload} />
     </>}
-    <Button secondary label={t('Regresar')} onPress={() => router.dismissTo('/home')} />
     <ConfirmDialog visible={confirmScope === scope && admin} title={t('Detener repetición')} description={t('No se crearán más convocatorias automáticamente. Las que ya existen se conservan.')}
       busy={busy} confirmLabel={t('Detener repetición')} onCancel={() => setConfirmScope(null)} onConfirm={() => { void stop(); }} />
   </Screen>;

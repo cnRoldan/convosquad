@@ -1,3 +1,5 @@
+import { router } from 'expo-router';
+import { t } from '@/features/i18n/runtime';
 import { Platform } from 'react-native';
 import { IconButton } from '@/components/icon-button';
 
@@ -16,4 +18,11 @@ export function headerBackOptions(onPress: () => void, label: string) {
       }],
     } : {}),
   };
+}
+
+export function clubDetailBackOptions() {
+  return headerBackOptions(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/home');
+  }, t('Volver'));
 }

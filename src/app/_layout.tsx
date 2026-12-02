@@ -1,10 +1,10 @@
-import { headerBackOptions } from '@/components/header-back-options';
+import { clubDetailBackOptions } from '@/components/header-back-options';
 import { t, useLanguage } from '@/features/i18n/runtime';
 import { NavigationLeaveGuardProvider } from '@/components/navigation-leave-guard';
 import { GuardedStack as Stack, useGuardedStackRouter } from '@/components/guarded-stack';
 import { BiometricProvider } from '@/features/auth/biometric-provider';
 import { LanguageProvider } from '@/features/i18n/language-provider';
-import { DarkTheme, router, ThemeProvider } from 'expo-router';
+import { DarkTheme, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
 import { ClubProvider } from '@/features/clubs/club-context';
@@ -46,7 +46,7 @@ function RootNavigation() {
               <Stack.Screen name="(account)" />
               <Stack.Screen name="(manage)" />
               <Stack.Screen name="club-settings" options={{ title: t("Capitanes"), headerShown: true, headerShadowVisible: false,
-                ...headerBackOptions(() => { if (router.canGoBack()) router.back(); else router.replace('/home'); }, t("Volver")) }} />
+                ...clubDetailBackOptions() }} />
               <Stack.Screen name="notification" />
               <Stack.Screen name="invite" />
               <Stack.Screen name="(club)" options={{ gestureEnabled: false }} />

@@ -70,7 +70,6 @@ function PlayerRatingsScreen() {
         onPress={() => router.push({ pathname: '/call-up-ratings', params: { id: call.id } })} />)}
       {!result.isLoading && !calls.length ? <Body>{t('No hay convocatorias dentro del plazo de valoración de 24 horas.')}</Body> : null}
     </Card> : null}
-    <Button secondary label={t('Volver al club')} onPress={() => router.dismissTo('/home')} />
     <Button secondary label={t('Actualizar rendimiento')} onPress={() => { result.reload(); history.reload(); }} />
   </Screen>;
 }

@@ -35,7 +35,7 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
   const errors = [], unexpected = [], publications = [], channels = [];
   const state = { activityWrites: 0, unlinkedRemoved: [], incidentReads: 0, incidentDeletes: [], recorded: [], ratings: 0, ratingChanges: [], averageScore: 7.5, historicalRatingReads: 0, lineupReads: 0, lineupAccessReads: 0, publishedReads: 0, guests: [], helperRemovals: [], trialWithdrawals: [], instructionSaves: [], instructionReads: 0, instructionDeletes: [] };
   page.on('pageerror', error => errors.push(error.message));
-  const club = { id: clubId, name: 'Incidents club', ...(withCrest ? {crest_path:`${clubId}/crest.png`} : {}), timezone: 'Europe/Madrid', ratings_visibility: 'captains' };
+  const club = { id: clubId, created_by: userId, name: 'Incidents club', ...(withCrest ? {crest_path:`${clubId}/crest.png`} : {}), timezone: 'Europe/Madrid', ratings_visibility: 'captains' };
   const roster = Array.from({ length: benchSelection ? 15 : 12 }, (_, i) => ({ id: uuid(10 + i), club_id: clubId, ea_id: i === 0 ? 'Selu' : `Jugador_${i + 1}`, nickname: null, jersey_number: i + 1, category: i === 0 ? 'goalkeepers' : 'midfielders', position: 'MC', sort_order: i, is_active: true, user_id: i === 0 ? userId : null }));
   if (suggestions) roster[11].category = 'attackers';
   if (benchSelection) { roster[12].category='attackers';roster[13].category='goalkeepers'; }
@@ -98,7 +98,11 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
     if (endpoint === 'record_account_activity') {state.activityWrites++;result=null;}
     else if (endpoint === 'list_roster_notification_status') { assert.equal(role,'admin'); result=roster.map(p=>({player_id:p.id,status:notificationStatus,checked_at:notificationStatus==='unknown'?null:new Date(now).toISOString(),vote_notifications:true})); }
     else if (endpoint === 'read_club_ea_link') result=null;
-    else if (endpoint === 'read_club_tournament_record') result={vpgHonours:[]};
+    else if (endpoint === 'read_club_tournament_record') result={vpgHonours:[],tournaments:[],tournamentCount:0};
+    else if (endpoint === 'read_ea_club_history' || endpoint === 'recurring_call_ups') result=null;
+    else if (endpoint === 'read_club_vpg_awards') result=[];
+    else if (endpoint === 'read_club_premium') result=true;
+    else if (endpoint === 'read_club_activation') result={activated:true,canCreateCallUps:true};
     else if (endpoint === 'read_club_dashboard_records') result={leaders:{},goalkeepers:[],callRank:[]};
     else if (endpoint === 'list_roster_helpers') result=rosterHelpers;
     else if (endpoint === 'remove_roster_helper') {
@@ -191,7 +195,7 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
     }
     else if (endpoint === 'remove_unlinked_club_member') { assert.equal(role,'admin'); assert.equal(body.p_club_id,clubId);assert.equal(body.p_user_id,uuid(150));state.unlinkedRemoved.push(body.p_user_id);result=null; }
     else if (endpoint === 'clubs') result = request.headers().accept?.includes('object') ? club : [club];
-    else if (endpoint === 'club_members') result = [{ id: uuid(5), club_id: clubId, user_id: userId, role, is_active: true }];
+    else if (endpoint === 'club_members') result = [{ id: uuid(5), club_id: clubId, user_id: userId, role: url.searchParams.get('role') === 'eq.admin' ? 'admin' : role, is_active: true, profiles: { username: 'Capitán' } }];
     else if (endpoint === 'profiles') result = { id: userId, username: 'Capitán' };
     else if (endpoint === 'players') result = roster;
     else if (endpoint === 'call_ups') result = request.headers().accept?.includes('object') ? (url.searchParams.get('id') === `eq.${pastId}` ? past : next) : [next];
@@ -204,6 +208,42 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
   async function close() { await context.close(); assert.deepEqual(errors, []); assert.deepEqual(unexpected, []); }
   return { page, state, incidents, publications, close, updateAvailability };
 }
+
+for (const [label, pathname, heading, role, entry] of [
+  ['Editar información del club', '/club-info', 'Editar información', 'admin', '/home'],
+  ['Capitanes', '/club-settings', 'Capitanes', 'admin', '/home'],
+  ['Capitanes', '/club-settings', 'Capitanes', 'player', '/roster'],
+  ['Historial de convocatorias', '/call-up-history', 'Historial de convocatorias', 'admin', '/roster'],
+  ['Palmarés', '/club-history', 'Palmarés', 'player', '/home'],
+  ['Estadísticas de jugadores', '/club-history', 'Estadísticas', 'player', '/roster'],
+  ['Valoraciones y rendimiento', '/performance', 'Valoraciones y rendimiento', 'admin', '/roster'],
+  ['Convocatorias periódicas', '/recurring-call-ups', 'Convocatorias periódicas', 'admin', '/home'],
+]) test(`club menu: ${label} has one back arrow and returns to ${entry} as ${role}`, async () => {
+  const f = await fixture({ route: entry, role, viewport: { width: 320, height: 800 } });
+  try {
+    const { page } = f;
+    const menu = page.getByRole('button', { name: 'Abrir menú del club', exact: true });
+    const identity = page.getByRole('button', { name: /^Sesión iniciada como / });
+    const language = page.getByRole('button', { name: 'Cambiar idioma', exact: true });
+    await identity.waitFor();
+    await language.waitFor();
+    await menu.click();
+    await page.getByTestId('club-side-menu').getByRole('button', { name: label, exact: true }).click();
+    await page.waitForURL(url => url.pathname === pathname);
+    await page.getByRole('heading', { name: heading, exact: true }).last().waitFor();
+    const back = page.getByRole('button', { name: 'Volver', exact: true });
+    assert.equal(await back.count(), 1);
+    assert.equal(await identity.count(), 0);
+    assert.equal(await language.count(), 0);
+    assert.equal(await menu.count(), 0);
+    assert.equal(await page.getByRole('button', { name: /^(Regresar|Volver al club)$/ }).count(), 0);
+    await back.click();
+    await page.waitForURL(`**${entry}`);
+    await menu.waitFor();
+    await identity.waitFor();
+    await language.waitFor();
+  } finally { await f.close(); }
+});
 
 for(const mean of [null,0,7.33]) test(`history shows only available Premium team ratings: ${mean}`,async()=>{
   const f=await fixture({route:'/call-up-history',historyTeamAverage:mean});

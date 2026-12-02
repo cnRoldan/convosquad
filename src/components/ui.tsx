@@ -10,16 +10,23 @@ import { colors } from '@/theme';
 import { SessionIdentity } from './session-identity';
 import { useWebPullToRefresh } from './use-web-pull-to-refresh';
 
+// These club menu destinations already have a navigation header and a way back.
+const clubMenuDetails = new Set([
+  'club-info', 'club-settings', 'call-up-history', 'club-history', 'performance',
+  'join-requests', 'invitations', 'recurring-call-ups', 'incident-history',
+]);
+
 export function Screen({ children, compact = false, wide = false, footer, onRefresh, refreshing = false, scrollEnabled = true, headerShown, fill = false, webPullToRefresh = false }: PropsWithChildren<{ compact?: boolean; wide?: boolean; footer?: ReactNode; onRefresh?: (() => void) | undefined; refreshing?: boolean; scrollEnabled?: boolean; headerShown?: boolean; fill?: boolean; webPullToRefresh?: boolean }>) {
   useLanguage();
   const segments = useSegments();
-  const hasHeader = headerShown ?? segments.some(segment => segment === '(account)' || segment === '(manage)' || segment === 'lineup');
+  const isClubMenuDetail = clubMenuDetails.has(segments.at(-1) ?? '');
+  const hasHeader = headerShown ?? (isClubMenuDetail || segments.some(segment => segment === '(account)' || segment === '(manage)' || segment === 'lineup'));
   const [footerHeight, setFooterHeight] = useState(0);
   const scroll = useRef<ScrollView>(null);
   useWebPullToRefresh(scroll, webPullToRefresh && scrollEnabled ? onRefresh : undefined, refreshing);
   return (
     <SafeAreaView style={styles.safe} edges={hasHeader ? ['left', 'right'] : ['top', 'left', 'right']}>
-      <SessionIdentity compact={compact} />
+      {!isClubMenuDetail ? <SessionIdentity compact={compact} /> : null}
       <ScrollView ref={scroll} scrollEnabled={scrollEnabled} alwaysBounceVertical={onRefresh ? true : undefined} refreshControl={onRefresh && Platform.OS !== 'web' ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} /> : undefined} style={{ flex: 1 }} contentContainerStyle={[styles.content, fill && { flexGrow: 1 }, compact && styles.compactContent, wide && { maxWidth: 1200 }, footer ? { paddingBottom: footerHeight + 24 } : undefined]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustContentInsets={false} contentInsetAdjustmentBehavior="never" automaticallyAdjustKeyboardInsets>
         {Platform.OS === 'web' && webPullToRefresh && refreshing ? <ActivityIndicator color={colors.primary} /> : null}
         {children}
