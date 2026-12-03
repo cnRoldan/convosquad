@@ -6,6 +6,6 @@ import { useLocalSearchParams } from 'expo-router';
 export default function NewPlayerScreen() {
   const { session } = useAuth();
   const { activeClub } = useClub();
-  const { self } = useLocalSearchParams<{ self?: string }>();
-  return <PlayerEditor key={`${session?.user.id}:${activeClub?.id}:${self}`} self={self === '1'} />;
+  const { self, guide } = useLocalSearchParams<{ self?: string; guide?: string }>();
+  return <PlayerEditor key={`${session?.user.id}:${activeClub?.id}:${self}`} self={self === '1'} firstClubGuide={self === '1' && guide === 'first-club'} />;
 }

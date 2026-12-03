@@ -5,6 +5,8 @@ import { Body, Button, Card, DemoNotice, Field, Heading, Message, Options, Scree
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { useAuth } from '@/features/auth/auth-context';
 import { useClub } from '@/features/clubs/club-context';
+import { useFirstClubGuide } from '@/features/clubs/first-club-guide';
+import { completeFirstClubGuideStep } from '@/features/clubs/first-club-guide-storage';
 import { listClubAccounts } from '@/features/clubs/service';
 import { createMyPlayer, createPlayer, getPlayer, linkPlayerAccount, listPlayers, readPlayerLinkedAccount, unlinkPlayerAccount, updatePlayer } from './service';
 import { categories, categoryLabels } from './categories';
@@ -16,12 +18,15 @@ import { PlayerActivityDialog } from './player-activity-dialog';
 export type EditablePlayer = { id: string; eaId: string; nickname: string | null; jerseyNumber: number | null; category: RosterCategory; userId: string | null; accountLinkVersion: string | null; isActive: boolean };
 type AccountLink = { userId: string; version: string | null };
 
-export function PlayerEditor({ player = null, self = false }: { player?: EditablePlayer | null; self?: boolean }) {
+export function PlayerEditor({ player = null, self = false, firstClubGuide = false }: { player?: EditablePlayer | null; self?: boolean; firstClubGuide?: boolean }) {
   useLanguage();
   const { session, isDemo } = useAuth();
-  const { activeClub, currentMembership, refreshRoster, accountEaId } = useClub();
+  const { activeClub, currentMembership, refreshRoster, accountEaId, hasCurrentCallUp } = useClub();
   const clubId = activeClub?.id;
   const admin = currentMembership?.role === 'admin';
+  const userId = session?.user.id;
+  const guided = useFirstClubGuide(firstClubGuide && self && admin && !isDemo && userId && clubId
+    ? { userId, clubId } : null, hasCurrentCallUp);
   const [eaId, setEaId] = useState(player?.eaId ?? '');
   const displayedEaId = self ? accountEaId ?? '' : eaId;
   const [jersey, setJersey] = useState(player?.jerseyNumber?.toString() ?? '');
@@ -57,11 +62,18 @@ export function PlayerEditor({ player = null, self = false }: { player?: Editabl
     setBusy(true);
     setMessage('');
     try {
-      if (self) await createMyPlayer(clubId, category, jersey.trim() ? Number(jersey) : undefined, nickname.trim() || undefined);
+      let markedGuide = false;
+      if (self) {
+        const saved = await createMyPlayer(clubId, category, jersey.trim() ? Number(jersey) : undefined, nickname.trim() || undefined);
+        if (firstClubGuide && userId && saved.user_id === userId && saved.club_id === clubId && saved.is_active) {
+          markedGuide = await completeFirstClubGuideStep(userId, clubId, 'profile').catch(() => false);
+        }
+      }
       else if (player) await updatePlayer(player.id, { ea_id: trimmed, nickname: nickname.trim() || null, jersey_number: jersey.trim() ? Number(jersey) : null, category });
       else await createPlayer(clubId, { eaId: trimmed, ...(nickname.trim() ? { nickname: nickname.trim() } : {}), ...(jersey.trim() ? { jerseyNumber: Number(jersey) } : {}), category });
       refreshRoster();
-      router.replace(player && !player.isActive ? '/inactive-players' : '/roster');
+      if (markedGuide) router.dismissTo('/home');
+      else router.replace(player && !player.isActive ? '/inactive-players' : '/roster');
     } catch (error) { setMessage(typeof error === 'object' && error !== null && 'code' in error && (error.code === 'P0041' || error.code === '23505') ? t('Ya hay un jugador activo con ese ID de EA o una cuenta vinculada en uso. Revisa la plantilla.') : backendErrorMessage(error)); }
     finally { setBusy(false); }
   }
@@ -107,7 +119,8 @@ export function PlayerEditor({ player = null, self = false }: { player?: Editabl
   const dirty = Boolean(player && (eaId.trim() !== player.eaId || nickname.trim() !== (player.nickname ?? '') || jersey.trim() !== (player.jerseyNumber?.toString() ?? '') || category !== player.category));
   const freeAccounts = accounts.data?.members.filter((member) => !accounts.data?.players.some((existing) => existing.user_id === member.user_id)) ?? [];
   return <Screen>
-    <Heading title={self ? t('Crear mi ficha') : player ? t("Editar ficha") : t("Añadir jugador")} subtitle={activeClub?.name ?? ''} />
+    <Heading title={self ? t('Crear mi ficha') : player ? t("Editar ficha") : t("Añadir jugador")} subtitle={activeClub?.name ?? ''}
+      action={guided.step === 'profile' ? <Button secondary label={t('Saltar guía')} disabled={busy} onPress={guided.skip} /> : undefined} />
     {isDemo ? <DemoNotice /> : null}
     <Field label={t("ID de EA Sports FC")} value={displayedEaId} onChangeText={setEaId} maxLength={64} autoCapitalize="none" editable={!busy && !self} />
     <Field label="Apodo para alineaciones (opcional)" value={nickname} onChangeText={setNickname} maxLength={24} editable={!busy} />

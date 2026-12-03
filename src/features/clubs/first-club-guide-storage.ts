@@ -9,7 +9,7 @@ export async function readFirstClubGuide(userId: string, clubId: string): Promis
   const keys = firstClubGuideKeys(userId, clubId);
   const values = new Map(await AsyncStorage.multiGet(Object.values(keys)));
   if (values.get(keys.status) !== 'active') return null;
-  return { invited: values.get(keys.invite) === 'done', shareOpened: values.get(keys.share) === 'done',
+  return { profileLinked: values.get(keys.profile) === 'done', invited: values.get(keys.invite) === 'done', shareOpened: values.get(keys.share) === 'done',
     called: values.get(keys['call-up']) === 'done', callUpDeferred: values.get(keys['call-up']) === 'deferred', rosterSeen: values.get(keys.roster) === 'done' };
 }
 

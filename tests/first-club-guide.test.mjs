@@ -14,7 +14,7 @@ test('arm only the real owner when the server assigns a trial to the new club', 
 
 test('each club and account has isolated guide status and step keys', () => {
   const first = firstClubGuideKeys('owner','first');
-  assert.equal(new Set(Object.values(first)).size, 5);
+  assert.equal(new Set(Object.values(first)).size, 6);
   assert.notEqual(first.status, firstClubGuideKeys('owner','second').status);
   assert.notEqual(first.status, firstClubGuideKeys('friend','first').status);
 });
@@ -22,6 +22,8 @@ test('each club and account has isolated guide status and step keys', () => {
 test('first club coach mark has its strings in six locales', () => {
   const keys = [
     'Primeros pasos en tu club',
+    'Crear mi ficha',
+    'Crea tu ficha para aparecer como jugador y poder votar en las convocatorias de este club.',
     'Crear mi primera convocatoria',
     'Saltar guía',
     'Paso {{v0}} de {{v1}}',
@@ -59,19 +61,22 @@ test('coach mark follows its control, with an in-window fallback when the target
   assert.ok(docked.tooltipHeight > 100 && docked.x >= edges.left);
 });
 
-test('select the next of four guide steps from completed actions, never from opening screens', () => {
-  const started = { invited: false, shareOpened: false, called: false, rosterSeen: false };
-  assert.deepEqual(Object.values(firstClubGuideStepNumbers), [1,2,3,4]);
-  assert.equal(nextFirstClubGuideStep(null, false), null);
-  assert.equal(nextFirstClubGuideStep(started, false), 'invite');
+test('select the next of five guide steps from a confirmed link or explicit actions', () => {
+  const started = { profileLinked: false, invited: false, shareOpened: false, called: false, rosterSeen: false };
+  assert.deepEqual(Object.values(firstClubGuideStepNumbers), [1,2,3,4,5]);
+  assert.equal(nextFirstClubGuideStep(null, false, 'missing'), null);
+  assert.equal(nextFirstClubGuideStep(started, false, 'unknown'), null);
+  assert.equal(nextFirstClubGuideStep(started, false, 'missing'), 'profile');
+  assert.equal(nextFirstClubGuideStep(started, false, 'linked'), 'invite');
+  assert.equal(nextFirstClubGuideStep({ ...started, profileLinked: true }, false, 'unknown'), 'invite');
   const generated = { ...started, invited: true };
-  assert.equal(nextFirstClubGuideStep(generated, false), 'share');
-  assert.equal(nextFirstClubGuideStep(generated, true), 'share');
+  assert.equal(nextFirstClubGuideStep(generated, false, 'missing'), 'share', 'a pre-existing guide keeps its progress');
+  assert.equal(nextFirstClubGuideStep(generated, true, 'unknown'), 'share');
   const opened = { ...generated, shareOpened: true };
-  assert.equal(nextFirstClubGuideStep(opened, false), 'call-up');
-  assert.equal(nextFirstClubGuideStep(opened, true), 'roster');
-  assert.equal(nextFirstClubGuideStep({ ...opened, callUpDeferred: true }, false), 'roster');
+  assert.equal(nextFirstClubGuideStep(opened, false, 'linked'), 'call-up');
+  assert.equal(nextFirstClubGuideStep(opened, true, 'linked'), 'roster');
+  assert.equal(nextFirstClubGuideStep({ ...opened, callUpDeferred: true }, false, 'linked'), 'roster');
   const created = { ...opened, called: true };
-  assert.equal(nextFirstClubGuideStep(created, false), 'roster');
-  assert.equal(nextFirstClubGuideStep({ ...created, rosterSeen: true }, false), null);
+  assert.equal(nextFirstClubGuideStep(created, false, 'linked'), 'roster');
+  assert.equal(nextFirstClubGuideStep({ ...created, rosterSeen: true }, false, 'missing'), null);
 });

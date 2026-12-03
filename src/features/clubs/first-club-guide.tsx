@@ -7,13 +7,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/ui';
 import { t, useLanguage } from '@/features/i18n/runtime';
 import { colors } from '@/theme';
+import { useClub } from './club-context';
 import { completeFirstClubGuideStep, dismissFirstClubGuide, readFirstClubGuide } from './first-club-guide-storage';
-import { firstClubGuideStepNumbers, nextFirstClubGuideStep, placeCoachMark, type FirstClubGuideProgress, type FirstClubGuideStep, type GuideAnchor } from './first-club-guide-state';
+import { firstClubGuideStepNumbers, nextFirstClubGuideStep, placeCoachMark, type FirstClubGuideProgress, type FirstClubGuideStep, type GuideAnchor, type OwnPlayerGuideState } from './first-club-guide-state';
 
 type GuideScope = { userId: string; clubId: string };
 
 export function useFirstClubGuide(scope: GuideScope | null, hasCurrentCallUp: boolean) {
   const { userId, clubId } = scope ?? {};
+  const { activeClub, hasRosterData, roster, rosterError } = useClub();
   const focused = useIsFocused();
   const [snapshot, setSnapshot] = useState<{ userId: string; clubId: string; progress: FirstClubGuideProgress } | null>(null);
   useFocusEffect(useCallback(() => {
@@ -26,7 +28,9 @@ export function useFirstClubGuide(scope: GuideScope | null, hasCurrentCallUp: bo
   }, [userId, clubId]));
 
   const progress = focused && snapshot?.userId === userId && snapshot?.clubId === clubId ? snapshot?.progress : null;
-  const step = nextFirstClubGuideStep(progress, hasCurrentCallUp);
+  const ownPlayer: OwnPlayerGuideState = !userId || !clubId || activeClub?.id !== clubId || !hasRosterData || rosterError
+    ? 'unknown' : roster.some(player => player.clubId === clubId && player.userId === userId) ? 'linked' : 'missing';
+  const step = nextFirstClubGuideStep(progress, hasCurrentCallUp, ownPlayer);
   async function refreshedProgress() {
     if (!userId || !clubId) return;
     const next = await readFirstClubGuide(userId, clubId).catch(() => null);
@@ -39,7 +43,8 @@ export function useFirstClubGuide(scope: GuideScope | null, hasCurrentCallUp: bo
   function follow() {
     if (!step) return;
     setSnapshot(null);
-    if (step === 'invite' || step === 'share') router.push({ pathname: '/invitations', params: { guide: 'first-club' } });
+    if (step === 'profile') router.push({ pathname: '/players/new', params: { self: '1', guide: 'first-club' } });
+    else if (step === 'invite' || step === 'share') router.push({ pathname: '/invitations', params: { guide: 'first-club' } });
     else if (step === 'call-up') router.push({ pathname: '/create-call-up', params: { guide: 'first-club' } });
     else router.navigate({ pathname: '/roster', params: { guide: 'first-club' } });
   }
@@ -66,6 +71,7 @@ type CoachProps = {
 
 export function clubGuideLabel(step: FirstClubGuideStep) {
   switch (step) {
+    case 'profile': return t('Crear mi ficha');
     case 'invite': return t('Invitar jugadores');
     case 'share': return t('Volver a invitaciones');
     case 'call-up': return t('Crear mi primera convocatoria');
@@ -75,6 +81,7 @@ export function clubGuideLabel(step: FirstClubGuideStep) {
 
 function clubGuideDescription(step: FirstClubGuideStep) {
   switch (step) {
+    case 'profile': return t('Crea tu ficha para aparecer como jugador y poder votar en las convocatorias de este club.');
     case 'invite': return t('Indica cuántos jugadores podrán usar el enlace y genera la invitación.');
     case 'share': return t('Si ya no tienes el enlace, vuelve a Invitaciones y genera otro para compartirlo.');
     case 'call-up': return t('Elige la fecha, la hora y los avisos. Revisa los datos antes de publicar la convocatoria.');
@@ -122,7 +129,7 @@ export function FirstClubCoachMark({ step, target, targetLayout, onFollow, onSki
           <ScrollView style={{ maxHeight: tooltipHeight }} contentContainerStyle={styles.calloutContent} keyboardShouldPersistTaps="handled">
             <View style={styles.stepHeader}>
               <Text aria-hidden style={styles.number}>{number}</Text>
-              <Text accessibilityRole="header" style={styles.progress}>{t('Paso {{v0}} de {{v1}}', { v0: number, v1: 4 })}</Text>
+              <Text accessibilityRole="header" style={styles.progress}>{t('Paso {{v0}} de {{v1}}', { v0: number, v1: Object.keys(firstClubGuideStepNumbers).length })}</Text>
             </View>
             <Text style={styles.instructions}>{description}</Text>
             {note ? <Text accessibilityLiveRegion="polite" style={styles.note}>{note}</Text> : null}

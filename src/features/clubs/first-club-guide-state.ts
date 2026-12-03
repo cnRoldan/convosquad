@@ -6,12 +6,18 @@ export function shouldStartClubGuide(club: NewClub, userId: string): boolean {
   return club.created_by === userId && Date.parse(club.trial_ends_at) > Date.parse(club.created_at);
 }
 
-export type FirstClubGuideStep = 'invite' | 'share' | 'call-up' | 'roster';
-export type FirstClubGuideProgress = { invited: boolean; shareOpened: boolean; called: boolean; callUpDeferred?: boolean; rosterSeen: boolean };
-export const firstClubGuideStepNumbers = { invite: 1, share: 2, 'call-up': 3, roster: 4 } as const;
+export type FirstClubGuideStep = 'profile' | 'invite' | 'share' | 'call-up' | 'roster';
+export type FirstClubGuideProgress = { profileLinked: boolean; invited: boolean; shareOpened: boolean; called: boolean; callUpDeferred?: boolean; rosterSeen: boolean };
+export const firstClubGuideStepNumbers = { profile: 1, invite: 2, share: 3, 'call-up': 4, roster: 5 } as const;
+export type OwnPlayerGuideState = 'unknown' | 'missing' | 'linked';
 
-export function nextFirstClubGuideStep(progress: FirstClubGuideProgress | null | undefined, hasCurrentCallUp: boolean): FirstClubGuideStep | null {
+export function nextFirstClubGuideStep(progress: FirstClubGuideProgress | null | undefined, hasCurrentCallUp: boolean, ownPlayer: OwnPlayerGuideState): FirstClubGuideStep | null {
   if (!progress || progress.rosterSeen) return null;
+  // Do not restart a guide already past this stage before the profile step was
+  // introduced. For new guides, an unavailable roster is not proof of no ficha.
+  if (!progress.profileLinked && !progress.invited && !progress.shareOpened && !progress.called && !progress.callUpDeferred && ownPlayer !== 'linked') {
+    return ownPlayer === 'missing' ? 'profile' : null;
+  }
   if (!progress.invited) return 'invite';
   if (!progress.shareOpened) return 'share';
   if (!progress.called && !progress.callUpDeferred && !hasCurrentCallUp) return 'call-up';
@@ -19,7 +25,7 @@ export function nextFirstClubGuideStep(progress: FirstClubGuideProgress | null |
 }
 export const firstClubGuideKeys = (userId: string, clubId: string) => {
   const scope = `convosquad:first-club-guide:v1:${userId}:${clubId}`;
-  return { status: scope, invite: `${scope}:invite`, share: `${scope}:share`, 'call-up': `${scope}:call-up`, roster: `${scope}:roster` } as const;
+  return { status: scope, profile: `${scope}:profile`, invite: `${scope}:invite`, share: `${scope}:share`, 'call-up': `${scope}:call-up`, roster: `${scope}:roster` } as const;
 };
 
 export type GuideAnchor = { x: number; y: number; width: number; height: number };

@@ -73,7 +73,9 @@ export default function HomeScreen() {
       {notice ? <Body>{notice}</Body> : null}
       {rosterPending ? <Body>{t("Cargando datos del vestuario…")}</Body> : null}
       {rosterError ? <Card title={t("No se pudieron cargar los datos")}><Body>{rosterError}</Body><Button label={t("Reintentar")} onPress={refreshRoster} /></Card> : null}
-      <MyPlayerNotice />
+      <MyPlayerNotice guideAction={guide.step === 'profile' ? <View ref={guideTarget} collapsable={false} onLayout={measureGuideTarget}>
+        <Button label={clubGuideLabel(guide.step)} onPress={guide.follow} />
+      </View> : null} />
       <Card title={t("El vestuario")}>
         {!rosterPending && !rosterError ? <Body>{t("{{v0}} jugadores en plantilla", { v0: roster.length })}</Body> : null}
         {guide.step === 'roster' ? <View ref={guideTarget} collapsable={false} onLayout={measureGuideTarget}>
