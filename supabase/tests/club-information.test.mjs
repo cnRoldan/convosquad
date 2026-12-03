@@ -51,11 +51,11 @@ test('al borrar y recrear un club se conserva exactamente el plazo original', as
   const access = (await query(newcomer, 'select public.read_club_activation($1) as access', [first.id])).rows[0].access;
   assert.equal(access.activated, false);
   assert.equal(access.canCreateCallUps, true);
-  assert.ok(Date.parse(access.trialEndsAt) - Number(first.created_at) >= 10 * 86400000 - 1000);
+  assert.equal(Date.parse(access.trialEndsAt) - Number(first.created_at), 30 * 86400000);
   const created = await query(newcomer, "select * from public.create_call_up($1,'2035-08-03T22:30:00Z','open')", [first.id]);
   assert.equal(created.rows.length, 1);
   // Simulate arriving in the last few hours of the original trial.
-  await db.query("update public.club_trial_claims set claimed_at = now() - interval '9 days 22 hours', expires_at = now() + interval '2 hours' where user_id=$1", [newcomer]);
+  await db.query("update public.club_trial_claims set claimed_at = now() - interval '29 days 22 hours', expires_at = now() + interval '2 hours' where user_id=$1", [newcomer]);
   await query(newcomer, 'select public.delete_club($1)', [first.id]);
   const second = (await query(newcomer, "select * from public.create_club('Vestuario sustituto')")).rows[0];
   const trial = (await db.query('select first_club_id, expires_at from public.club_trial_claims where user_id=$1', [newcomer])).rows[0];

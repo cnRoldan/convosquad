@@ -914,10 +914,10 @@
   "No se ha cambiado la configuración. Puedes volver a intentarlo.": "The settings were not changed. You can try again.",
   "Elige bien el nombre: solo podrás cambiarlo después de activar el club.": "Choose the name carefully: you can only change it after activating the club.",
   "Antes de crear tu club": "Before creating your club",
-  "El primer club que crees con tu cuenta incluye 10 días de prueba para crear convocatorias. La prueba empieza al crear el club.": "The first club you create with your account includes a 10-day trial for creating call-ups. The trial starts when you create the club.",
+  "El primer club que crees con tu cuenta incluye 30 días de prueba para crear convocatorias. La prueba empieza al crear el club.": "The first club you create with your account includes a 30-day trial for creating call-ups. The trial starts when you create the club.",
   "La prueba se aplica a un solo club por cuenta. Si lo eliminas, el próximo club heredará el tiempo restante, sin reiniciarlo. Cuando venza, tendrás que activar el club para seguir creando convocatorias.": "The trial applies to one club per account. If you delete it, the next club inherits the remaining time without restarting the trial. Activate the club to keep creating call-ups after the trial ends.",
   "Sin Prémium, puedes usar el campo de alineación en 6 convocatorias al mes por club. Al pulsar «¡Forma tu 11!» en una convocatoria nueva, se utiliza uno de esos accesos gratuitos.": "Without Premium, you can use the lineup pitch for 6 call-ups per month per club. Opening “Build your XI!” for a new call-up uses one of these free accesses.",
-  "La activación del club y la suscripción Prémium son independientes. La prueba de 10 días no activa Prémium.": "Club activation and the Premium subscription are separate. The 10-day trial does not activate Premium.",
+  "La activación del club y la suscripción Prémium son independientes. La prueba de 30 días no activa Prémium.": "Club activation and the Premium subscription are separate. The 30-day trial does not activate Premium.",
   "La compra de activación todavía no está disponible en la tienda. Inténtalo más tarde.": "The activation purchase is not yet available in the store. Please try again later.",
   "Compra cancelada. No se ha activado el club.": "Purchase cancelled. The club has not been activated.",
   "El pago está pendiente de aprobación. El club se activará cuando la tienda confirme la compra.": "Payment is awaiting approval. The club will be activated when the store confirms the purchase.",
@@ -1358,5 +1358,6 @@
   "Por ahora no se puede pagar desde la web. Abre ConvoSquad en el móvil para activar el club.": "Web payments are not available yet. Open ConvoSquad on your phone to activate your club.",
   "Consultando el precio en la tienda…": "Checking the store price…",
   "La tienda ha completado la compra. Espera a que se confirme la activación del club.": "The store completed the purchase. Wait for the club activation to be confirmed.",
-  "El club aún no está activado.": "The club is not activated yet."
+  "El club aún no está activado.": "The club is not activated yet.",
+  "Tu prueba está activa.": "Your trial is active."
 }

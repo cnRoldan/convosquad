@@ -34,5 +34,21 @@ test('la migración recupera una sola sustitución inequívoca y no ensancha la 
     assert.equal(Number(await trial(ambiguousClub)), Number(ambiguousClub.trial_ends_at));
     assert.equal(Number(await trial(expiredClub)), Number(expiredClub.trial_ends_at));
     assert.equal(Number(await trial(originals[3])), Number(originals[3].trial_ends_at));
+
+    // The rollout extends existing free trials and eligible deleted-club
+    // claims from the original start, without reopening expired or paid clubs.
+    await db.query("insert into public.club_feature_entitlements (club_id, club_activated_at) values ($1, now()) on conflict (club_id) do update set club_activated_at=now()", [originals[3].id]);
+    const rollout = files.find(name => name.endsWith('_extend_club_trial_to_thirty_days.sql'));
+    assert.ok(rollout);
+    await db.exec(await readFile(new URL(rollout, dir), 'utf8'));
+    const extended = (await db.query('select user_id,first_club_id,expires_at,claimed_at from public.club_trial_claims order by user_id')).rows;
+    assert.equal(Number(extended[0].expires_at) - Number(extended[0].claimed_at), 30 * 86400000);
+    assert.equal(Number(await trial(replacement)), Number(extended[0].expires_at));
+    assert.equal(Number(extended[1].expires_at) - Number(extended[1].claimed_at), 30 * 86400000);
+    assert.equal(extended[1].first_club_id, null);
+    assert.equal(Number(await trial(ambiguousClub)), Number(ambiguousClub.trial_ends_at));
+    assert.equal(Number(extended[2].expires_at), Number(result.rows[2].expires_at));
+    assert.equal(Number(extended[3].expires_at), Number(result.rows[3].expires_at));
+    assert.equal(Number(await trial(originals[3])), Number(originals[3].trial_ends_at));
   } finally { await db.close(); }
 });

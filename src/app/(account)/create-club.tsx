@@ -69,10 +69,10 @@ export default function CreateClubScreen() {
       <Switch accessibilityLabel={t("Mostrar el club en el buscador público")} value={isPublic} onValueChange={setPublic} disabled={busy || Boolean(createdClubId)} trackColor={{ true: colors.primary }} />
     </View>
     <Card title={t("Antes de crear tu club")}>
-      <Body>{t("El primer club que crees con tu cuenta incluye 10 días de prueba para crear convocatorias. La prueba empieza al crear el club.")}</Body>
+      <Body>{t("El primer club que crees con tu cuenta incluye 30 días de prueba para crear convocatorias. La prueba empieza al crear el club.")}</Body>
       <Body>{t("La prueba se aplica a un solo club por cuenta. Si lo eliminas, el próximo club heredará el tiempo restante, sin reiniciarlo. Cuando venza, tendrás que activar el club para seguir creando convocatorias.")}</Body>
       <Body>{t("Sin Prémium, puedes usar el campo de alineación en 6 convocatorias al mes por club. Al pulsar «¡Forma tu 11!» en una convocatoria nueva, se utiliza uno de esos accesos gratuitos.")}</Body>
-      <Body>{t("La activación del club y la suscripción Prémium son independientes. La prueba de 10 días no activa Prémium.")}</Body>
+      <Body>{t("La activación del club y la suscripción Prémium son independientes. La prueba de 30 días no activa Prémium.")}</Body>
     </Card>
     {message ? <Message error>{message}</Message> : null}
     <Button label={busy ? createdClubId ? t("Cargando el club…") : t("Creando el club…") : createdClubId ? t("Entrar al club creado") : t("Crear club")} disabled={busy || isDemo} onPress={() => { void submit(); }} />

@@ -914,10 +914,10 @@
   "No se ha cambiado la configuración. Puedes volver a intentarlo.": "As definições não foram alteradas. Você pode tentar novamente.",
   "Elige bien el nombre: solo podrás cambiarlo después de activar el club.": "Escolha o nome com cuidado: você só pode alterá-lo depois de ativar o clube.",
   "Antes de crear tu club": "Antes de criar o seu clube",
-  "El primer club que crees con tu cuenta incluye 10 días de prueba para crear convocatorias. La prueba empieza al crear el club.": "O primeiro clube que você cria com sua conta inclui um teste de 10 dias para criar convocatórias. O experiência começa quando você cria o clube.",
+  "El primer club que crees con tu cuenta incluye 30 días de prueba para crear convocatorias. La prueba empieza al crear el club.": "O primeiro clube que você cria com sua conta inclui um teste de 30 dias para criar convocatórias. O experiência começa quando você cria o clube.",
   "La prueba se aplica a un solo club por cuenta. Si lo eliminas, el próximo club heredará el tiempo restante, sin reiniciarlo. Cuando venza, tendrás que activar el club para seguir creando convocatorias.": "O período de teste aplica-se a um clube por conta. Se o eliminares, o clube seguinte herda o tempo restante sem reiniciar o teste. Quando terminar, ativa o clube para continuar a criar convocatórias.",
   "Sin Prémium, puedes usar el campo de alineación en 6 convocatorias al mes por club. Al pulsar «¡Forma tu 11!» en una convocatoria nueva, se utiliza uno de esos accesos gratuitos.": "Sem Premium, você pode usar o campo de formação para 6 convocatórias por mês por clube. A abertura “Construa seu XI!” para uma nova convocatória usa um desses acessos gratuitos.",
-  "La activación del club y la suscripción Prémium son independientes. La prueba de 10 días no activa Prémium.": "A ativação do Clube e a assinatura Premium são separadas. O teste de 10 dias não ativa o Premium.",
+  "La activación del club y la suscripción Prémium son independientes. La prueba de 30 días no activa Prémium.": "A ativação do Clube e a assinatura Premium são separadas. O teste de 30 dias não ativa o Premium.",
   "La compra de activación todavía no está disponible en la tienda. Inténtalo más tarde.": "A compra de ativação ainda não está disponível na loja. Tente novamente mais tarde.",
   "Compra cancelada. No se ha activado el club.": "A compra foi cancelada. O clube não foi activado.",
   "El pago está pendiente de aprobación. El club se activará cuando la tienda confirme la compra.": "O pagamento está aguardando aprovação. O clube será ativado quando a loja confirmar a compra.",
@@ -1358,5 +1358,6 @@
   "Por ahora no se puede pagar desde la web. Abre ConvoSquad en el móvil para activar el club.": "Ainda não é possível pagar na web. Abre o ConvoSquad no telemóvel para ativar o clube.",
   "Consultando el precio en la tienda…": "A consultar o preço na loja…",
   "La tienda ha completado la compra. Espera a que se confirme la activación del club.": "A loja concluiu a compra. Aguarda a confirmação da ativação do clube.",
-  "El club aún no está activado.": "O clube ainda não está ativo."
+  "El club aún no está activado.": "O clube ainda não está ativo.",
+  "Tu prueba está activa.": "O teu período de teste está ativo."
 }

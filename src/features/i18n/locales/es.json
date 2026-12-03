@@ -914,10 +914,10 @@
   "No se ha cambiado la configuración. Puedes volver a intentarlo.": "No se ha cambiado la configuración. Puedes volver a intentarlo.",
   "Elige bien el nombre: solo podrás cambiarlo después de activar el club.": "Elige bien el nombre: solo podrás cambiarlo después de activar el club.",
   "Antes de crear tu club": "Antes de crear tu club",
-  "El primer club que crees con tu cuenta incluye 10 días de prueba para crear convocatorias. La prueba empieza al crear el club.": "El primer club que crees con tu cuenta incluye 10 días de prueba para crear convocatorias. La prueba empieza al crear el club.",
+  "El primer club que crees con tu cuenta incluye 30 días de prueba para crear convocatorias. La prueba empieza al crear el club.": "El primer club que crees con tu cuenta incluye 30 días de prueba para crear convocatorias. La prueba empieza al crear el club.",
   "La prueba se aplica a un solo club por cuenta. Si lo eliminas, el próximo club heredará el tiempo restante, sin reiniciarlo. Cuando venza, tendrás que activar el club para seguir creando convocatorias.": "La prueba se aplica a un solo club por cuenta. Si lo eliminas, el próximo club heredará el tiempo restante, sin reiniciarlo. Cuando venza, tendrás que activar el club para seguir creando convocatorias.",
   "Sin Prémium, puedes usar el campo de alineación en 6 convocatorias al mes por club. Al pulsar «¡Forma tu 11!» en una convocatoria nueva, se utiliza uno de esos accesos gratuitos.": "Sin Prémium, puedes usar el campo de alineación en 6 convocatorias al mes por club. Al pulsar «¡Forma tu 11!» en una convocatoria nueva, se utiliza uno de esos accesos gratuitos.",
-  "La activación del club y la suscripción Prémium son independientes. La prueba de 10 días no activa Prémium.": "La activación del club y la suscripción Prémium son independientes. La prueba de 10 días no activa Prémium.",
+  "La activación del club y la suscripción Prémium son independientes. La prueba de 30 días no activa Prémium.": "La activación del club y la suscripción Prémium son independientes. La prueba de 30 días no activa Prémium.",
   "La compra de activación todavía no está disponible en la tienda. Inténtalo más tarde.": "La compra de activación todavía no está disponible en la tienda. Inténtalo más tarde.",
   "Compra cancelada. No se ha activado el club.": "Compra cancelada. No se ha activado el club.",
   "El pago está pendiente de aprobación. El club se activará cuando la tienda confirme la compra.": "El pago está pendiente de aprobación. El club se activará cuando la tienda confirme la compra.",
@@ -1358,5 +1358,6 @@
   "Por ahora no se puede pagar desde la web. Abre ConvoSquad en el móvil para activar el club.": "Por ahora no se puede pagar desde la web. Abre ConvoSquad en el móvil para activar el club.",
   "Consultando el precio en la tienda…": "Consultando el precio en la tienda…",
   "La tienda ha completado la compra. Espera a que se confirme la activación del club.": "La tienda ha completado la compra. Espera a que se confirme la activación del club.",
-  "El club aún no está activado.": "El club aún no está activado."
+  "El club aún no está activado.": "El club aún no está activado.",
+  "Tu prueba está activa.": "Tu prueba está activa."
 }

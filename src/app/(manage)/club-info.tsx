@@ -116,7 +116,7 @@ function ClubInfoForm({ club }: { club: Tables<'clubs'> }) {
     </Card>
     <CrestSettings />
     {!activation.isLoading && !activation.data?.activated ? <Card title="Activa tu club">
-      <Body>{activation.data?.canCreateCallUps ? 'Tu prueba de 10 días está activa. Activa el club para siempre por 2,99 €.' : 'La prueba gratuita ha finalizado. Activa el club para volver a crear convocatorias.'}</Body>
+      <Body>{activation.data?.canCreateCallUps ? t("Tu prueba está activa.") : 'La prueba gratuita ha finalizado. Activa el club para volver a crear convocatorias.'}</Body>
       {!revenueCatReady() ? <Body>Las compras estarán disponibles cuando terminemos de configurar la tienda.</Body> : <Button label={busy ? 'Procesando…' : 'Activar club · 2,99 €'} disabled={!admin || busy} onPress={() => { void activateClub(); }} />}
     </Card> : null}
     {message ? <Message error={error}>{t(message)}</Message> : null}

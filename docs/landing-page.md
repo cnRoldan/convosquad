@@ -26,7 +26,7 @@ las dos opciones indican Próximamente y no envían al usuario a fichas inexiste
 
 ## Precios y contenido
 
-Los importes de referencia actuales para España son: prueba inicial de 10 días
+Los importes de referencia actuales para España son: prueba inicial de 30 días
 para el primer club de cada cuenta, activación permanente 2,99 €, Prémium mensual
 0,99 € o anual 9,99 €. Las compras son para el club y las realiza un capitán.
 La activación y la suscripción se explican por separado. Prémium permite crear
