@@ -1350,5 +1350,13 @@
   "Usa Añadir jugador para crear fichas o el lápiz para editarlas. Puedes recuperar fichas desde Jugadores inactivos.": "Usa Adicionar jogador para criar fichas ou o lápis para as editar. Podes recuperar fichas em Jogadores inativos.",
   "Este club necesita activación para publicar convocatorias. Puedes continuar con la guía y crearla más adelante.": "Este clube precisa de ser ativado para publicar convocatórias. Podes continuar o guia e criar uma convocatória mais tarde.",
   "Continuar a Plantilla": "Continuar para o plantel",
-  "Si creas otro club antes de que venza la prueba, conservarás el tiempo restante. La fecha de fin no cambia.": "Se criares outro clube antes de terminar o teste, manténs o tempo restante. A data de fim permanece a mesma."
+  "Si creas otro club antes de que venza la prueba, conservarás el tiempo restante. La fecha de fin no cambia.": "Se criares outro clube antes de terminar o teste, manténs o tempo restante. A data de fim permanece a mesma.",
+  "Activa tu club": "Ativa o teu clube",
+  "Activa este club con un pago único para poder publicar convocatorias.": "Ativa este clube com um pagamento único para publicar convocatórias.",
+  "Activar club · {{v0}}": "Ativar clube · {{v0}}",
+  "Comprobar activación": "Verificar ativação",
+  "Por ahora no se puede pagar desde la web. Abre ConvoSquad en el móvil para activar el club.": "Ainda não é possível pagar na web. Abre o ConvoSquad no telemóvel para ativar o clube.",
+  "Consultando el precio en la tienda…": "A consultar o preço na loja…",
+  "La tienda ha completado la compra. Espera a que se confirme la activación del club.": "A loja concluiu a compra. Aguarda a confirmação da ativação do clube.",
+  "El club aún no está activado.": "O clube ainda não está ativo."
 }

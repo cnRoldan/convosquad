@@ -1350,5 +1350,13 @@
   "Usa Añadir jugador para crear fichas o el lápiz para editarlas. Puedes recuperar fichas desde Jugadores inactivos.": "Usa Añadir jugador para crear fichas o el lápiz para editarlas. Puedes recuperar fichas desde Jugadores inactivos.",
   "Este club necesita activación para publicar convocatorias. Puedes continuar con la guía y crearla más adelante.": "Este club necesita activación para publicar convocatorias. Puedes continuar con la guía y crearla más adelante.",
   "Continuar a Plantilla": "Continuar a Plantilla",
-  "Si creas otro club antes de que venza la prueba, conservarás el tiempo restante. La fecha de fin no cambia.": "Si creas otro club antes de que venza la prueba, conservarás el tiempo restante. La fecha de fin no cambia."
+  "Si creas otro club antes de que venza la prueba, conservarás el tiempo restante. La fecha de fin no cambia.": "Si creas otro club antes de que venza la prueba, conservarás el tiempo restante. La fecha de fin no cambia.",
+  "Activa tu club": "Activa tu club",
+  "Activa este club con un pago único para poder publicar convocatorias.": "Activa este club con un pago único para poder publicar convocatorias.",
+  "Activar club · {{v0}}": "Activar club · {{v0}}",
+  "Comprobar activación": "Comprobar activación",
+  "Por ahora no se puede pagar desde la web. Abre ConvoSquad en el móvil para activar el club.": "Por ahora no se puede pagar desde la web. Abre ConvoSquad en el móvil para activar el club.",
+  "Consultando el precio en la tienda…": "Consultando el precio en la tienda…",
+  "La tienda ha completado la compra. Espera a que se confirme la activación del club.": "La tienda ha completado la compra. Espera a que se confirme la activación del club.",
+  "El club aún no está activado.": "El club aún no está activado."
 }

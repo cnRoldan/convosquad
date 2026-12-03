@@ -1350,5 +1350,13 @@
   "Usa Añadir jugador para crear fichas o el lápiz para editarlas. Puedes recuperar fichas desde Jugadores inactivos.": "Use Add player to create profiles or the pencil to edit them. You can restore profiles from Inactive players.",
   "Este club necesita activación para publicar convocatorias. Puedes continuar con la guía y crearla más adelante.": "This club needs to be activated before you can publish call-ups. You can continue the guide and create one later.",
   "Continuar a Plantilla": "Continue to Squad",
-  "Si creas otro club antes de que venza la prueba, conservarás el tiempo restante. La fecha de fin no cambia.": "If you create another club before the trial ends, you’ll keep the remaining time. The end date stays the same."
+  "Si creas otro club antes de que venza la prueba, conservarás el tiempo restante. La fecha de fin no cambia.": "If you create another club before the trial ends, you’ll keep the remaining time. The end date stays the same.",
+  "Activa tu club": "Activate your club",
+  "Activa este club con un pago único para poder publicar convocatorias.": "Activate this club with a one-time payment to publish call-ups.",
+  "Activar club · {{v0}}": "Activate club · {{v0}}",
+  "Comprobar activación": "Check activation",
+  "Por ahora no se puede pagar desde la web. Abre ConvoSquad en el móvil para activar el club.": "Web payments are not available yet. Open ConvoSquad on your phone to activate your club.",
+  "Consultando el precio en la tienda…": "Checking the store price…",
+  "La tienda ha completado la compra. Espera a que se confirme la activación del club.": "The store completed the purchase. Wait for the club activation to be confirmed.",
+  "El club aún no está activado.": "The club is not activated yet."
 }
