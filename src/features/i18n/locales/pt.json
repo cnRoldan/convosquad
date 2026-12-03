@@ -1331,5 +1331,21 @@
   "Programada · Votación abierta": "Agendada · Votação aberta",
   "Programada · Votación cerrada": "Agendada · Votação encerrada",
   "Crear para el {{v0}}": "Criar para {{v0}}",
-  "Resultados oficiales de TransferPlay": "Resultados oficiais do TransferPlay"
+  "Resultados oficiales de TransferPlay": "Resultados oficiais do TransferPlay",
+  "Primeros pasos en tu club": "Primeiros passos no teu clube",
+  "Crear mi primera convocatoria": "Criar a minha primeira convocatória",
+  "Saltar guía": "Ignorar guia",
+  "Paso {{v0}} de {{v1}}": "Passo {{v0}} de {{v1}}",
+  "Seguir con la guía": "Continuar o guia",
+  "Volver a invitaciones": "Voltar aos convites",
+  "Ir a Plantilla": "Ir para o Plantel",
+  "Indica cuántos jugadores podrán usar el enlace y genera la invitación.": "Indica quantos jogadores poderão usar o link e gera o convite.",
+  "Si ya no tienes el enlace, vuelve a Invitaciones y genera otro para compartirlo.": "Se já não tens o link, volta aos Convites e gera outro para partilhar.",
+  "Elige la fecha, la hora y los avisos. Revisa los datos antes de publicar la convocatoria.": "Escolhe a data, a hora e os avisos. Revê os dados antes de publicar a convocatória.",
+  "Abre Plantilla para aprender a añadir y editar jugadores.": "Abre o Plantel para aprender a adicionar e editar jogadores.",
+  "Por seguridad, el enlace no se conserva al salir. Puedes generar otro para continuar.": "Por segurança, o link não é guardado quando sais. Podes gerar outro para continuar.",
+  "Elige cuántos jugadores podrán incorporarse con este enlace.": "Escolhe quantos jogadores poderão juntar-se com este link.",
+  "Abre WhatsApp y selecciona a quién enviarle el enlace. El envío lo haces allí.": "Abre o WhatsApp e escolhe a quem enviar o link. O envio é feito por ti nessa aplicação.",
+  "Terminar guía": "Terminar guia",
+  "Usa Añadir jugador para crear fichas o el lápiz para editarlas. Puedes recuperar fichas desde Jugadores inactivos.": "Usa Adicionar jogador para criar fichas ou o lápis para as editar. Podes recuperar fichas em Jogadores inativos."
 }

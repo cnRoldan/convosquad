@@ -1331,5 +1331,21 @@
   "Programada · Votación abierta": "Planifiée · Vote ouvert",
   "Programada · Votación cerrada": "Planifiée · Vote fermé",
   "Crear para el {{v0}}": "Créer pour le {{v0}}",
-  "Resultados oficiales de TransferPlay": "Résultats officiels de TransferPlay"
+  "Resultados oficiales de TransferPlay": "Résultats officiels de TransferPlay",
+  "Primeros pasos en tu club": "Les premiers pas de ton club",
+  "Crear mi primera convocatoria": "Créer ma première convocation",
+  "Saltar guía": "Passer le guide",
+  "Paso {{v0}} de {{v1}}": "Étape {{v0}} sur {{v1}}",
+  "Seguir con la guía": "Continuer le guide",
+  "Volver a invitaciones": "Revenir aux invitations",
+  "Ir a Plantilla": "Aller à Effectif",
+  "Indica cuántos jugadores podrán usar el enlace y genera la invitación.": "Indique combien de joueurs pourront utiliser le lien, puis génère l’invitation.",
+  "Si ya no tienes el enlace, vuelve a Invitaciones y genera otro para compartirlo.": "Si tu n’as plus le lien, retourne aux invitations et génère-en un autre à partager.",
+  "Elige la fecha, la hora y los avisos. Revisa los datos antes de publicar la convocatoria.": "Choisis la date, l’heure et les rappels. Vérifie les informations avant de publier la convocation.",
+  "Abre Plantilla para aprender a añadir y editar jugadores.": "Ouvre Effectif pour apprendre à ajouter et à modifier des joueurs.",
+  "Por seguridad, el enlace no se conserva al salir. Puedes generar otro para continuar.": "Par sécurité, le lien n’est pas conservé quand tu quittes cet écran. Tu peux en générer un autre.",
+  "Elige cuántos jugadores podrán incorporarse con este enlace.": "Choisis combien de joueurs pourront rejoindre le club avec ce lien.",
+  "Abre WhatsApp y selecciona a quién enviarle el enlace. El envío lo haces allí.": "Ouvre WhatsApp et choisis à qui envoyer le lien. Tu l’enverras depuis WhatsApp.",
+  "Terminar guía": "Terminer le guide",
+  "Usa Añadir jugador para crear fichas o el lápiz para editarlas. Puedes recuperar fichas desde Jugadores inactivos.": "Utilise Ajouter un joueur pour créer une fiche ou le crayon pour la modifier. Tu peux récupérer les fiches dans Joueurs inactifs."
 }

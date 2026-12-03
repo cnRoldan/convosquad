@@ -5,11 +5,13 @@ import { closingInstant } from '@/features/call-ups/closing-time';
 import { useState } from 'react';
 import { Switch } from 'react-native';
 import { lastNoticeInstant } from '@/features/call-ups/last-notice';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Body, Button, DemoNotice, Heading, Message, Screen } from '@/components/ui';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { useAuth } from '@/features/auth/auth-context';
 import { useClub } from '@/features/clubs/club-context';
+import { completeFirstClubGuideStep } from '@/features/clubs/first-club-guide-storage';
+import { useFirstClubGuide } from '@/features/clubs/first-club-guide';
 import { firstRecurringDate, localWeekday, weeklyDays } from '@/features/call-ups/recurrence';
 import { WeekdaySelector } from '@/features/call-ups/weekday-selector';
 import { createRecurringCallUp } from '@/features/call-ups/recurring-service';
@@ -20,7 +22,10 @@ import { formatCallUpDay, formatCallUpStart } from '@/lib/format';
 import { MyPlayerNotice } from '@/features/players/my-player-notice';
 export default function CreateCallUpScreen() {
   useLanguage();
-  const { isDemo } = useAuth(); const { activeClub, refreshRoster } = useClub();
+  const { isDemo, session } = useAuth(); const { activeClub, refreshRoster, hasCurrentCallUp } = useClub();
+  const { guide } = useLocalSearchParams<{ guide?: string }>();
+  const guided = useFirstClubGuide(guide === 'first-club' && session && activeClub && !isDemo
+    ? { userId: session.user.id, clubId: activeClub.id } : null, hasCurrentCallUp);
   const [date, setDate] = useState(() => clubLocalDateTime(activeClub?.timezone ?? 'Europe/Madrid').date); const [time, setTime] = useState('21:50'); const [instant, setInstant] = useState<string | null>(null);
   const [repeating, setRepeating] = useState(false);
   const [weekdays, setWeekdays] = useState<number[]>([localWeekday(date)]);
@@ -56,12 +61,19 @@ export default function CreateCallUpScreen() {
   async function submit() {
     if (!activeClub || !instant || isDemo || busy) return;
     setBusy(true);
-    try { const call = repeating ? await createRecurringCallUp({ clubId: activeClub.id, firstDate: clubLocalDateTime(activeClub.timezone, new Date(instant)).date, weekdays, startTime: time.trim(), endTime, noticeTime: noticeEnabled ? noticeTime : null, closingTime: closingEnabled ? closingTime : null, ratingsEnabled: evaluationEnabled }) : await createCallUp(activeClub.id, instant, 'open', noticeInstant, closesAt, endsAt, evaluationEnabled); refreshRoster(); router.replace({ pathname: '/call-up', params: { id: call.id } }); }
+    try {
+      const call = repeating ? await createRecurringCallUp({ clubId: activeClub.id, firstDate: clubLocalDateTime(activeClub.timezone, new Date(instant)).date, weekdays, startTime: time.trim(), endTime, noticeTime: noticeEnabled ? noticeTime : null, closingTime: closingEnabled ? closingTime : null, ratingsEnabled: evaluationEnabled }) : await createCallUp(activeClub.id, instant, 'open', noticeInstant, closesAt, endsAt, evaluationEnabled);
+      const markedGuide = session?.user.id && await completeFirstClubGuideStep(session.user.id, activeClub.id, 'call-up').catch(() => false);
+      refreshRoster();
+      if (guide === 'first-club' && markedGuide) router.dismissTo('/home');
+      else router.replace({ pathname: '/call-up', params: { id: call.id } });
+    }
     catch (error) { setMessage(t(callUpErrorMessage(error))); }
     finally { setBusy(false); setInstant(null); }
   }
   return <Screen>
-    <Heading title={t("Crear convocatoria")} subtitle={activeClub?.name ?? ''} />
+    <Heading title={t("Crear convocatoria")} subtitle={activeClub?.name ?? ''}
+      action={guided.step === 'call-up' ? <Button secondary label={t('Saltar guía')} disabled={busy} onPress={guided.skip} /> : undefined} />
     <MyPlayerNotice />
     {isDemo ? <DemoNotice /> : null}
     <Body>{t("Horario del club: {{v0}}. Se conservará una fotografía de la plantilla y las pruebas activas. AYUDAS comenzará vacía.", { v0: activeClub?.timezone })}</Body>

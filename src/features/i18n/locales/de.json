@@ -1331,5 +1331,21 @@
   "Programada · Votación abierta": "Geplant · Abstimmung offen",
   "Programada · Votación cerrada": "Geplant · Abstimmung geschlossen",
   "Crear para el {{v0}}": "Für {{v0}} erstellen",
-  "Resultados oficiales de TransferPlay": "Offizielle TransferPlay-Ergebnisse"
+  "Resultados oficiales de TransferPlay": "Offizielle TransferPlay-Ergebnisse",
+  "Primeros pasos en tu club": "Erste Schritte in deinem Verein",
+  "Crear mi primera convocatoria": "Meine erste Einberufung erstellen",
+  "Saltar guía": "Anleitung überspringen",
+  "Paso {{v0}} de {{v1}}": "Schritt {{v0}} von {{v1}}",
+  "Seguir con la guía": "Anleitung fortsetzen",
+  "Volver a invitaciones": "Zurück zu den Einladungen",
+  "Ir a Plantilla": "Zum Kader",
+  "Indica cuántos jugadores podrán usar el enlace y genera la invitación.": "Lege fest, wie viele Spieler den Link nutzen können, und erstelle die Einladung.",
+  "Si ya no tienes el enlace, vuelve a Invitaciones y genera otro para compartirlo.": "Wenn du den Link nicht mehr hast, kehre zu den Einladungen zurück und erstelle einen neuen Link zum Teilen.",
+  "Elige la fecha, la hora y los avisos. Revisa los datos antes de publicar la convocatoria.": "Wähle Datum, Uhrzeit und Erinnerungen. Überprüfe die Angaben vor dem Veröffentlichen des Aufgebots.",
+  "Abre Plantilla para aprender a añadir y editar jugadores.": "Öffne den Kader, um zu erfahren, wie du Spieler hinzufügst und bearbeitest.",
+  "Por seguridad, el enlace no se conserva al salir. Puedes generar otro para continuar.": "Aus Sicherheitsgründen bleibt der Link nach dem Verlassen nicht gespeichert. Du kannst einen neuen erstellen.",
+  "Elige cuántos jugadores podrán incorporarse con este enlace.": "Lege fest, wie viele Spieler mit diesem Link beitreten können.",
+  "Abre WhatsApp y selecciona a quién enviarle el enlace. El envío lo haces allí.": "Öffne WhatsApp und wähle, wer den Link erhalten soll. Dort versendest du ihn.",
+  "Terminar guía": "Anleitung beenden",
+  "Usa Añadir jugador para crear fichas o el lápiz para editarlas. Puedes recuperar fichas desde Jugadores inactivos.": "Mit „Spieler hinzufügen“ erstellst du Profile, mit dem Stift bearbeitest du sie. Unter „Inaktive Spieler“ kannst du sie wiederherstellen."
 }

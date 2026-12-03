@@ -1331,5 +1331,21 @@
   "Programada · Votación abierta": "Programmato · Voto aperto",
   "Programada · Votación cerrada": "Programmato · Voto chiuso",
   "Crear para el {{v0}}": "Crea per il {{v0}}",
-  "Resultados oficiales de TransferPlay": "Risultati ufficiali di TransferPlay"
+  "Resultados oficiales de TransferPlay": "Risultati ufficiali di TransferPlay",
+  "Primeros pasos en tu club": "Primi passi nel tuo club",
+  "Crear mi primera convocatoria": "Crea la mia prima convocazione",
+  "Saltar guía": "Salta la guida",
+  "Paso {{v0}} de {{v1}}": "Passaggio {{v0}} di {{v1}}",
+  "Seguir con la guía": "Continua la guida",
+  "Volver a invitaciones": "Torna agli inviti",
+  "Ir a Plantilla": "Vai alla Rosa",
+  "Indica cuántos jugadores podrán usar el enlace y genera la invitación.": "Indica quanti giocatori potranno usare il link, quindi genera l’invito.",
+  "Si ya no tienes el enlace, vuelve a Invitaciones y genera otro para compartirlo.": "Se non hai più il link, torna agli inviti e generane un altro da condividere.",
+  "Elige la fecha, la hora y los avisos. Revisa los datos antes de publicar la convocatoria.": "Scegli data, ora e promemoria. Controlla i dati prima di pubblicare la convocazione.",
+  "Abre Plantilla para aprender a añadir y editar jugadores.": "Apri la Rosa per scoprire come aggiungere e modificare i giocatori.",
+  "Por seguridad, el enlace no se conserva al salir. Puedes generar otro para continuar.": "Per sicurezza, il link non viene conservato quando esci. Puoi generarne un altro per continuare.",
+  "Elige cuántos jugadores podrán incorporarse con este enlace.": "Scegli quanti giocatori potranno entrare con questo link.",
+  "Abre WhatsApp y selecciona a quién enviarle el enlace. El envío lo haces allí.": "Apri WhatsApp e scegli a chi inviare il link. Lo invierai da WhatsApp.",
+  "Terminar guía": "Termina la guida",
+  "Usa Añadir jugador para crear fichas o el lápiz para editarlas. Puedes recuperar fichas desde Jugadores inactivos.": "Usa Aggiungi giocatore per creare schede o la matita per modificarle. Puoi recuperare le schede da Giocatori inattivi."
 }

@@ -1,7 +1,7 @@
 import { clubPickerHref, useClubPickerFlow } from '@/features/clubs/picker-navigation';
 import { t, useLanguage } from '@/features/i18n/runtime';
 import { useState } from 'react';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Switch, View } from 'react-native';
 import { Body, Button, Card, DemoNotice, Field, Heading, Message, Screen } from '@/components/ui';
 import { CrestPicker } from '@/features/clubs/crest-picker';
@@ -9,6 +9,8 @@ import { uploadClubCrest, type ClubCrestImage } from '@/features/clubs/crest';
 import { TimezonePicker } from '@/features/clubs/timezone-picker';
 import { defaultClubTimezone, isClubTimezone } from '@/features/clubs/timezones';
 import { createClub } from '@/features/clubs/service';
+import { isFirstCreatedClub } from '@/features/clubs/first-club-guide-state';
+import { startFirstClubGuide } from '@/features/clubs/first-club-guide-storage';
 import { useClub } from '@/features/clubs/club-context';
 import { useAuth } from '@/features/auth/auth-context';
 import { backendErrorMessage } from '@/lib/backend-result';
@@ -16,8 +18,9 @@ import { colors } from '@/theme';
 
 export default function CreateClubScreen() {
   const fromPicker = useClubPickerFlow();
+  const { tutorial } = useLocalSearchParams<{ tutorial?: string }>();
   useLanguage();
-  const { isDemo } = useAuth();
+  const { isDemo, session } = useAuth();
   const { reloadClubs, notifyClub } = useClub();
   const [crest, setCrest] = useState<ClubCrestImage | null>(null);
   const [crestUploaded, setCrestUploaded] = useState(false);
@@ -40,6 +43,13 @@ export default function CreateClubScreen() {
         const club = await createClub({ name: name.trim(), description: description.trim(), timezone: timezone.trim(), isPublic });
         confirmedClubId = club.id;
         setCreatedClubId(club.id);
+        const userId = session?.user.id;
+        // The explicit link can opt a newly created club into the walkthrough,
+        // without changing the server's first-club trial or activation rules.
+        if (userId && club.created_by === userId && (tutorial === '1' || isFirstCreatedClub(club, userId))) {
+          // A local guide failure must never interfere with a created club.
+          await startFirstClubGuide(userId, club.id).catch(() => undefined);
+        }
       }
       if (crest && !crestUploaded) { await uploadClubCrest(confirmedClubId, crest); setCrestUploaded(true); }
       await reloadClubs(confirmedClubId);

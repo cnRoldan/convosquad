@@ -1331,5 +1331,21 @@
   "Programada · Votación abierta": "Scheduled · Voting open",
   "Programada · Votación cerrada": "Scheduled · Voting closed",
   "Crear para el {{v0}}": "Create for {{v0}}",
-  "Resultados oficiales de TransferPlay": "Official TransferPlay results"
+  "Resultados oficiales de TransferPlay": "Official TransferPlay results",
+  "Primeros pasos en tu club": "Get started with your club",
+  "Crear mi primera convocatoria": "Create my first call-up",
+  "Saltar guía": "Skip guide",
+  "Paso {{v0}} de {{v1}}": "Step {{v0}} of {{v1}}",
+  "Seguir con la guía": "Continue the guide",
+  "Volver a invitaciones": "Return to invitations",
+  "Ir a Plantilla": "Go to Roster",
+  "Indica cuántos jugadores podrán usar el enlace y genera la invitación.": "Choose how many players can use the link, then create the invitation.",
+  "Si ya no tienes el enlace, vuelve a Invitaciones y genera otro para compartirlo.": "If you no longer have the link, return to Invitations and create a new one to share.",
+  "Elige la fecha, la hora y los avisos. Revisa los datos antes de publicar la convocatoria.": "Choose the date, time and reminders. Review the details before publishing the call-up.",
+  "Abre Plantilla para aprender a añadir y editar jugadores.": "Open Roster to learn how to add and edit players.",
+  "Por seguridad, el enlace no se conserva al salir. Puedes generar otro para continuar.": "For security, the link is not kept after you leave. You can create another to continue.",
+  "Elige cuántos jugadores podrán incorporarse con este enlace.": "Choose how many players can join with this link.",
+  "Abre WhatsApp y selecciona a quién enviarle el enlace. El envío lo haces allí.": "Open WhatsApp and choose who should receive the link. You send it there.",
+  "Terminar guía": "Finish guide",
+  "Usa Añadir jugador para crear fichas o el lápiz para editarlas. Puedes recuperar fichas desde Jugadores inactivos.": "Use Add player to create profiles or the pencil to edit them. You can restore profiles from Inactive players."
 }

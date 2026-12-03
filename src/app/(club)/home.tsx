@@ -1,11 +1,12 @@
 import { t, useLanguage } from '@/features/i18n/runtime';
 import { router, useFocusEffect, usePathname } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { Text } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Text, View } from 'react-native';
 
 import { Body, Button, Card, Heading, Screen } from '@/components/ui';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { useClub } from '@/features/clubs/club-context';
+import { clubGuideLabel, FirstClubCoachMark, useFirstClubGuide } from '@/features/clubs/first-club-guide';
 import { leaveClub } from '@/features/clubs/service';
 import { useAuth } from '@/features/auth/auth-context';
 import { backendErrorMessage } from '@/lib/backend-result';
@@ -34,6 +35,10 @@ export default function HomeScreen() {
   const [leaveError, setLeaveError] = useState('');
   const clubId = activeClub?.id;
   const admin = currentMembership?.role === 'admin';
+  const guide = useFirstClubGuide(admin && !isDemo && session && clubId ? { userId: session.user.id, clubId } : null, hasCurrentCallUp);
+  const guideTarget = useRef<View>(null);
+  const [guideTargetLayout, setGuideTargetLayout] = useState(0);
+  const measureGuideTarget = useCallback(() => setGuideTargetLayout(value => value + 1), []);
   const loadRatingCalls = useCallback(() => clubId ? listRatingCalls(clubId) : Promise.resolve([]), [clubId]);
   const ratingsEnabled = Boolean(session && clubId && admin && !isDemo);
   const ratingCalls = useResource(`home-rating-call:${session?.user.id}:${clubId}`, loadRatingCalls, ratingsEnabled);
@@ -71,7 +76,12 @@ export default function HomeScreen() {
       <MyPlayerNotice />
       <Card title={t("El vestuario")}>
         {!rosterPending && !rosterError ? <Body>{t("{{v0}} jugadores en plantilla", { v0: roster.length })}</Body> : null}
-        <Button secondary label={t("Ver plantilla")} onPress={() => router.navigate('/roster')} />
+        {guide.step === 'roster' ? <View ref={guideTarget} collapsable={false} onLayout={measureGuideTarget}>
+          <Button label={clubGuideLabel(guide.step)} onPress={guide.follow} />
+        </View> : <Button secondary label={t("Ver plantilla")} onPress={() => router.navigate('/roster')} />}
+        {guide.step === 'invite' || guide.step === 'share' ? <View ref={guideTarget} collapsable={false} onLayout={measureGuideTarget}>
+          <Button label={clubGuideLabel(guide.step)} onPress={guide.follow} />
+        </View> : null}
       </Card>
       <Card title={t("Próxima convocatoria")}>
         {upcomingCallUp ? <>
@@ -93,7 +103,10 @@ export default function HomeScreen() {
           <Button secondary label={t('Valorar jugadores')} onPress={() => router.push({ pathname: '/call-up-ratings', params: { id: ratingCall.id } })} />
         </Card>
       ) : null}
-      {admin && !hasCurrentCallUp && !rosterPending && !rosterError ? <Button secondary label={t("Crear convocatoria")} onPress={() => router.push('/create-call-up')} /> : null}
+      {guide.step === 'call-up' ? <View ref={guideTarget} collapsable={false} onLayout={measureGuideTarget}>
+        <Button label={clubGuideLabel(guide.step)} onPress={guide.follow} />
+      </View> : admin && !hasCurrentCallUp && !rosterPending && !rosterError ? <Button secondary label={t("Crear convocatoria")} onPress={() => router.push('/create-call-up')} /> : null}
+      {guide.step ? <FirstClubCoachMark key={guide.step} step={guide.step} target={guideTarget} targetLayout={guideTargetLayout} onFollow={guide.follow} onSkip={guide.skip} /> : null}
       {clubId && !isDemo ? <><DashboardClubLink clubId={clubId} admin={admin} /><DashboardClubRecords clubId={clubId} /></> : null}
       {currentMembership?.role === 'player' && !isDemo ? <Button secondary label={t("Abandonar club")} disabled={leaving} onPress={() => { setLeaveError(''); setConfirmingLeave(true); }} /> : null}
       {leaveError ? <Body>{leaveError}</Body> : null}

@@ -1,5 +1,5 @@
 import { t, useLanguage } from '@/features/i18n/runtime';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 import { Body, Button, Card, Field, Heading, Message, Options, Screen } from '@/components/ui';
@@ -19,15 +19,21 @@ import { listRosterNotificationStatus } from '@/features/notifications/roster-st
 import { RosterNotificationBadge } from '@/features/notifications/roster-status-badge';
 import { RosterHelpers } from '@/features/lineups/roster-helpers';
 import { useProfileAvatars } from '@/features/avatars/use-profile-avatars';
+import { FirstClubCoachMark, useFirstClubGuide } from '@/features/clubs/first-club-guide';
 export default function RosterScreen() {
   useLanguage();
-  const { activeClub, currentMembership, roster, rosterVersion, rosterLoading, notice, refreshRoster } = useClub();
+  const { activeClub, currentMembership, roster, rosterVersion, rosterLoading, notice, refreshRoster, hasCurrentCallUp } = useClub();
   const { session, isDemo } = useAuth();
   const clubId = activeClub?.id; const admin = currentMembership?.role === 'admin';
   const [filter, setFilter] = useState<'all' | 'registered' | 'unregistered'>('all');
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState('');
-  const { activity } = useLocalSearchParams<{ activity?: string }>();
+  const { activity, guide } = useLocalSearchParams<{ activity?: string; guide?: string }>();
+  const rosterGuide = useFirstClubGuide(guide === 'first-club' && admin && !isDemo && session && clubId
+    ? { userId: session.user.id, clubId } : null, hasCurrentCallUp);
+  const guideTarget = useRef<View>(null);
+  const [guideTargetLayout, setGuideTargetLayout] = useState(0);
+  const measureGuideTarget = useCallback(() => setGuideTargetLayout(value => value + 1), []);
   const [pendingRemoval, setPendingRemoval] = useState<{ id: string; eaId: string; isActive: boolean; scope: string } | null>(null);
   const [removed, setRemoved] = useState(false);
   const scope = `${session?.user.id}:${clubId}:${isDemo}`;
@@ -69,7 +75,12 @@ export default function RosterScreen() {
     {searchOpen ? <Field label="Buscar jugador" value={search} onChangeText={setSearch} placeholder="Dorsal, apodo o EA ID" autoFocus /> : null}
     {admin ? <>
       <Button secondary label={t("Jugadores inactivos")} onPress={() => router.push('/inactive-players')} />
-      <Button label={t("Añadir jugador")} onPress={() => router.push('/players/new')} />
+      <View ref={guideTarget} collapsable={false} onLayout={rosterGuide.step === 'roster' ? measureGuideTarget : undefined}>
+        <Button label={t("Añadir jugador")} onPress={() => router.push('/players/new')} />
+      </View>
+      {rosterGuide.step === 'roster' ? <FirstClubCoachMark step="roster" target={guideTarget} targetLayout={guideTargetLayout}
+        actionLabel={t('Terminar guía')} body={t('Usa Añadir jugador para crear fichas o el lápiz para editarlas. Puedes recuperar fichas desde Jugadores inactivos.')}
+        onFollow={rosterGuide.finish} onSkip={rosterGuide.skip} /> : null}
       <Button secondary label={t("Importar desde WhatsApp")} onPress={() => router.push('/roster-import')} />
       {filter !== 'all' ? <Body>{t("Para ordenar, muestra todos los jugadores activos.")}</Body> : null}
     </> : null}
