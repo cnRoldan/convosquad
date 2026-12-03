@@ -2,7 +2,7 @@ import { DateTimeField } from '@/components/date-time-field';
 import { t, useLanguage, intlLocale } from '@/features/i18n/runtime';
 import { endInstant } from '@/features/call-ups/end-time';
 import { closingInstant } from '@/features/call-ups/closing-time';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Switch } from 'react-native';
 import { lastNoticeInstant } from '@/features/call-ups/last-notice';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -10,8 +10,11 @@ import { Body, Button, DemoNotice, Heading, Message, Screen } from '@/components
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { useAuth } from '@/features/auth/auth-context';
 import { useClub } from '@/features/clubs/club-context';
-import { completeFirstClubGuideStep } from '@/features/clubs/first-club-guide-storage';
+import { completeFirstClubGuideStep, deferFirstClubGuideCallUp } from '@/features/clubs/first-club-guide-storage';
 import { useFirstClubGuide } from '@/features/clubs/first-club-guide';
+import { readClubActivation } from '@/features/clubs/service';
+import { useResource } from '@/hooks/use-resource';
+import { backendErrorMessage } from '@/lib/backend-result';
 import { firstRecurringDate, localWeekday, weeklyDays } from '@/features/call-ups/recurrence';
 import { WeekdaySelector } from '@/features/call-ups/weekday-selector';
 import { createRecurringCallUp } from '@/features/call-ups/recurring-service';
@@ -26,6 +29,12 @@ export default function CreateCallUpScreen() {
   const { guide } = useLocalSearchParams<{ guide?: string }>();
   const guided = useFirstClubGuide(guide === 'first-club' && session && activeClub && !isDemo
     ? { userId: session.user.id, clubId: activeClub.id } : null, hasCurrentCallUp);
+  const clubId = activeClub?.id;
+  const loadActivation = useCallback(() => readClubActivation(clubId!), [clubId]);
+  const inGuide = guided.step === 'call-up';
+  const activation = useResource(`guide-activation:${session?.user.id}:${clubId}`, loadActivation, inGuide);
+  const [deniedClub, setDeniedClub] = useState<string | null>(null);
+  const blockedInGuide = inGuide && (activation.data?.canCreateCallUps === false || deniedClub === clubId);
   const [date, setDate] = useState(() => clubLocalDateTime(activeClub?.timezone ?? 'Europe/Madrid').date); const [time, setTime] = useState('21:50'); const [instant, setInstant] = useState<string | null>(null);
   const [repeating, setRepeating] = useState(false);
   const [weekdays, setWeekdays] = useState<number[]>([localWeekday(date)]);
@@ -42,7 +51,7 @@ export default function CreateCallUpScreen() {
   const shiftsDate = Boolean(repeating && firstDate && firstDate !== date.trim());
   const effectiveDateNotice = shiftsDate && firstDate ? t('La fecha elegida no coincide con los días de repetición. La primera convocatoria será el {{v0}}.', { v0: formatCallUpDay(firstDate) }) : '';
   function preview() {
-    if (!activeClub) return;
+    if (!activeClub || blockedInGuide || activation.isLoading) return;
     try {
       setMessage('');
       if (repeating && !weekdays.length) throw new Error(t('Selecciona al menos un día de la semana.'));
@@ -68,9 +77,30 @@ export default function CreateCallUpScreen() {
       if (guide === 'first-club' && markedGuide) router.dismissTo('/home');
       else router.replace({ pathname: '/call-up', params: { id: call.id } });
     }
-    catch (error) { setMessage(t(callUpErrorMessage(error))); }
+    catch (error) {
+      if (inGuide && typeof error === 'object' && error !== null && 'code' in error && error.code === 'P0045') {
+        setDeniedClub(activeClub.id);
+      } else setMessage(t(callUpErrorMessage(error)));
+    }
     finally { setBusy(false); setInstant(null); }
   }
+  async function continueToRoster() {
+    if (!session || !clubId || busy || !blockedInGuide) return;
+    setBusy(true);
+    setMessage('');
+    try {
+      if (await deferFirstClubGuideCallUp(session.user.id, clubId)) router.dismissTo('/home');
+      else await guided.refresh();
+    } catch (error) { setMessage(backendErrorMessage(error)); }
+    finally { setBusy(false); }
+  }
+  if (blockedInGuide) return <Screen>
+    <Heading title={t('Crear convocatoria')} subtitle={activeClub?.name ?? ''}
+      action={<Button secondary label={t('Saltar guía')} disabled={busy} onPress={guided.skip} />} />
+    <Body>{t('Este club necesita activación para publicar convocatorias. Puedes continuar con la guía y crearla más adelante.')}</Body>
+    {message ? <Message error>{message}</Message> : null}
+    <Button label={t('Continuar a Plantilla')} disabled={busy} onPress={() => { void continueToRoster(); }} />
+  </Screen>;
   return <Screen>
     <Heading title={t("Crear convocatoria")} subtitle={activeClub?.name ?? ''}
       action={guided.step === 'call-up' ? <Button secondary label={t('Saltar guía')} disabled={busy} onPress={guided.skip} /> : undefined} />
@@ -102,7 +132,7 @@ export default function CreateCallUpScreen() {
     <Switch accessibilityLabel={t("Habilitar valoración de jugadores")} value={evaluationEnabled} onValueChange={setEvaluationEnabled} disabled={busy} />
     {evaluationEnabled ? <Body>{t("Las valoraciones se abrirán al finalizar la convocatoria. En ese momento avisaremos a los capitanes.")}</Body> : null}
     {message ? <Message error>{message}</Message> : null}
-    <Button label={t("Revisar convocatoria")} disabled={busy || isDemo} onPress={preview} />
+    <Button label={t("Revisar convocatoria")} disabled={busy || isDemo || activation.isLoading} onPress={preview} />
     <Button secondary label={t("Convocatorias periódicas")} disabled={busy} onPress={() => router.push('/recurring-call-ups')} />
     <Button secondary label={t("Volver a convocatoria")} disabled={busy} onPress={() => router.dismissTo('/call-up')} />
     <ConfirmDialog visible={Boolean(instant)} title={t("Crear convocatoria abierta")} description={(effectiveDateNotice ? effectiveDateNotice + ' ' : '') + (repeating ? t('Repetición semanal: {{v0}}. ' , { v0: weeklyDays(intlLocale()).filter(day => weekdays.includes(day.value)).map(day => day.name).join(', ') }) : '') + t("Inicio de la sesión: {{v0}} · {{v1}}. {{v3}}{{v4}}{{v5}}", { v0: instant ? formatCallUpStart(instant, activeClub?.timezone ?? 'Europe/Madrid') : '', v1: activeClub?.timezone, v5: (endsAt ? t("Finalización: {{v0}}. ", { v0: new Date(endsAt).toLocaleString(intlLocale(), { timeZone: activeClub?.timezone ?? 'Europe/Madrid' }) }) : '') + (evaluationEnabled ? t("Las valoraciones se abrirán al finalizar la convocatoria. ") : '') + t("Se respetarán las decisiones mantenidas; el resto comenzará sin responder. Las pruebas serán informativas."), v3: closingEnabled ? t("Cierre de votación a las {{v0}}. ", { v0: closingTime }) : t("Sin cierre automático. "), v4: noticeEnabled ? t("Último aviso para votar a las {{v0}}. ", { v0: noticeTime }) : t("Sin último aviso. ") })} busy={busy} confirmLabel={shiftsDate && firstDate ? t("Crear para el {{v0}}", { v0: formatCallUpDay(firstDate) }) : t("Crear convocatoria")} onCancel={() => setInstant(null)} onConfirm={() => { void submit(); }} />

@@ -35,6 +35,9 @@ test('first club coach mark has its strings in six locales', () => {
     'Elige cuántos jugadores podrán incorporarse con este enlace.',
     'Abre WhatsApp y selecciona a quién enviarle el enlace. El envío lo haces allí.',
     'Terminar guía',
+    'Este club necesita activación para publicar convocatorias. Puedes continuar con la guía y crearla más adelante.',
+    'Continuar a Plantilla',
+    'Si eliminas este club, perderás los días de prueba que queden. Crear otro club no reinicia la prueba.',
     'Usa Añadir jugador para crear fichas o el lápiz para editarlas. Puedes recuperar fichas desde Jugadores inactivos.',
   ];
   for (const language of ['es','en','de','fr','it','pt']) {
@@ -66,6 +69,7 @@ test('select the next of four guide steps from completed actions, never from ope
   const opened = { ...generated, shareOpened: true };
   assert.equal(nextFirstClubGuideStep(opened, false), 'call-up');
   assert.equal(nextFirstClubGuideStep(opened, true), 'roster');
+  assert.equal(nextFirstClubGuideStep({ ...opened, callUpDeferred: true }, false), 'roster');
   const created = { ...opened, called: true };
   assert.equal(nextFirstClubGuideStep(created, false), 'roster');
   assert.equal(nextFirstClubGuideStep({ ...created, rosterSeen: true }, false), null);

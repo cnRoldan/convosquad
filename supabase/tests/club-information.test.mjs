@@ -43,3 +43,19 @@ test('la prueba es única por creador y al vencer bloquea nuevas convocatorias',
   await db.query("update public.clubs set trial_ends_at=clock_timestamp()-interval '1 minute' where id=$1", [expiring.id]);
   await assert.rejects(query(other, "select * from public.create_call_up($1,'2035-07-02T20:00:00Z','open')", [expiring.id]), e => e.code === 'P0045');
 });
+
+test('un primer club recién creado permite convocar; borrarlo no devuelve la prueba', async () => {
+  const newcomer = '76000000-0000-4000-8000-000000000005';
+  await db.query('insert into auth.users(id,raw_user_meta_data) values($1,$2)', [newcomer, { username: 'New_Club_Owner' }]);
+  const first = (await query(newcomer, "select * from public.create_club('Primer vestuario')")).rows[0];
+  const access = (await query(newcomer, 'select public.read_club_activation($1) as access', [first.id])).rows[0].access;
+  assert.equal(access.activated, false);
+  assert.equal(access.canCreateCallUps, true);
+  assert.ok(Date.parse(access.trialEndsAt) - Number(first.created_at) >= 10 * 86400000 - 1000);
+  const created = await query(newcomer, "select * from public.create_call_up($1,'2035-08-03T22:30:00Z','open')", [first.id]);
+  assert.equal(created.rows.length, 1);
+  await query(newcomer, 'select public.delete_club($1)', [first.id]);
+  const second = (await query(newcomer, "select * from public.create_club('Vestuario sustituto')")).rows[0];
+  const replacementAccess = (await query(newcomer, 'select public.read_club_activation($1) as access', [second.id])).rows[0].access;
+  assert.equal(replacementAccess.canCreateCallUps, false);
+});

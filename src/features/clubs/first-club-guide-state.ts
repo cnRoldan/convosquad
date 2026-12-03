@@ -9,14 +9,14 @@ export function isFirstCreatedClub(club: NewClub, userId: string): boolean {
 }
 
 export type FirstClubGuideStep = 'invite' | 'share' | 'call-up' | 'roster';
-export type FirstClubGuideProgress = { invited: boolean; shareOpened: boolean; called: boolean; rosterSeen: boolean };
+export type FirstClubGuideProgress = { invited: boolean; shareOpened: boolean; called: boolean; callUpDeferred?: boolean; rosterSeen: boolean };
 export const firstClubGuideStepNumbers = { invite: 1, share: 2, 'call-up': 3, roster: 4 } as const;
 
 export function nextFirstClubGuideStep(progress: FirstClubGuideProgress | null | undefined, hasCurrentCallUp: boolean): FirstClubGuideStep | null {
   if (!progress || progress.rosterSeen) return null;
   if (!progress.invited) return 'invite';
   if (!progress.shareOpened) return 'share';
-  if (!progress.called && !hasCurrentCallUp) return 'call-up';
+  if (!progress.called && !progress.callUpDeferred && !hasCurrentCallUp) return 'call-up';
   return 'roster';
 }
 export const firstClubGuideKeys = (userId: string, clubId: string) => {

@@ -1,7 +1,7 @@
 import { clubPickerHref, useClubPickerFlow } from '@/features/clubs/picker-navigation';
 import { t, useLanguage } from '@/features/i18n/runtime';
 import { useState } from 'react';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import { Switch, View } from 'react-native';
 import { Body, Button, Card, DemoNotice, Field, Heading, Message, Screen } from '@/components/ui';
 import { CrestPicker } from '@/features/clubs/crest-picker';
@@ -18,7 +18,6 @@ import { colors } from '@/theme';
 
 export default function CreateClubScreen() {
   const fromPicker = useClubPickerFlow();
-  const { tutorial } = useLocalSearchParams<{ tutorial?: string }>();
   useLanguage();
   const { isDemo, session } = useAuth();
   const { reloadClubs, notifyClub } = useClub();
@@ -44,9 +43,7 @@ export default function CreateClubScreen() {
         confirmedClubId = club.id;
         setCreatedClubId(club.id);
         const userId = session?.user.id;
-        // The explicit link can opt a newly created club into the walkthrough,
-        // without changing the server's first-club trial or activation rules.
-        if (userId && club.created_by === userId && (tutorial === '1' || isFirstCreatedClub(club, userId))) {
+        if (userId && isFirstCreatedClub(club, userId)) {
           // A local guide failure must never interfere with a created club.
           await startFirstClubGuide(userId, club.id).catch(() => undefined);
         }

@@ -46,6 +46,7 @@ function ClubInfoForm({ club }: { club: Tables<'clubs'> }) {
   const [isPublic, setPublic] = useState(club.is_public);
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [willLoseTrial, setWillLoseTrial] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState(false);
   const loadActivation = useCallback(() => readClubActivation(club.id), [club.id]);
@@ -121,8 +122,8 @@ function ClubInfoForm({ club }: { club: Tables<'clubs'> }) {
     {message ? <Message error={error}>{t(message)}</Message> : null}
     {owner ? <Card title={t("Eliminar club")}>
       <Body>{t("Se eliminarán la plantilla, las convocatorias y el historial de este club. Las cuentas de los jugadores se conservarán.")}</Body>
-      <Button secondary label={t("Eliminar club")} disabled={!admin || busy} onPress={() => setDeleting(true)} />
+      <Button secondary label={t("Eliminar club")} disabled={!admin || busy} onPress={() => { setWillLoseTrial(Date.parse(club.trial_ends_at) > Date.now()); setDeleting(true); }} />
     </Card> : null}
-    <ConfirmDialog visible={deleting} title={t("Eliminar el club definitivamente")} description={t("Esta acción eliminará la plantilla, las convocatorias y su historial. No se puede deshacer. Las cuentas no se eliminarán.")} confirmLabel={t("Eliminar definitivamente")} busy={busy} onCancel={() => setDeleting(false)} onConfirm={() => { void remove(); }} />
+    <ConfirmDialog visible={deleting} title={t("Eliminar el club definitivamente")} description={t("Esta acción eliminará la plantilla, las convocatorias y su historial. No se puede deshacer. Las cuentas no se eliminarán.") + (willLoseTrial ? "\n\n" + t("Si eliminas este club, perderás los días de prueba que queden. Crear otro club no reinicia la prueba.") : "")} confirmLabel={t("Eliminar definitivamente")} busy={busy} onCancel={() => setDeleting(false)} onConfirm={() => { void remove(); }} />
   </>;
 }
