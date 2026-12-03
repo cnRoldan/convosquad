@@ -1,11 +1,9 @@
-const dayMs = 24 * 60 * 60 * 1000;
-
 type NewClub = { created_by: string | null; created_at: string; trial_ends_at: string };
-export function isFirstCreatedClub(club: NewClub, userId: string): boolean {
-  // create_club atomically claims the one-time trial for the first club this
-  // account creates. Subsequent clubs get a same-instant expiry. Compare server
-  // timestamps rather than the device clock or currently visible memberships.
-  return club.created_by === userId && Date.parse(club.trial_ends_at) - Date.parse(club.created_at) > dayMs;
+export function shouldStartClubGuide(club: NewClub, userId: string): boolean {
+  // The server assigns a future deadline only to the club receiving the trial.
+  // This includes replacements with less than one day left, without relying
+  // on the device clock or currently visible memberships.
+  return club.created_by === userId && Date.parse(club.trial_ends_at) > Date.parse(club.created_at);
 }
 
 export type FirstClubGuideStep = 'invite' | 'share' | 'call-up' | 'roster';

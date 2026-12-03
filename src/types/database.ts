@@ -714,16 +714,19 @@ export type Database = {
           user_id: string;
           first_club_id: string | null;
           claimed_at: string;
+          expires_at: string;
         };
         Insert: {
           user_id: string;
           first_club_id?: string | null;
           claimed_at?: string;
+          expires_at: string;
         };
         Update: {
           user_id?: string;
           first_club_id?: string | null;
           claimed_at?: string;
+          expires_at?: string;
         };
         Relationships: [
           { foreignKeyName: 'club_trial_claims_first_club_id_fkey'; columns: ["first_club_id"]; isOneToOne: false; referencedRelation: 'clubs'; referencedColumns: ["id"]; },
@@ -1227,9 +1230,18 @@ export type Database = {
         ];
       };
       profile_avatars: {
-        Row: { user_id: string; jpeg_base64: string };
-        Insert: { user_id: string; jpeg_base64: string };
-        Update: { user_id?: string; jpeg_base64?: string };
+        Row: {
+          user_id: string;
+          jpeg_base64: string;
+        };
+        Insert: {
+          user_id: string;
+          jpeg_base64: string;
+        };
+        Update: {
+          user_id?: string;
+          jpeg_base64?: string;
+        };
         Relationships: [
           { foreignKeyName: 'profile_avatars_user_id_fkey'; columns: ["user_id"]; isOneToOne: true; referencedRelation: 'profiles'; referencedColumns: ["id"]; },
         ];
@@ -1354,6 +1366,8 @@ export type Database = {
           lineup_draft_id: string | null;
           lineup_draft_title: string | null;
           lineup_instruction_id: string | null;
+          trial_id: string | null;
+          trial_scheduled_on: string | null;
         };
         Insert: {
           id?: string;
@@ -1376,6 +1390,8 @@ export type Database = {
           lineup_draft_id?: string | null;
           lineup_draft_title?: string | null;
           lineup_instruction_id?: string | null;
+          trial_id?: string | null;
+          trial_scheduled_on?: string | null;
         };
         Update: {
           id?: string;
@@ -1398,6 +1414,8 @@ export type Database = {
           lineup_draft_id?: string | null;
           lineup_draft_title?: string | null;
           lineup_instruction_id?: string | null;
+          trial_id?: string | null;
+          trial_scheduled_on?: string | null;
         };
         Relationships: [
           { foreignKeyName: 'push_events_actor_user_id_fkey'; columns: ["actor_user_id"]; isOneToOne: false; referencedRelation: 'profiles'; referencedColumns: ["id"]; },
@@ -1405,6 +1423,7 @@ export type Database = {
           { foreignKeyName: 'push_events_club_id_call_up_id_fkey'; columns: ["club_id","call_up_id"]; isOneToOne: false; referencedRelation: 'call_ups'; referencedColumns: ["club_id","id"]; },
           { foreignKeyName: 'push_events_lineup_draft_id_fkey'; columns: ["lineup_draft_id"]; isOneToOne: false; referencedRelation: 'call_up_lineup_drafts'; referencedColumns: ["id"]; },
           { foreignKeyName: 'push_events_recipient_user_id_fkey'; columns: ["recipient_user_id"]; isOneToOne: false; referencedRelation: 'profiles'; referencedColumns: ["id"]; },
+          { foreignKeyName: 'push_events_trial_club_fkey'; columns: ["club_id","trial_id"]; isOneToOne: false; referencedRelation: 'club_trials'; referencedColumns: ["club_id","id"]; },
         ];
       };
       recurring_call_ups: {
@@ -1882,6 +1901,12 @@ export type Database = {
         };
         Returns: string;
       };
+      prepare_due_trial_reminders: {
+        Args: {
+          p_limit?: number;
+        };
+        Returns: string;
+      };
       prepare_player_onboarding: {
         Args: {
           p_club_id: string;
@@ -2215,17 +2240,6 @@ export type Database = {
         };
         Returns: Database['public']['Tables']['club_trials']['Row'][];
       };
-      save_scheduled_club_trial: {
-        Args: {
-          p_club_id: string;
-          p_name: string;
-          p_notes?: string;
-          p_phone?: string;
-          p_trial_id?: string;
-          p_scheduled_on?: string;
-        };
-        Returns: Database['public']['Tables']['club_trials']['Row'][];
-      };
       save_lineup: {
         Args: {
           p_call_id: string;
@@ -2281,6 +2295,17 @@ export type Database = {
           p_ratings: Json;
         };
         Returns: number;
+      };
+      save_scheduled_club_trial: {
+        Args: {
+          p_club_id: string;
+          p_name: string;
+          p_notes?: string;
+          p_phone?: string;
+          p_trial_id?: string;
+          p_scheduled_on?: string;
+        };
+        Returns: Database['public']['Tables']['club_trials']['Row'][];
       };
       search_clubs: {
         Args: {

@@ -915,7 +915,7 @@
   "Elige bien el nombre: solo podrás cambiarlo después de activar el club.": "Scegli il nome con attenzione: puoi cambiarlo solo dopo aver attivato il club.",
   "Antes de crear tu club": "Prima di creare il tuo club",
   "El primer club que crees con tu cuenta incluye 10 días de prueba para crear convocatorias. La prueba empieza al crear el club.": "Il primo club che crei con il tuo account include una prova di 10 giorni per la creazione di call-up. La prova inizia quando crei il club.",
-  "Después de la prueba, tendrás que activar el club para seguir creando convocatorias. Los siguientes clubes que crees no incluyen esta prueba.": "Dopo la prova, sarà necessario attivare il club per continuare a creare convocazioni. Eventuali altri club creati non includono questa prova.",
+  "La prueba se aplica a un solo club por cuenta. Si lo eliminas, el próximo club heredará el tiempo restante, sin reiniciarlo. Cuando venza, tendrás que activar el club para seguir creando convocatorias.": "La prova si applica a un solo club per account. Se lo elimini, il club successivo eredita il tempo rimanente, senza far ripartire la prova. Alla scadenza, attiva il club per continuare a creare convocazioni.",
   "Sin Prémium, puedes usar el campo de alineación en 6 convocatorias al mes por club. Al pulsar «¡Forma tu 11!» en una convocatoria nueva, se utiliza uno de esos accesos gratuitos.": "Senza Premium, puoi utilizzare il campo di selezione per 6 call-up al mese per club. L'apertura di \"Costruisci il tuo XI!\" per una nuova call-up utilizza uno di questi accessi gratuiti.",
   "La activación del club y la suscripción Prémium son independientes. La prueba de 10 días no activa Prémium.": "L'attivazione del Club e l'abbonamento Premium sono separati. La prova di 10 giorni non attiva Premium.",
   "La compra de activación todavía no está disponible en la tienda. Inténtalo más tarde.": "L'acquisto di attivazione non è ancora disponibile nel negozio. Riprova più tardi.",
@@ -1350,5 +1350,5 @@
   "Usa Añadir jugador para crear fichas o el lápiz para editarlas. Puedes recuperar fichas desde Jugadores inactivos.": "Usa Aggiungi giocatore per creare schede o la matita per modificarle. Puoi recuperare le schede da Giocatori inattivi.",
   "Este club necesita activación para publicar convocatorias. Puedes continuar con la guía y crearla más adelante.": "Per pubblicare convocazioni, questo club deve essere attivato. Puoi proseguire con la guida e creare la convocazione più avanti.",
   "Continuar a Plantilla": "Continua alla rosa",
-  "Si eliminas este club, perderás los días de prueba que queden. Crear otro club no reinicia la prueba.": "Se elimini questo club, perderai i giorni di prova rimanenti. Creare un altro club non fa ripartire la prova."
+  "Si creas otro club antes de que venza la prueba, conservarás el tiempo restante. La fecha de fin no cambia.": "Se crei un altro club prima della scadenza, manterrai il tempo di prova rimanente. La data di fine non cambia."
 }

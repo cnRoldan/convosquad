@@ -915,7 +915,7 @@
   "Elige bien el nombre: solo podrás cambiarlo después de activar el club.": "Escolha o nome com cuidado: você só pode alterá-lo depois de ativar o clube.",
   "Antes de crear tu club": "Antes de criar o seu clube",
   "El primer club que crees con tu cuenta incluye 10 días de prueba para crear convocatorias. La prueba empieza al crear el club.": "O primeiro clube que você cria com sua conta inclui um teste de 10 dias para criar convocatórias. O experiência começa quando você cria o clube.",
-  "Después de la prueba, tendrás que activar el club para seguir creando convocatorias. Los siguientes clubes que crees no incluyen esta prueba.": "Após o experiência, você precisará ativar o clube para continuar criando convocatórias. Quaisquer outros clubes que você criar não incluem este experiência.",
+  "La prueba se aplica a un solo club por cuenta. Si lo eliminas, el próximo club heredará el tiempo restante, sin reiniciarlo. Cuando venza, tendrás que activar el club para seguir creando convocatorias.": "O período de teste aplica-se a um clube por conta. Se o eliminares, o clube seguinte herda o tempo restante sem reiniciar o teste. Quando terminar, ativa o clube para continuar a criar convocatórias.",
   "Sin Prémium, puedes usar el campo de alineación en 6 convocatorias al mes por club. Al pulsar «¡Forma tu 11!» en una convocatoria nueva, se utiliza uno de esos accesos gratuitos.": "Sem Premium, você pode usar o campo de formação para 6 convocatórias por mês por clube. A abertura “Construa seu XI!” para uma nova convocatória usa um desses acessos gratuitos.",
   "La activación del club y la suscripción Prémium son independientes. La prueba de 10 días no activa Prémium.": "A ativação do Clube e a assinatura Premium são separadas. O teste de 10 dias não ativa o Premium.",
   "La compra de activación todavía no está disponible en la tienda. Inténtalo más tarde.": "A compra de ativação ainda não está disponível na loja. Tente novamente mais tarde.",
@@ -1350,5 +1350,5 @@
   "Usa Añadir jugador para crear fichas o el lápiz para editarlas. Puedes recuperar fichas desde Jugadores inactivos.": "Usa Adicionar jogador para criar fichas ou o lápis para as editar. Podes recuperar fichas em Jogadores inativos.",
   "Este club necesita activación para publicar convocatorias. Puedes continuar con la guía y crearla más adelante.": "Este clube precisa de ser ativado para publicar convocatórias. Podes continuar o guia e criar uma convocatória mais tarde.",
   "Continuar a Plantilla": "Continuar para o plantel",
-  "Si eliminas este club, perderás los días de prueba que queden. Crear otro club no reinicia la prueba.": "Se eliminares este clube, perdes os dias de teste restantes. Criar outro clube não reinicia o período de teste."
+  "Si creas otro club antes de que venza la prueba, conservarás el tiempo restante. La fecha de fin no cambia.": "Se criares outro clube antes de terminar o teste, manténs o tempo restante. A data de fim permanece a mesma."
 }

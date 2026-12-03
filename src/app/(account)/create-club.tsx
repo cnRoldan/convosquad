@@ -9,7 +9,7 @@ import { uploadClubCrest, type ClubCrestImage } from '@/features/clubs/crest';
 import { TimezonePicker } from '@/features/clubs/timezone-picker';
 import { defaultClubTimezone, isClubTimezone } from '@/features/clubs/timezones';
 import { createClub } from '@/features/clubs/service';
-import { isFirstCreatedClub } from '@/features/clubs/first-club-guide-state';
+import { shouldStartClubGuide } from '@/features/clubs/first-club-guide-state';
 import { startFirstClubGuide } from '@/features/clubs/first-club-guide-storage';
 import { useClub } from '@/features/clubs/club-context';
 import { useAuth } from '@/features/auth/auth-context';
@@ -43,7 +43,7 @@ export default function CreateClubScreen() {
         confirmedClubId = club.id;
         setCreatedClubId(club.id);
         const userId = session?.user.id;
-        if (userId && isFirstCreatedClub(club, userId)) {
+        if (userId && shouldStartClubGuide(club, userId)) {
           // A local guide failure must never interfere with a created club.
           await startFirstClubGuide(userId, club.id).catch(() => undefined);
         }
@@ -70,7 +70,7 @@ export default function CreateClubScreen() {
     </View>
     <Card title={t("Antes de crear tu club")}>
       <Body>{t("El primer club que crees con tu cuenta incluye 10 días de prueba para crear convocatorias. La prueba empieza al crear el club.")}</Body>
-      <Body>{t("Después de la prueba, tendrás que activar el club para seguir creando convocatorias. Los siguientes clubes que crees no incluyen esta prueba.")}</Body>
+      <Body>{t("La prueba se aplica a un solo club por cuenta. Si lo eliminas, el próximo club heredará el tiempo restante, sin reiniciarlo. Cuando venza, tendrás que activar el club para seguir creando convocatorias.")}</Body>
       <Body>{t("Sin Prémium, puedes usar el campo de alineación en 6 convocatorias al mes por club. Al pulsar «¡Forma tu 11!» en una convocatoria nueva, se utiliza uno de esos accesos gratuitos.")}</Body>
       <Body>{t("La activación del club y la suscripción Prémium son independientes. La prueba de 10 días no activa Prémium.")}</Body>
     </Card>

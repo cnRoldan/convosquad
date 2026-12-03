@@ -124,6 +124,6 @@ function ClubInfoForm({ club }: { club: Tables<'clubs'> }) {
       <Body>{t("Se eliminarán la plantilla, las convocatorias y el historial de este club. Las cuentas de los jugadores se conservarán.")}</Body>
       <Button secondary label={t("Eliminar club")} disabled={!admin || busy} onPress={() => { setWillLoseTrial(Date.parse(club.trial_ends_at) > Date.now()); setDeleting(true); }} />
     </Card> : null}
-    <ConfirmDialog visible={deleting} title={t("Eliminar el club definitivamente")} description={t("Esta acción eliminará la plantilla, las convocatorias y su historial. No se puede deshacer. Las cuentas no se eliminarán.") + (willLoseTrial ? "\n\n" + t("Si eliminas este club, perderás los días de prueba que queden. Crear otro club no reinicia la prueba.") : "")} confirmLabel={t("Eliminar definitivamente")} busy={busy} onCancel={() => setDeleting(false)} onConfirm={() => { void remove(); }} />
+    <ConfirmDialog visible={deleting} title={t("Eliminar el club definitivamente")} description={t("Esta acción eliminará la plantilla, las convocatorias y su historial. No se puede deshacer. Las cuentas no se eliminarán.") + (willLoseTrial ? "\n\n" + t("Si creas otro club antes de que venza la prueba, conservarás el tiempo restante. La fecha de fin no cambia.") : "")} confirmLabel={t("Eliminar definitivamente")} busy={busy} onCancel={() => setDeleting(false)} onConfirm={() => { void remove(); }} />
   </>;
 }

@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { firstClubGuideKeys, firstClubGuideStepNumbers, isFirstCreatedClub, nextFirstClubGuideStep, placeCoachMark } from '../src/features/clubs/first-club-guide-state.ts';
+import { firstClubGuideKeys, firstClubGuideStepNumbers, shouldStartClubGuide, nextFirstClubGuideStep, placeCoachMark } from '../src/features/clubs/first-club-guide-state.ts';
 
-test('arm only the real owner on the server-confirmed first created club', () => {
+test('arm only the real owner when the server assigns a trial to the new club', () => {
   const club = { created_by: 'owner', created_at: '2026-12-03T22:30:00Z', trial_ends_at: '2026-12-13T22:30:00Z' };
-  assert.equal(isFirstCreatedClub(club, 'owner'), true);
-  assert.equal(isFirstCreatedClub(club, 'different-account'), false);
-  assert.equal(isFirstCreatedClub({ ...club, trial_ends_at: '2026-12-03T22:30:01Z' }, 'owner'), false);
-  assert.equal(isFirstCreatedClub({ ...club, trial_ends_at: 'invalid' }, 'owner'), false);
+  assert.equal(shouldStartClubGuide(club, 'owner'), true);
+  assert.equal(shouldStartClubGuide(club, 'different-account'), false);
+  assert.equal(shouldStartClubGuide({ ...club, trial_ends_at: '2026-12-03T22:30:01Z' }, 'owner'), true);
+  assert.equal(shouldStartClubGuide({ ...club, trial_ends_at: club.created_at }, 'owner'), false);
+  assert.equal(shouldStartClubGuide({ ...club, trial_ends_at: 'invalid' }, 'owner'), false);
 });
 
 test('each club and account has isolated guide status and step keys', () => {
@@ -37,7 +38,7 @@ test('first club coach mark has its strings in six locales', () => {
     'Terminar guía',
     'Este club necesita activación para publicar convocatorias. Puedes continuar con la guía y crearla más adelante.',
     'Continuar a Plantilla',
-    'Si eliminas este club, perderás los días de prueba que queden. Crear otro club no reinicia la prueba.',
+    'Si creas otro club antes de que venza la prueba, conservarás el tiempo restante. La fecha de fin no cambia.',
     'Usa Añadir jugador para crear fichas o el lápiz para editarlas. Puedes recuperar fichas desde Jugadores inactivos.',
   ];
   for (const language of ['es','en','de','fr','it','pt']) {
