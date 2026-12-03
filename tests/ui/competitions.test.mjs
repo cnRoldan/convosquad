@@ -6,6 +6,7 @@ import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
 import { swipeTouch } from './touch-gestures.mjs';
 let browser, server, origin;
+const screenshotDir = process.env.COMPETITIONS_SCREENSHOTS_DIR;
 const sample = JSON.parse(readFileSync('src/features/competitions/example.json', 'utf8'));
 before(async () => {
   const root = path.resolve('dist-ui');
@@ -35,9 +36,11 @@ test('mobile preview shows matchday, full standings and opponent without page ov
     await page.getByRole('button', {name:'Ver rival',exact:true}).first().waitFor();
     await page.getByRole('tab', { name: 'Próxima semana', exact: true }).click();
     assert.ok(await page.getByRole('button', { name: 'Ver rival' }).count() >= 2);
-    mkdirSync('/workspace/shared/competitions-preview', { recursive: true });
-    await page.screenshot({ path: '/workspace/shared/competitions-preview/jornada.png' });
-    await page.getByRole('tab', { name: 'VPG', exact: true }).click();
+    if (screenshotDir) {
+      mkdirSync(screenshotDir, { recursive: true });
+      await page.screenshot({ path: path.join(screenshotDir, 'jornada.png') });
+    }
+    await page.getByRole('tab', { name: 'Ligas', exact: true }).click();
     await page.getByRole('button', { name: 'Ver clasificación: CUARTA DIVISION B' }).click();
     await page.getByText('Desliza las estadísticas para ver todas las columnas.', { exact: true }).waitFor();
     assert.equal(await page.getByRole('button', { name: /^Ver equipo:/ }).count(), 17);
@@ -58,7 +61,7 @@ test('mobile preview shows matchday, full standings and opponent without page ov
       assert.ok(button.right <= (await title.boundingBox()).x);
     };
     await assertBack('CUARTA DIVISION B');
-    await page.screenshot({ path: '/workspace/shared/competitions-preview/clasificacion.png' });
+    if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, 'clasificacion.png') });
     await page.getByRole('button', { name: 'Ver equipo: R10 ESPORTS', exact: true }).click();
     await assertBack('El rival');
     await page.getByText('Partidos contra nuestro club', { exact: true }).waitFor();
@@ -73,7 +76,7 @@ test('mobile preview shows matchday, full standings and opponent without page ov
     await page.getByRole('button', { name: 'Ver clasificación: ZERO SILVER', exact: true }).click();
     await assertBack('ZERO SILVER');
     await back.click();
-    await page.getByRole('tab', { name: 'VPG', exact: true }).waitFor();
+    await page.getByRole('tab', { name: 'Ligas', exact: true }).waitFor();
     assert.equal(await back.count(), 0);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     assert.deepEqual(errors, []);
@@ -105,11 +108,11 @@ test('EA search requires explicit confirmation, discovers VPG and keeps cached d
     assert.equal(vpgCalls, 0);
     await page.getByRole('button', { name: 'Seleccionar este club', exact: true }).first().click();
     await page.getByRole('button', { name: 'Confirmar vinculación', exact: true }).click();
-    await page.getByRole('tab', { name: 'VPG', exact: true }).click(); await page.getByRole('button', { name: 'Ver clasificación: ZERO SILVER' }).waitFor();
+    await page.getByRole('tab', { name: 'Ligas', exact: true }).click(); await page.getByRole('button', { name: 'Ver clasificación: ZERO SILVER' }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Actualizar', exact: true }).count(), 0);
     await swipeTouch(page, { dx: 142, dy: 15 });
     assert.equal(vpgCalls, 1, 'horizontal gestures do not reload competitions');
-    const scroller = page.getByRole('heading', { name: 'Competiciones', exact: true });
+    const scroller = page.getByRole('heading', { name: 'VPG', exact: true });
     const scrollTop = (top) => scroller.evaluate((element, value) => {
       let parent = element.parentElement;
       while (parent && getComputedStyle(parent).overflowY !== 'auto') parent = parent.parentElement;
@@ -159,7 +162,7 @@ test('standings headings stay aligned with fixed and scrolling cells on narrow a
   try {
     await page.goto(origin + '/competitions-preview');
     await page.getByRole('button', { name: 'Explorar ejemplo de WABI SABI', exact: true }).click();
-    await page.getByRole('tab', { name: 'VPG', exact: true }).click();
+    await page.getByRole('tab', { name: 'Ligas', exact: true }).click();
     await page.getByRole('button', { name: 'Ver clasificación: CUARTA DIVISION B' }).click();
     await page.getByTestId('standings-metrics-header').waitFor();
     const measure = () => page.evaluate(() => {

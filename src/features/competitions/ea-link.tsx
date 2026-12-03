@@ -133,8 +133,8 @@ function EaClubContent({ scope, clubId, clubTimeZone, clubName, admin, preview =
   </ConfirmDialog>;
   function edit() { setEditing(true); setSelected(null); setResults(null); setError(''); }
   if (exampleMode) return <CompetitionsScreen scope={`${scope}:example`} clubName="WABI SABI" preview exampleMode onChangeEa={() => setExampleMode(false)} eaName="Wabi Sabi" />;
-  if (!preview && linkResource.isLoading && !link) return <EaPage embedded={embedded}>{embedded ? null : <Heading title={t('Competiciones')} />}<ActivityIndicator color={colors.primary} /></EaPage>;
-  if (!preview && linkResource.error) return <EaPage embedded={embedded}>{embedded ? null : <Heading title={t('Competiciones')} />}<Body>{t('No se pudo cargar la vinculación del club.')}</Body><Button label="Reintentar" onPress={reloadLink} /></EaPage>;
+  if (!preview && linkResource.isLoading && !link) return <EaPage embedded={embedded}>{embedded ? null : <Heading title={t(mode === 'settings' ? 'Editar información' : 'VPG')} />}<ActivityIndicator color={colors.primary} /></EaPage>;
+  if (!preview && linkResource.error) return <EaPage embedded={embedded}>{embedded ? null : <Heading title={t(mode === 'settings' ? 'Editar información' : 'VPG')} />}<Body>{t('No se pudo cargar la vinculación del club.')}</Body><Button label="Reintentar" onPress={reloadLink} /></EaPage>;
   if (link && !editing) {
     const current = discovery?.id === eaId ? discovery : null;
     const match = current?.value?.teams.length === 1 && !current.value.incomplete ? current.value.teams[0] : null;
@@ -145,12 +145,12 @@ function EaClubContent({ scope, clubId, clubTimeZone, clubName, admin, preview =
         : current.value?.incomplete ? 'La búsqueda en VPG está incompleta. Prueba a actualizar.'
         : current.value?.teams.length && !match ? 'Hay varios equipos de VPG asociados. Necesitamos revisar la coincidencia.'
         : !match ? 'Todavía no encontramos un equipo de VPG con este identificador de EA. Volveremos a comprobarlo al actualizar.' : undefined;
-      return <CompetitionsScreen scope={`${scope}:${eaId}:${link.platform}`} clubName={clubName || link.ea_name} teamSlug={match?.slug} preview={preview} clubId={preview ? undefined : clubId} clubTimeZone={clubTimeZone}
+      return <CompetitionsScreen scope={`${scope}:${eaId}:${link.platform}`} clubName={clubName || link.ea_name} teamSlug={match?.slug} preview={preview} clubTimeZone={clubTimeZone}
         eaName={link.ea_name} eaId={link.ea_club_id} eaMetadata={current?.value?.club}
         discoveryNotice={discoveryNotice} discoveryCanRetry={Boolean(current?.error || current?.value?.incomplete)} discovering={discovering} onDiscover={() => setRevision(value => value + 1)}
         {...(current?.value?.source === 'vpg' ? { sourceNotice: 'EA no está disponible. El identificador de este club se ha comprobado en VPG.' } : {})} />;
     }
-    return <EaPage embedded={embedded}>{embedded ? null : <Heading title={t(mode === 'settings' ? 'Editar información' : 'Competiciones')} subtitle={clubName || link.ea_name} />}
+    return <EaPage embedded={embedded}>{embedded ? null : <Heading title={t('Editar información')} subtitle={clubName || link.ea_name} />}
       <Card title={t('Club de EA vinculado')}><EaIdentity name={link.ea_name} id={link.ea_club_id} metadata={current?.value?.club} /><Body>{t(preview ? 'Esta demostración no modifica la vinculación de ningún club.' : 'La vinculación está compartida con los miembros del club.')}</Body></Card>
       {mode === 'settings' && (admin || preview) ? <><Button secondary label="Cambiar club de EA" onPress={edit} /><Button secondary label="Desvincular club de EA" onPress={() => { setUnlinkTarget(link); setUnlinkError(''); }} /></> : null}
       {mode === 'settings' ? unlinkDialog : null}

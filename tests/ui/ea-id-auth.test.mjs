@@ -1626,7 +1626,7 @@ for(const [profileLanguage,title,prompt,action] of [
 test('competitions is the fourth club tab and starts with EA search, not a VPG link field',async()=>{
  const f=await fixture({clubRole:'admin'});
  try{const p=f.page;await p.route('**/rest/v1/rpc/read_club_ea_link',route=>route.fulfill({json:null}));await p.goto(origin+'/competitions');await p.getByRole('button',{name:'Buscar club en EA',exact:true}).waitFor();
- assert.equal(await p.getByRole('tab',{name:'Competiciones',exact:true}).count(),1);
+ assert.equal(await p.getByRole('tab',{name:'VPG',exact:true}).count(),1);
  assert.equal(await p.getByRole('textbox',{name:'Nombre del club en EA',exact:true}).count(),1);
  assert.equal(await p.getByRole('button',{name:'Consultar equipo',exact:true}).count(),0);
  }finally{await f.close();}
@@ -1820,7 +1820,7 @@ test('linking from club settings opens the competitions dashboard with the saved
     unavailable = false;
     await p.getByRole('button', { name: 'Reintentar', exact: true }).click();
     await p.getByText('Buscando tus competiciones en VPG…', { exact: true }).filter({ visible: true }).waitFor();
-    await p.getByRole('tab', { name: 'VPG', exact: true }).click();
+    await p.getByRole('tab', { name: 'Ligas', exact: true }).click();
     release();
     await p.getByRole('button', { name: 'Ver clasificación: CUARTA DIVISION B', exact: true }).waitFor();
     unavailable = true;
@@ -1952,7 +1952,7 @@ test('club drawer moves admin shortcuts out of Inicio and opens Playoffs from Es
     await drawer.waitFor();
     await drawer.getByRole('button',{name:'Editar información del club',exact:true}).waitFor();
     assert.deepEqual((await drawer.getByRole('button').allTextContents()).filter(Boolean).slice(0,5),[
-      'Editar información del club','Capitanes','Historial de convocatorias','Palmarés','Estadísticas de jugadores',
+      'Editar información del club','Capitanes','Historial de convocatorias','Palmarés','Estadísticas de equipo',
     ]);
     assert.equal(await drawer.getByText('Administrar el club',{exact:true}).count(),0);
     const version=drawer.getByText(/^ConvoSquad \d+\.\d+\.\d+(?: \(build42\))? · Web$/);
@@ -1970,13 +1970,12 @@ test('club drawer moves admin shortcuts out of Inicio and opens Playoffs from Es
     await page.keyboard.press('Escape');
     await drawer.waitFor({state:'hidden'});
     await trigger.click();
-    await drawer.getByRole('button',{name:'Estadísticas de jugadores',exact:true}).click();
+    await drawer.getByRole('button',{name:'Estadísticas de equipo',exact:true}).click();
     await page.waitForURL('**/club-history?*');
     await drawer.waitFor({state:'hidden'});
-    const playersTab=page.getByRole('tab',{name:'Jugadores',exact:true});
-    await playersTab.waitFor();
-    assert.equal(await playersTab.getAttribute('aria-selected'),'true');
-    await page.getByRole('tab',{name:'Partidos',exact:true}).click();
+    const matchesTab=page.getByRole('tab',{name:'Partidos',exact:true});
+    await matchesTab.waitFor();
+    assert.equal(await matchesTab.getAttribute('aria-selected'),'true');
     const filtered = page.waitForRequest(request => request.url().includes('/rpc/read_ea_club_history') && request.postDataJSON()?.p_match_type === 'playoffMatch');
     await page.getByRole('button',{name:'Playoffs de EA',exact:true}).click();
     await filtered;
@@ -2095,7 +2094,7 @@ test('club swipes do not steal horizontal standings or leave a VPG detail', asyn
     await page.route('**/.netlify/functions/ea-clubs?*',r=>r.fulfill({json:{club:{id:'16306'},teams:[sample.team],incomplete:false}}));
     await page.route('**/.netlify/functions/vpg?*',r=>r.fulfill({json:sample}));
     await page.goto(origin+'/competitions');
-    await page.getByRole('tab',{name:'VPG',exact:true}).click();
+    await page.getByRole('tab',{name:'Ligas',exact:true}).click();
     await page.getByRole('button',{name:'Ver clasificación: CUARTA DIVISION B'}).click();
     const standings=page.getByTestId('standings-scroll');
     await standings.waitFor();
@@ -2110,7 +2109,7 @@ test('club swipes do not steal horizontal standings or leave a VPG detail', asyn
     await page.getByRole('heading',{name:'CUARTA DIVISION B',exact:true}).waitFor();
     assert.equal(new URL(page.url()).pathname,'/competitions');
     await page.getByRole('button',{name:'Volver',exact:true}).click();
-    await page.getByRole('tab',{name:'VPG',exact:true}).waitFor();
+    await page.getByRole('tab',{name:'Ligas',exact:true}).waitFor();
     await page.waitForFunction(()=>document.documentElement.style.overscrollBehaviorX==='none');
     await swipeTouch(page,{x:18,y:240,dx:90,dy:5});
     await page.waitForURL('**/call-up');
@@ -2206,7 +2205,7 @@ test('club drawer keeps captain tools and private request reads out of the membe
     await f.page.goto(origin+'/home');
     await f.page.getByRole('button',{name:'Abrir menú del club',exact:true}).click();
     const drawer=f.page.getByTestId('club-side-menu');
-    await drawer.getByRole('button',{name:'Estadísticas de jugadores',exact:true}).waitFor();
+    await drawer.getByRole('button',{name:'Estadísticas de equipo',exact:true}).waitFor();
     await drawer.getByRole('button',{name:'Cambiar de club',exact:true}).waitFor();
     assert.equal(await drawer.getByRole('button',{name:'Editar información del club',exact:true}).count(),0);
     assert.equal(await drawer.getByRole('button',{name:'Valoraciones y rendimiento',exact:true}).count(),0);
@@ -2406,7 +2405,7 @@ test('Inicio preserves the next call-up, moves the EA link, shows scoped records
   } finally {await f.close();}
 });
 
-test('Palmarés groups club honours, while the verified VPG XI lives in Estadísticas de jugadores', async () => {
+test('Palmarés groups club honours, while the verified VPG XI lives in the Jugadores section', async () => {
   const f = await fixture({clubRole:'player'});
   const {page}=f;
   try {
@@ -2436,7 +2435,7 @@ test('Palmarés groups club honours, while the verified VPG XI lives in Estadís
     await menu();
     await page.getByTestId('club-side-menu').getByRole('button',{name:'Palmarés',exact:true}).click();
     const mainTabs=async()=>{
-      for(const name of ['Inicio','Plantilla','Convocatoria','Competiciones','Analista']) assert.equal(await page.getByRole('tab',{name,exact:true}).count(),1);
+      for(const name of ['Inicio','Plantilla','Convocatoria','VPG','Analista']) assert.equal(await page.getByRole('tab',{name,exact:true}).count(),1);
       for(const name of ['Estadísticas','Palmarés','Histórico del club']) assert.equal(await page.getByRole('tab',{name,exact:true}).count(),0);
     };
     await page.waitForURL(url=>url.pathname==='/club-history'&&url.searchParams.get('view')==='awards');
@@ -2481,8 +2480,11 @@ test('Palmarés groups club honours, while the verified VPG XI lives in Estadís
     await page.getByRole('button',{name:'Volver',exact:true}).first().click();
     await page.waitForURL('**/home');
     await menu();
-    await page.getByTestId('club-side-menu').getByRole('button',{name:'Estadísticas de jugadores',exact:true}).click();
-    await page.getByRole('tab',{name:'Jugadores',exact:true}).waitFor();
+    await page.getByTestId('club-side-menu').getByRole('button',{name:'Estadísticas de equipo',exact:true}).click();
+    const matchesTab=page.getByRole('tab',{name:'Partidos',exact:true});
+    await page.getByText('25 partidos · 18 V · 2 E · 5 D · 46–23 en goles',{exact:true}).waitFor();
+    assert.equal(await matchesTab.getAttribute('aria-selected'),'true');
+    await page.getByRole('tab',{name:'Jugadores',exact:true}).click();
     await page.getByText('Once de la Temporada',{exact:true}).waitFor();
     await page.getByText('MANOLIKO91 · K1MBOWX · JD1EGOO · LADEUNQUERA',{exact:true}).waitFor();
     const officialButton = page.getByRole('button',{name:'Ver publicación oficial de VPG',exact:true});
@@ -2498,7 +2500,7 @@ test('Palmarés groups club honours, while the verified VPG XI lives in Estadís
   } finally {await f.close();}
 });
 
-test('Competiciones keeps tomorrow out of Hoy, orders calendar by numbered matchday, and separates verified relays', async () => {
+test('VPG keeps tomorrow out of Hoy, orders calendar by matchday, and does not request TransferPlay', async () => {
   const f=await fixture({clubRole:'player'});
   const {page}=f;
   try {
@@ -2514,21 +2516,10 @@ test('Competiciones keeps tomorrow out of Hoy, orders calendar by numbered match
     await page.route('**/rest/v1/rpc/read_club_ea_link',r=>r.fulfill({json:{ea_club_id:'16306',ea_name:'Equipo de prueba',platform:'common-gen5'}}));
     await page.route('**/.netlify/functions/ea-clubs?*',r=>r.fulfill({json:{club:{id:'16306'},teams:[sample.team],incomplete:false}}));
     await page.route('**/.netlify/functions/vpg?*',r=>r.fulfill({json:sample}));
-    await page.route('**/rest/v1/rpc/read_club_relay_schedules',r=>{
-      assert.equal(r.request().postDataJSON().p_club_id,'00000000-0000-4000-8000-000000000903');
-      return r.fulfill({json:[{
-        name:'Relámpago 2 (29/11)', organizer:'DAEMON LEGENDS', day:'2026-11-29', groupName:'B',
-        sourceUrl:'https://transferplay.app/en/organizations/daemon-legends-1/leagues/relampagos-daemon/relampago-2-2911',
-        semifinalAt:'2026-11-29T22:20:00Z', finalAt:'2026-11-29T22:40:00Z',
-        fixtures:[{id:'fixture-actual', opponent:'Zenithf Fc', kickoffAt:'2026-11-29T21:20:00Z'}],
-      }]});
-    });
-    await page.route('**/rest/v1/rpc/read_club_tournament_record',r=>{
-      assert.equal(r.request().postDataJSON().p_ea_club_id,'16306');
-      return r.fulfill({json:{tournaments:[
-        {id:'relay',name:'Relámpago oficial',organizer:'DAEMON LEGENDS',day:'2026-11-26',matches:[{id:'r1',opponent:'Rival relay',goalsFor:2,goalsAgainst:1}],sourceUrl:'https://transferplay.app/en/organizations/daemon-legends-1/leagues/relampagos-daemon/relampago-1-2611'},
-        {id:'other',name:'Liga internacional',organizer:'Otro',day:'2026-11-25',matches:[],sourceUrl:''},
-      ]}});
+    const transferPlayReads=[];
+    await page.route('**/rest/v1/rpc/{read_club_relay_schedules,read_club_tournament_record}',route=>{
+      transferPlayReads.push(route.request().url());
+      return route.fulfill({ json: [] });
     });
     const tab=name=>page.getByRole('tab',{name,exact:true});
     await page.goto(origin+'/competitions');
@@ -2541,16 +2532,14 @@ test('Competiciones keeps tomorrow out of Hoy, orders calendar by numbered match
     await tab('Calendario').click();
     assert.deepEqual(await page.getByRole('heading',{name:/^Jornada \d+$/}).allTextContents(),['Jornada 1','Jornada 3','Jornada 17']);
     assert.deepEqual(await page.getByText(/^Rival jornada/).allTextContents(),['Rival jornada 1','Rival jornada 3','Rival jornada 17']);
-    await tab('Relámpagos').click();
-    await page.getByText('Relámpago 2 (29/11)',{exact:true}).waitFor();
-    await page.getByText(/DAEMON LEGENDS.*Grupo B/).waitFor();
-    await page.getByText('21:20 · Zenithf Fc').waitFor();
-    await page.getByText('Horarios previstos de eliminatorias (si el club se clasifica)',{exact:true}).waitFor();
-    assert.equal(await page.getByRole('button',{name:'Ver resultados oficiales: Relámpago 2 (29/11)'}).count(),0);
-    await page.getByText('Relámpago oficial',{exact:true}).waitFor();
-    assert.equal(await page.getByText('Liga internacional',{exact:true}).count(),0);
-    await page.getByRole('button',{name:'Ver resultados oficiales: Relámpago oficial',exact:true}).click();
-    await page.getByText('2–1 · Rival relay',{exact:true}).waitFor();
+    await page.getByRole('heading',{name:'VPG',exact:true}).waitFor();
+    assert.equal(await tab('VPG').count(),1);
+    assert.equal(await tab('Competiciones').count(),0);
+    assert.equal(await tab('Relámpagos').count(),0);
+    await tab('Ligas').click();
+    await page.getByRole('button',{name:'Ver clasificación: CUARTA DIVISION B'}).click();
+    await page.getByRole('tab',{name:'Clasificación',exact:true}).waitFor();
+    assert.deepEqual(transferPlayReads,[]);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   } finally { await f.close(); }
 });
@@ -2563,7 +2552,7 @@ test('Analista is the fifth main tab and is read-only for an ordinary club membe
     await page.goto(origin+'/home');
     const analyst=page.getByRole('tab',{name:'Analista',exact:true});
     await analyst.waitFor();
-    assert.deepEqual(await page.getByRole('tab').allTextContents(),['Inicio','Plantilla','Convocatoria','Competiciones','Analista']);
+    assert.deepEqual(await page.getByRole('tab').allTextContents(),['Inicio','Plantilla','Convocatoria','VPG','Analista']);
     await analyst.click();
     await page.waitForURL('**/analyst');
     await page.getByRole('heading',{name:'Analista',exact:true}).waitFor();
@@ -2880,7 +2869,7 @@ test('only the five club tabs display account controls, not player editing or tr
   const controls = [button('Abrir menú del club'), button('Sesión iniciada como EA-Player_9'), button('Cambiar idioma')];
   try {
     await page.goto(origin+'/home');
-    for (const [label,path] of [['Inicio','home'],['Plantilla','roster'],['Convocatoria','call-up'],['Competiciones','competitions'],['Analista','analyst']]) {
+    for (const [label,path] of [['Inicio','home'],['Plantilla','roster'],['Convocatoria','call-up'],['VPG','competitions'],['Analista','analyst']]) {
       await page.getByRole('tab',{name:label,exact:true}).click();
       await page.waitForURL('**/'+path);
       for (const control of controls) await control.waitFor();

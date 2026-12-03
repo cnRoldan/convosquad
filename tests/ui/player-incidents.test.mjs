@@ -221,7 +221,7 @@ for (const [label, pathname, heading, role, entry] of [
   ['Capitanes', '/club-settings', 'Capitanes', 'player', '/roster'],
   ['Historial de convocatorias', '/call-up-history', 'Historial de convocatorias', 'admin', '/roster'],
   ['Palmarés', '/club-history', 'Palmarés', 'player', '/home'],
-  ['Estadísticas de jugadores', '/club-history', 'Estadísticas', 'player', '/roster'],
+  ['Estadísticas de equipo', '/club-history', 'Estadísticas', 'player', '/roster'],
   ['Valoraciones y rendimiento', '/performance', 'Valoraciones y rendimiento', 'admin', '/roster'],
   ['Convocatorias periódicas', '/recurring-call-ups', 'Convocatorias periódicas', 'admin', '/home'],
 ]) test(`club menu: ${label} has one back arrow and returns to ${entry} as ${role}`, async () => {

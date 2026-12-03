@@ -11,7 +11,6 @@ import example from './example.json';
 import { EaIdentity, type EaMetadata } from './ea-identity';
 import { TeamBadge } from './team-badge';
 import { calendarGroups, fixturesForPeriod, validFixtureTimeZone } from './model';
-import { RelaysSection } from './relays';
 import type { Competition, CompetitionData, Fixture, Period, Standing } from './model';
 
 const sample = example as CompetitionData;
@@ -110,20 +109,20 @@ function Standings({ competition, teamSlug, ownLogo, onRival }: { competition: C
 }
 
 const subscribeHydration = () => () => undefined;
-type ScreenProps = { scope: string; clubName: string; clubId?: string | undefined; clubTimeZone?: string | undefined; preview?: boolean; teamSlug?: string | undefined; exampleMode?: boolean; eaName?: string; eaId?: string; eaMetadata?: EaMetadata | undefined; sourceNotice?: string; discoveryNotice?: string | undefined; discoveryCanRetry?: boolean; discovering?: boolean; onDiscover?: () => void; onChangeEa?: () => void };
+type ScreenProps = { scope: string; clubName: string; clubTimeZone?: string | undefined; preview?: boolean; teamSlug?: string | undefined; exampleMode?: boolean; eaName?: string; eaId?: string; eaMetadata?: EaMetadata | undefined; sourceNotice?: string; discoveryNotice?: string | undefined; discoveryCanRetry?: boolean; discovering?: boolean; onDiscover?: () => void; onChangeEa?: () => void };
 export function CompetitionsScreen(props: ScreenProps) {
   const hydrated = useSyncExternalStore(subscribeHydration, () => true, () => false);
   // Local dates and times must be rendered on the device, not frozen into the static web export.
   if (!hydrated) return <Screen><ActivityIndicator color={colors.primary} /></Screen>;
   return <CompetitionsContent key={props.scope} {...props} />;
 }
-function CompetitionsContent({ scope, clubName, clubId, clubTimeZone, preview = false, teamSlug, exampleMode = false, eaName, eaId, eaMetadata, sourceNotice, discoveryNotice, discoveryCanRetry = false, discovering = false, onDiscover, onChangeEa }: ScreenProps) {
+function CompetitionsContent({ clubName, clubTimeZone, preview = false, teamSlug, exampleMode = false, eaName, eaId, eaMetadata, sourceNotice, discoveryNotice, discoveryCanRetry = false, discovering = false, onDiscover, onChangeEa }: ScreenProps) {
   useLanguage();
   const [state, setState] = useState<{ slug: string; data?: CompetitionData; error?: string; revision: number } | null>(null);
   const [reload, setReload] = useState(0);
   const [showEaDetails, setShowEaDetails] = useState(false);
   const [period, setPeriod] = useState<Period>('today');
-  const [section, setSection] = useState<'day' | 'leagues' | 'relays'>('day');
+  const [section, setSection] = useState<'day' | 'leagues'>('day');
   const [leagueKey, setLeagueKey] = useState<string | null>(null);
   const [leagueTab, setLeagueTab] = useState<'table' | 'matches'>('table');
   const [rival, setRival] = useState<{ name: string; slug: string; leagueKey: string | null; logoUrl?: string | null | undefined } | null>(null);
@@ -173,8 +172,8 @@ function CompetitionsContent({ scope, clubName, clubId, clubTimeZone, preview = 
     setLeagueKey(key); setLeagueTab('table'); setRival(null);
   }
   const back = () => { if (rival) setRival(null); else setLeagueKey(null); };
-  return <Screen clubTabSwipe={!competition && !rival} key={`${leagueKey ?? 'home'}:${rival?.slug ?? ''}`} footer={preview ? <View style={styles.previewNav}>{(['house', 'shirt', 'user-round-check', 'trophy', 'sparkles'] as const).map((name, index) => <View key={name} style={styles.previewNavItem}><NavigationIcon name={name} color={index === 3 ? colors.primary : colors.muted} /><Text style={{ color: index === 3 ? colors.primary : colors.muted, fontSize: 10 }}>{t(['Inicio', 'Plantilla', 'Convocatoria', 'Competiciones', 'Analista'][index]!)}</Text></View>)}</View> : undefined} onRefresh={!exampleMode ? refresh : undefined} refreshing={loading} webPullToRefresh={!exampleMode}>
-    <Heading title={t(rival ? 'El rival' : competition ? competition.name : 'Competiciones')} subtitle={data?.team.name ?? clubName}
+  return <Screen clubTabSwipe={!competition && !rival} key={`${leagueKey ?? 'home'}:${rival?.slug ?? ''}`} footer={preview ? <View style={styles.previewNav}>{(['house', 'shirt', 'user-round-check', 'trophy', 'sparkles'] as const).map((name, index) => <View key={name} style={styles.previewNavItem}><NavigationIcon name={name} color={index === 3 ? colors.primary : colors.muted} /><Text style={{ color: index === 3 ? colors.primary : colors.muted, fontSize: 10 }}>{t(['Inicio', 'Plantilla', 'Convocatoria', 'VPG', 'Analista'][index]!)}</Text></View>)}</View> : undefined} onRefresh={!exampleMode ? refresh : undefined} refreshing={loading} webPullToRefresh={!exampleMode}>
+    <Heading title={t(rival ? 'El rival' : competition ? competition.name : 'VPG')} subtitle={data?.team.name ?? clubName}
       leading={competition || rival ? <IconButton icon="back" label={t('Volver')} onPress={back} variant="plain" /> : undefined} />
     {preview ? <Card title={t('VISTA PREVIA')}><Body>{t(exampleMode ? 'Ejemplo con datos de VPG guardados el 28/11/2026. No es una conexión a tu club.' : 'Esta demostración no modifica la vinculación de ningún club.')}</Body></Card> : null}
     {discoveryNotice ? <Card><Body>{t(discoveryNotice)}</Body>{discoveryCanRetry && !loading ? <Button secondary label="Reintentar" onPress={refresh} /> : null}</Card> : null}
@@ -195,7 +194,7 @@ function CompetitionsContent({ scope, clubName, clubId, clubTimeZone, preview = 
       {leagueTab === 'table' ? <Standings competition={competition} teamSlug={data.team.slug} ownLogo={data.team.logoUrl} onRival={row => setRival({ name: row.name, slug: row.slug, leagueKey: competition.key, logoUrl: row.logoUrl })} /> : fixturesForPeriod(data.matches.filter(match => `${match.leagueSlug}:${match.season}` === competition.key), 'all').map(renderMatch)}
       <Button label="Ver competición en VPG" secondary onPress={() => { void Linking.openURL(`https://virtualprogaming.com/league/${competition.slug}`); }} />
     </> : <>
-      <Tabs items={[{ key: 'day', label: 'Jornada' }, { key: 'leagues', label: 'VPG' }, { key: 'relays', label: 'Relámpagos' }]} value={section} select={setSection} />
+      <Tabs items={[{ key: 'day', label: 'Jornada' }, { key: 'leagues', label: 'Ligas' }]} value={section} select={setSection} />
       {section === 'day' ? <>
         <Tabs items={periods} value={period} select={setPeriod} />
         <Text accessibilityRole="header" style={uiStyles.cardTitle}>{t(periodHeadings[period])}</Text>
@@ -204,7 +203,7 @@ function CompetitionsContent({ scope, clubName, clubId, clubTimeZone, preview = 
           <Text accessibilityRole="header" style={uiStyles.cardTitle}>{group.round === null ? t('Sin número de jornada') : t('Jornada {{n}}', { n: group.round })}</Text>
           {group.fixtures.map(renderMatch)}
         </View>) : dayMatches.map(renderMatch)}
-      </> : section === 'relays' ? <RelaysSection scope={scope} clubId={clubId} eaId={eaId} revision={reload} timeZone={timeZone} /> : <>
+      </> : <>
         <Text style={uiStyles.cardTitle}>{t('Ligas de tu club')}</Text><Body>{t('Competiciones encontradas en los partidos publicados por VPG. Se vuelven a consultar al actualizar.')}</Body>
         {data && !data.competitions.length ? <Body>{t('No se encontraron ligas en el calendario consultado.')}</Body> : null}
         {data?.competitions.map(item => {

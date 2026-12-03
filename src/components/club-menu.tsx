@@ -175,7 +175,7 @@ export function ClubMenu({ clubId, name, crest, openMenuRef, menuVisibleRef }: {
             {item('Capitanes', '/club-settings')}
             {admin ? item('Historial de convocatorias', '/call-up-history') : null}
             {item('Palmarés', { pathname: '/club-history', params: { view: 'awards', back } })}
-            {item('Estadísticas de jugadores', { pathname: '/club-history', params: { view: 'stats', tab: 'players', back } })}
+            {item('Estadísticas de equipo', { pathname: '/club-history', params: { view: 'stats', tab: 'matches', back } })}
             <View style={styles.separator} />
             {showPerformance ? item('Valoraciones y rendimiento', '/performance') : null}
             {admin ? <>
