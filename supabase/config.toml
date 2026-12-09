@@ -189,3 +189,6 @@ verify_jwt = false
 [functions.collect-ea-history]
 # Private scheduler bearer secret; public user JWTs cannot run collection.
 verify_jwt = false
+
+[functions.generate-chronicle]
+verify_jwt = false

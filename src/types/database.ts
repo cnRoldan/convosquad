@@ -1555,6 +1555,10 @@ export type Database = {
         };
         Returns: string;
       };
+      claim_chronicle_ai: {
+        Args: Record<string, never>;
+        Returns: Json;
+      };
       claim_ea_history_sync: {
         Args: {
           p_limit?: number;
@@ -1733,6 +1737,14 @@ export type Database = {
         };
         Returns: undefined;
       };
+      finish_chronicle_ai: {
+        Args: {
+          p_token: string;
+          p_state: string;
+          p_draft?: Json;
+        };
+        Returns: boolean;
+      };
       finish_push_delivery: {
         Args: {
           p_delivery_id: string;
@@ -1856,6 +1868,12 @@ export type Database = {
         };
         Returns: Json;
       };
+      list_published_club_chronicles: {
+        Args: {
+          p_club_id: string;
+        };
+        Returns: Json;
+      };
       list_rating_call_ups: {
         Args: {
           p_club_id: string;
@@ -1921,12 +1939,27 @@ export type Database = {
         };
         Returns: Database['public']['Tables']['players']['Row'][];
       };
+      publish_club_chronicle: {
+        Args: {
+          p_club_id: string;
+          p_call_id: string;
+          p_evidence_key: string;
+        };
+        Returns: string;
+      };
       publish_lineup_draft: {
         Args: {
           p_draft_id: string;
           p_acknowledged_incidents?: string[];
         };
         Returns: undefined;
+      };
+      read_call_up_ea_review: {
+        Args: {
+          p_club_id: string;
+          p_call_up_id: string;
+        };
+        Returns: Json;
       };
       read_call_up_rating_averages: {
         Args: {
@@ -1935,6 +1968,12 @@ export type Database = {
         Returns: { call_up_player_id: string; average_score: number; rating_count: number }[];
       };
       read_club_activation: {
+        Args: {
+          p_club_id: string;
+        };
+        Returns: Json;
+      };
+      read_club_chronicle_preferences: {
         Args: {
           p_club_id: string;
         };
@@ -1989,6 +2028,18 @@ export type Database = {
       read_historical_lineup: {
         Args: {
           p_call_id: string;
+        };
+        Returns: Json;
+      };
+      read_latest_club_chronicle: {
+        Args: {
+          p_club_id: string;
+        };
+        Returns: Json;
+      };
+      read_latest_published_club_chronicle: {
+        Args: {
+          p_club_id: string;
         };
         Returns: Json;
       };
@@ -2229,6 +2280,24 @@ export type Database = {
           p_phone?: string;
         };
         Returns: undefined;
+      };
+      save_call_up_ea_review: {
+        Args: {
+          p_club_id: string;
+          p_call_up_id: string;
+          p_match_ids: string[];
+          p_expected_revision?: string;
+        };
+        Returns: Json;
+      };
+      save_club_chronicle_preferences: {
+        Args: {
+          p_club_id: string;
+          p_publication: string;
+          p_notes: string;
+          p_version: number;
+        };
+        Returns: Json;
       };
       save_club_trial_with_contact: {
         Args: {

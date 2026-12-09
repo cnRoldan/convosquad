@@ -1,0 +1,70 @@
+import { requestChronicleDraft } from './chronicle-ai.ts';
+
+type Writer = Parameters<typeof requestChronicleDraft>[2];
+export const chronicleModel = '@cf/google/gemma-4-26b-a4b-it';
+export class ChronicleProviderError extends Error {
+  readonly kind: 'paused' | 'quota' | 'capacity' | 'model_unavailable' | 'unavailable' | 'invalid';
+  constructor(kind: ChronicleProviderError['kind']) {
+    super(`Chronicle model: ${kind}`);
+    this.kind = kind;
+  }
+}
+const schema = {
+  type: 'object', additionalProperties: false,
+  properties: {
+    headline: { type: 'string' },
+    observations: { type: 'array', items: { type: 'object', additionalProperties: false,
+      properties: { text: { type: 'string' }, evidenceIds: { type: 'array', items: { type: 'string' } } },
+      required: ['text', 'evidenceIds'],
+    } },
+  },
+  required: ['headline', 'observations'],
+} as const;
+
+export function workersAiChronicle(
+  config: { accountId?: string; token?: string; mode?: string },
+  fetcher: typeof fetch = fetch,
+): Writer {
+  return async ({editorBrief, evidence, editorialNotes}) => {
+    const {accountId, token, mode} = config;
+    // Explicit opt-in; the deployment must use a dedicated Workers Free account.
+    // The string is a local switch, not verification of the account's plan.
+    if (mode !== 'workers-free' || !accountId || !/^[a-f0-9]{32}$/i.test(accountId) || !token) {
+      throw new ChronicleProviderError('paused');
+    }
+    const body = JSON.stringify({
+      model: chronicleModel,
+      messages: [
+        { role: 'system', content: editorBrief },
+        { role: 'user', content: JSON.stringify({ evidence, ...(editorialNotes ? { editorialPreferences: editorialNotes } : {}) }) },
+      ],
+      response_format: { type: 'json_schema', json_schema: { name: 'chronicle', schema } },
+      temperature: 0.3, max_completion_tokens: 500, stream: false, store: false,
+      options: { rejectIfBusy: true },
+    });
+    if (new TextEncoder().encode(body).length > 24576) throw new ChronicleProviderError('invalid');
+    let response: Response;
+    try {
+      response = await fetcher(`https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/v1/chat/completions`, {
+        method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body, signal: AbortSignal.timeout(20000), redirect: 'error',
+      });
+    } catch { throw new ChronicleProviderError('unavailable'); }
+    const data = await response.json().catch(() => null);
+    const codes = (Array.isArray(data?.errors) ? data.errors : [data?.error])
+      .map((x: {code?: unknown} | null | undefined) => String(x?.code ?? ''));
+    if (codes.includes('3036')) throw new ChronicleProviderError('quota');
+    if (codes.includes('3040')) throw new ChronicleProviderError('capacity');
+    if ([404,410].includes(response.status) || codes.includes('3042') || codes.includes('5028')) {
+      throw new ChronicleProviderError('model_unavailable');
+    }
+    if (!response.ok || data?.success === false) throw new ChronicleProviderError('unavailable');
+    const choices = data?.choices ?? data?.result?.choices;
+    const choice = Array.isArray(choices) && choices.length === 1 ? choices[0] : null;
+    const result = choice?.message?.content;
+    if (choice?.finish_reason !== 'stop' || typeof result !== 'string' || result.length > 8000) {
+      throw new ChronicleProviderError('invalid');
+    }
+    try { return JSON.parse(result); } catch { throw new ChronicleProviderError('invalid'); }
+  };
+}

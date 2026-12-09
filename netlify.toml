@@ -24,3 +24,8 @@
   [headers.values]
     Referrer-Policy = "no-referrer"
     Cache-Control = "no-store"
+
+[context.deploy-preview.environment]
+  EXPO_PUBLIC_CHRONICLE_PREVIEW = "1"
+  EXPO_PUBLIC_SUPABASE_URL = "https://preview.invalid"
+  EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_preview_fixture"
