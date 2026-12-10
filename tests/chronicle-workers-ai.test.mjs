@@ -5,7 +5,7 @@ import { chronicleModel, workersAiChronicle } from '../supabase/functions/_share
 
 const config = { mode: 'workers-free', token: 'test-token', accountId: '0123456789abcdef0123456789abcdef' };
 const input = { editorBrief: 'Interpreta las observaciones verificadas', evidence: [{id:'E1', player:'P1'}] };
-const draft = { headline: 'Un cambio con matices', observations: [{text:'Lectura de prueba', evidenceIds:['E1']}] };
+const draft = { headline: 'Un cambio con matices', observations: [{scope:'friendlyMatch', text:'Lectura de prueba', evidenceIds:['E1']}] };
 
 test('only the pinned model is called, with a bounded JSON request and no identifying context', async () => {
   const output = await workersAiChronicle(config, async (url, opts) => {
@@ -16,6 +16,9 @@ test('only the pinned model is called, with a bounded JSON request and no identi
     assert.equal(request.store,false);
     assert.equal(request.max_completion_tokens,500);
     assert.equal(request.response_format.type,'json_schema');
+    const observation = request.response_format.json_schema.schema.properties.observations.items;
+    assert.ok(observation.required.includes('scope'));
+    assert.deepEqual(observation.properties.scope.enum, ['friendlyMatch', 'leagueMatch', 'playoffMatch']);
     assert.deepEqual(JSON.parse(request.messages[1].content),{ evidence:input.evidence });
     return Response.json({ choices:[{finish_reason:'stop',message:{content:JSON.stringify(draft)}}] });
   })(input);
@@ -94,7 +97,7 @@ test('full match nights fit the unchanged byte budget without dropping any cited
       assert.deepEqual(decodeEvidence(data), evidence);
       const last = evidence.at(-1);
       return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({
-        headline: 'Un cambio con matices', observations: [{text:`${last.player} completó 9 de 10 pases.`, evidenceIds:[last.id]}],
+        headline: 'Un cambio con matices', observations: [{scope:last.scope, text:`${last.player} completó 9 de 10 pases.`, evidenceIds:[last.id]}],
       })}}]});
     });
     const output = await requestChronicleDraft(session,now,write);

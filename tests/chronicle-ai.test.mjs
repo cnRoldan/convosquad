@@ -47,13 +47,13 @@ test('calls a model adapter with pseudonyms only, and rejects references missing
     for(const secret of ['player-private','club-private','private-revision','current-call','current-match']) assert.equal(serialized.includes(secret),false);
     assert.equal(input.evidence[0].player,'P1');
     return { headline:'Más precisión, menos minutos', observations:[{
-      text:'P1 encontró el pase con más frecuencia que en sus tres convocatorias de referencia, aunque esta vez jugó menos.',
+      scope:'leagueMatch', text:'P1 encontró el pase con más frecuencia que en sus tres convocatorias de referencia, aunque esta vez jugó menos.',
       evidenceIds:['E1'],
     }]};
   });
   assert.equal(selected.state,'draft');
   assert.match(selected.draft.observations[0].text,/menos/);
-  await assert.rejects(requestChronicleDraft(session,due,async () => ({headline:'Sin apoyo',observations:[{text:'X',evidenceIds:['E99']}]})),/Invalid/);
+  await assert.rejects(requestChronicleDraft(session,due,async () => ({headline:'Sin apoyo',observations:[{scope:'leagueMatch',text:'X',evidenceIds:['E99']}]})),/Invalid/);
 });
 
 const twoPlayers = {...session, current: [
@@ -64,31 +64,31 @@ const twoPlayers = {...session, current: [
 test('rejects a player in an observation citing only another player', async () => {
   await assert.rejects(requestChronicleDraft(twoPlayers, due, async () => ({
     headline: 'Juego con balón',
-    observations: [{text: 'P2 completó 12 de 17 pases.', evidenceIds: ['E1']}],
+    observations: [{scope:'leagueMatch',text: 'P2 completó 12 de 17 pases.', evidenceIds: ['E1']}],
   })), /Invalid chronicle draft/);
 });
 
 test('rejects a named headline without backing in the cited observations', async () => {
   await assert.rejects(requestChronicleDraft(twoPlayers, due, async () => ({
     headline: 'P2, protagonista con balón',
-    observations: [{text: 'P1 completó 12 de 17 pases.', evidenceIds: ['E1']}],
+    observations: [{scope:'leagueMatch',text: 'P1 completó 12 de 17 pases.', evidenceIds: ['E1']}],
   })), /Invalid chronicle draft/);
 });
 
 test('preserves a two-player comparison with both citations and supports names across observations', async () => {
   const compared = await requestChronicleDraft(twoPlayers, due, async () => ({
     headline: 'P1 y P2 con balón',
-    observations: [{text: 'P1 completó 12 de 17 pases y P2, 9 de 10.', evidenceIds: ['E1', 'E2']}],
+    observations: [{scope:'leagueMatch',text: 'P1 completó 12 de 17 pases y P2, 9 de 10.', evidenceIds: ['E1', 'E2']}],
   }));
   assert.equal(compared.draft.headline, 'Dani y Álex con balón');
   assert.deepEqual(compared.draft.observations, [
-    {text: 'Dani completó 12 de 17 pases y Álex, 9 de 10.', evidenceIds: ['E1', 'E2']},
+    {text: 'Liga EA: Dani completó 12 de 17 pases y Álex, 9 de 10.', evidenceIds: ['E1', 'E2']},
   ]);
   const separate = await requestChronicleDraft(twoPlayers, due, async () => ({
     headline: 'P1 y P2 con balón',
     observations: [
-      {text: 'P1 completó 12 de 17 pases.', evidenceIds: ['E1']},
-      {text: 'P2 completó 9 de 10 pases.', evidenceIds: ['E2']},
+      {scope:'leagueMatch',text: 'P1 completó 12 de 17 pases.', evidenceIds: ['E1']},
+      {scope:'leagueMatch',text: 'P2 completó 9 de 10 pases.', evidenceIds: ['E2']},
     ],
   }));
   assert.equal(separate.draft.headline, 'Dani y Álex con balón');
@@ -118,9 +118,77 @@ test('arranged friendlies lead the model input and defenders remain comparable i
     assert.deepEqual([input.evidence[0].baseline.passing.made,input.evidence[1].baseline.passing.made],[27,15]);
     assert.match(input.editorBrief,/Liga EA.*contexto secundario/);
     assert.match(input.editorBrief,/evidencia útil de los defensas/);
-    return {headline:'El pase de P1 en el amistoso',observations:[
-      {text:'P1 completó 12 de 17 pases como defensa en el amistoso.',evidenceIds:['E1']},
+    return {headline:'El pase de P1 desde atrás',observations:[
+      {scope:'friendlyMatch',text:'P1 completó 12 de 17 pases como defensa.',evidenceIds:['E1']},
     ]};
   });
   assert.equal(result.state,'draft');
+});
+
+const acrossModes = {...session, current: [
+  {...current, displayName:'Dani'},
+  {...current, matchId:'friendly', scope:'friendlyMatch', goals:1, displayName:'Dani'},
+]};
+
+test('a Liga EA row cannot support a friendly or mixed-mode observation', async () => {
+  for (const bad of [
+    {scope:'friendlyMatch', evidenceIds:['E2']},
+    {scope:'friendlyMatch', evidenceIds:['E1','E2']},
+    {scope:'night', evidenceIds:['E1','E2']},
+    {scope:'__proto__', evidenceIds:['E1']},
+    {evidenceIds:['E2']},
+  ]) {
+    await assert.rejects(requestChronicleDraft(acrossModes,due,async () => ({
+      headline:'Dos señales', observations:[{text:'P1 tuvo más continuidad con balón.',...bad}],
+    })),/Invalid chronicle draft/);
+  }
+});
+
+test('rejects explicit whole-night or unstructured goals claims in observations and headline', async () => {
+  for (const text of ['P1 no marcó en la noche','En los amistosos, P1 no marcó','P1 se quedó sin goles.', 'P1 tuvo más precisión en toda la convocatoria.']) {
+    await assert.rejects(requestChronicleDraft(acrossModes,due,async () => ({
+      headline:'Dos señales',observations:[{scope:'leagueMatch',text,evidenceIds:['E2']}],
+    })),/Invalid chronicle draft/);
+    await assert.rejects(requestChronicleDraft(acrossModes,due,async () => ({
+      headline:text,observations:[{scope:'leagueMatch',text:'P1 encontró pases.',evidenceIds:['E2']}],
+    })),/Invalid chronicle draft/);
+  }
+});
+
+test('renders verified goals by scope and places the friendly first regardless of model order', async () => {
+  const {draft} = await requestChronicleDraft(acrossModes,due,async () => ({
+    headline:'Dos lecturas de P1',
+    observations:[
+      {scope:'leagueMatch',text:'P1 participó en la circulación.',evidenceIds:['E2'],goalEvidenceId:'E2'},
+      {scope:'friendlyMatch',text:'P1 aportó con menos minutos.',evidenceIds:['E1'],goalEvidenceId:'E1'},
+    ],
+  }));
+  assert.deepEqual(draft.observations,[
+    {text:'Amistosos: Dani aportó con menos minutos. (Dani: 1 gol registrado.)',evidenceIds:['E1']},
+    {text:'Liga EA: Dani participó en la circulación. (Dani: 0 goles registrados.)',evidenceIds:['E2']},
+  ]);
+});
+
+test('rejects unsupported goal references and does not infer a zero from missing data or a different role', async () => {
+  const partial = {...acrossModes,current:[...acrossModes.current,
+    {...acrossModes.current[1],matchId:'friendly-2',position:'defender',goals:null}
+  ]};
+  for (const [fixture,goalEvidenceId] of [[acrossModes,'E2'],[partial,'E1']]) {
+    await assert.rejects(requestChronicleDraft(fixture,due,async () => ({
+      headline:'Dos señales',
+      observations:[{scope:'friendlyMatch',text:'P1 movió el balón.',evidenceIds:['E1'],goalEvidenceId}],
+    })),/Invalid chronicle draft/);
+  }
+});
+
+test('sums only measured appearances of the same player and mode across roles', async () => {
+  const switched = {...acrossModes,current:[...acrossModes.current,
+    {...acrossModes.current[1],matchId:'friendly-2',position:'defender',goals:2},
+    {...acrossModes.current[1],playerKey:'other-player',goals:4,displayName:'Mar'}
+  ]};
+  const {draft} = await requestChronicleDraft(switched,due,async () => ({
+    headline:'El aporte de P1',
+    observations:[{scope:'friendlyMatch',text:'P1 participó en la circulación.',evidenceIds:['E1'],goalEvidenceId:'E1'}],
+  }));
+  assert.match(draft.observations[0].text,/Dani: 3 goles registrados/);
 });

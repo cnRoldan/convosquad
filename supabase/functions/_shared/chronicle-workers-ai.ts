@@ -1,4 +1,4 @@
-import { requestChronicleDraft } from './chronicle-ai.ts';
+import { chronicleScopeLabels, type requestChronicleDraft } from './chronicle-ai.ts';
 
 type Writer = Parameters<typeof requestChronicleDraft>[2];
 type Evidence = Parameters<Writer>[0]['evidence'][number];
@@ -38,8 +38,13 @@ const schema = {
   properties: {
     headline: { type: 'string' },
     observations: { type: 'array', items: { type: 'object', additionalProperties: false,
-      properties: { text: { type: 'string' }, evidenceIds: { type: 'array', items: { type: 'string' } } },
-      required: ['text', 'evidenceIds'],
+      properties: {
+        scope: { type: 'string', enum: Object.keys(chronicleScopeLabels) },
+        text: { type: 'string' },
+        evidenceIds: { type: 'array', items: { type: 'string' } },
+        goalEvidenceId: { type: 'string' },
+      },
+      required: ['scope', 'text', 'evidenceIds'],
     } },
   },
   required: ['headline', 'observations'],

@@ -115,14 +115,15 @@ test('from an eligible canonical EA match to a draft only captains can read, wit
       called++;
       assert.equal(req.body.includes('Capitán ficticio'),false);
       return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({
-        headline:'Un gol de P1',
-        observations:[{text:'P1 marcó en 20 minutos; no hay una base comparable.',evidenceIds:['E1']}],
+        headline:'P1 aprovechó sus minutos',
+        observations:[{scope:'leagueMatch',text:'P1 tuvo 20 minutos para influir.',evidenceIds:['E1'],goalEvidenceId:'E1'}],
       })}}]});
     });
     const output=await requestChronicleDraft(job.session,Date.now(),writer);
     assert.equal(output.state,'draft');
     assert.equal(called,1);
     assert.match(output.draft.headline,/Capitán ficticio/);
+    assert.match(output.draft.observations[0].text,/^Liga EA: .*1 gol registrado/);
     const finish=async (state,draft)=> (await one('select public.finish_chronicle_ai($1,$2,$3) as done',[job.token,state,draft])).done;
     const correct=async (id,to)=>db.query("update private.ea_history_matches set payload=jsonb_set(payload,'{players,111,7,passesmade}',to_jsonb($2::text)) where id=$1",[id,to]);
     await correct(match,'7');

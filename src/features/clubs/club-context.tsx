@@ -6,6 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { callUps, clubs, demoUserId, memberships, players } from './mock-data';
 import { useAuth } from '@/features/auth/auth-context';
+import { createClubReloadOrder } from './reload-order';
 import { listClubMembers, listMyClubs, listMyMemberships } from './service';
 import { listPlayers } from '@/features/players/service';
 import { listCurrentCallUps, listCallUpPlayers } from '@/features/call-ups/service';
@@ -49,39 +50,61 @@ export function ClubProvider({ children }: PropsWithChildren) {
   const [selection, setSelection] = useState<Selection>({ scope: 'guest', id: null });
   const selectionRef = useRef(selection);
   const [liveClubs, setLiveClubs] = useState<ClubsState | null>(null);
-  const requestId = useRef(0);
+  const reloadOrder = useRef(createClubReloadOrder());
   const [notice, setNotice] = useState<{ scope: string; clubId: string; message: string } | null>(null);
 
   const reloadClubs = useCallback(async (preferredId?: string) => {
-    if (!userId || isDemo || isRecovery) return;
-    const version = ++requestId.current;
+    const explicit = preferredId !== undefined;
+    const selectionError = () => new Error(t("No se pudo cargar el club seleccionado."));
+    if (!userId || isDemo || isRecovery) {
+      if (explicit) throw selectionError();
+      return;
+    }
+    const order = reloadOrder.current;
+    const ticket = order.begin(explicit);
+    if (ticket === null) return;
+    let selectedPreferred = false;
     try {
       const [clubRows, memberRows, profile, savedId] = await Promise.all([
         listMyClubs(), listMyMemberships(userId), getMyProfile(userId),
         AsyncStorage.getItem(`convosquad:club:${userId}`).catch(() => null),
       ]);
-      if (version !== requestId.current) return;
+      if (!order.isCurrent(ticket)) {
+        if (explicit) throw selectionError();
+        return;
+      }
       const own = memberRows.map((member) => ({ id: member.id, clubId: member.club_id, userId: member.user_id, role: member.role, displayName: profile.username }));
       const available = clubRows.filter((club) => own.some((member) => member.clubId === club.id))
         .map((club) => ({ id: club.id, name: club.name, description: club.description, timezone: club.timezone, crestPath: club.crest_path ?? null, ratingsVisibility: ratingVisibility(club.ratings_visibility) }));
       const current = selectionRef.current.scope === userId ? selectionRef.current.id : null;
-      const candidate = preferredId ?? current ?? savedId;
+      selectedPreferred = explicit && available.some((club) => club.id === preferredId);
+      const candidate = selectedPreferred ? preferredId : current ?? savedId;
       const chosen = available.find((club) => club.id === candidate)?.id ?? (available.length === 1 ? available[0]?.id ?? null : null);
       setLiveClubs({ userId, eaId: profile.username, clubs: available, memberships: own, error: null });
       const next = { scope: userId, id: chosen };
       selectionRef.current = next;
       setSelection(next);
       if (chosen) await AsyncStorage.setItem(`convosquad:club:${userId}`, chosen).catch(() => undefined);
-      if (preferredId && chosen !== preferredId) throw new Error(t("No se pudo cargar el club seleccionado."));
     } catch (error) {
-      if (version === requestId.current) setLiveClubs({ userId, eaId: null, clubs: [], memberships: [], error: backendErrorMessage(error) });
+      if (order.isCurrent(ticket)) {
+        const denied = typeof error === 'object' && error !== null && 'code' in error &&
+          ['42501', 'PGRST301', 'PGRST302', 'PGRST303'].includes(String(error.code));
+        const message = backendErrorMessage(error);
+        setLiveClubs(previous => !denied && previous?.userId === userId
+          ? { ...previous, error: message }
+          : { userId, eaId: null, clubs: [], memberships: [], error: message });
+      }
       throw error;
+    } finally {
+      order.finish(ticket);
     }
+    if (explicit && (!selectedPreferred || !order.isCurrent(ticket))) throw selectionError();
   }, [userId, isDemo, isRecovery]);
 
   useEffect(() => {
     void reloadClubs().catch(() => undefined);
-    return () => { requestId.current += 1; };
+    const order = reloadOrder.current;
+    return () => order.invalidate();
   }, [reloadClubs]);
 
   const ownMemberships = isDemo ? memberships.filter((member) => member.userId === demoUserId)

@@ -4,8 +4,8 @@
 - Usar únicamente partidos válidos del archivo canónico, vinculados a la convocatoria revisada. Antes de automatizar el caso inequívoco, probar en staging su atribución por ventana temporal y exclusión mutua; no registrar una elección automática como confirmación humana.
 - Comparar cada jugador con sus últimas convocatorias comparables: misma identidad archivada, modalidad y rol observado, no con la media de otros jugadores. Considerar minutos y cobertura de cada indicador. La falta de datos no implica cero. La primera aparición observada no prueba que sea un debut; para fichajes, pruebas y ayudas exigir identidad y rol verificados más minutos jugados, nunca solo disponibilidad.
 - Una capa de cómputo prepara observaciones verificables. El modelo elige lo que merece destacarse y escribe dos o tres ideas conectadas: un cambio, un matiz y una cautela si corresponde. No usar texto fijo como sustituto silencioso. Evitar inferir causas, posiciones tácticas exactas o historias de vestuario.
-- El proveedor recibe etiquetas temporales para los jugadores y agregados mínimos. El servidor sustituye etiquetas por nombres después, mantiene el borrador editable en Prémium para capitanes y no lo envía por WhatsApp automáticamente.
-- Pendiente de integrar: lectura canónica, registro de trabajos y borradores con clave única por convocatoria y revisión, generación en servidor, límite de gasto, publicación del borrador y evaluación de respuestas reales. Verificar que repetir la tarea no multiplica llamadas o costes y que una edición del capitán no se pisa. Las referencias de salida son auditables, no una prueba automática de veracidad del texto.
+- El proveedor recibe etiquetas temporales para los jugadores y agregados mínimos. El servidor sustituye etiquetas por nombres después, mantiene el crónica no editable en Prémium para capitanes y no lo envía por WhatsApp automáticamente.
+- Pendiente de integrar: lectura canónica, registro de trabajos y borradores con clave única por convocatoria y revisión, generación en servidor, límite de gasto, publicación del borrador y evaluación de respuestas reales. Verificar que repetir la tarea no multiplica llamadas o costes y que dos capitanes no puedan publicar dos veces. Las referencias de salida son auditables, no una prueba automática de veracidad del texto.
 - Antes de habilitar: pruebas ciegas con datos ficticios de mejora, empate estadístico, rol distinto, pocos minutos y cobertura incompleta; rechazar inferencias no sustentadas y comparar calidad frente al resumen de cifras. No se hicieron llamadas de pago ni se desplegó el piloto.
 
 ## Integración local propuesta para la siguiente versión
@@ -18,7 +18,7 @@ convocatoria, espera a la selección del capitán. Una revisión de las últimas
 36 horas puede habilitar una convocatoria que haya terminado hasta siete días antes. Confirmar los mismos partidos
 no vuelve a invocar al proveedor. La selección manual, incluso vacía, manda.
 
-El modelo fijo es `@cf/google/gemma-4-26b-a4b-it`. No usar AI Gateway de pago,
+El modelo fijo es `@cf/meta/llama-3.3-70b-instruct-fp8-fast`. No usar AI Gateway de pago,
 credenciales compartidas con un plan de pago ni otro modelo de respaldo.
 El servidor limita el tamaño de entrada y salida y reserva como máximo 25
 intentos diarios UTC. Solo el código 3036 de cuota pausa los intentos hasta el día siguiente; la saturación 3040 no se confunde con la cuota y no dispara otro modelo;
@@ -102,3 +102,20 @@ La demostración web de Gemma no es el modelo fijado para la primera prueba
 estructurada: su respuesta se cortó. La prueba ficticia con la API directa de
 Llama 3.3 70B sí devolvió JSON completo y validado. No hay alternativa de pago
 ni se programa el cron antes de verificar el piloto privado.
+
+
+### Separar amistosos y Liga EA
+
+Cada observación declara un modo; todas sus referencias deben pertenecer a ese
+modo. El servidor añade su etiqueta y presenta los amistosos primero. Si el
+modelo selecciona un dato de goles, el servidor calcula la cifra del jugador
+para ese modo con cobertura completa de sus apariciones en la muestra; nunca
+sustituye un dato ausente por cero. No se admiten totales de toda la convocatoria
+en este contrato. El filtro de frases habituales no verifica por sí solo el
+significado del texto libre: probar este contrato con el proveedor real y
+mantener la publicación manual en el piloto.
+
+Con las [tarifas publicadas de Workers AI](https://developers.cloudflare.com/workers-ai/platform/pricing/),
+una solicitud ilustrativa de 3.000 tokens de entrada y 500 de salida consume
+unas 182 neuronas; 25 así consumirían aproximadamente 4.560 de las 10.000
+diarias del plan Free. No es una medición ni una garantía de capacidad.
