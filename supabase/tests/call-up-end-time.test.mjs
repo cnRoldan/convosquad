@@ -41,6 +41,8 @@ test('medianoche no archiva antes de la hora elegida; miembros ven la votación 
  let offset=-new Date().getUTCHours();if(offset < -12)offset+=24;
  const zone=offset===0?'UTC':`Etc/GMT${offset>0?'-':'+'}${Math.abs(offset)}`;
  const late=await row(captain,'select * from public.create_club($1,null,$2)',['After midnight',zone]);
+  // Each test uses a fictional club; don't depend on a reused owner's one-time trial.
+  await db.query('insert into public.club_feature_entitlements(club_id,club_activated_at) values($1,clock_timestamp())',[late.id]);
  await db.query('insert into public.club_members(club_id,user_id) values($1,$2)',[late.id,member]);
  await db.query("insert into public.players(club_id,user_id,ea_id,category) values($1,$2,'Late Player','midfielders')",[late.id,member]);
  const call=await row(captain,"select * from public.create_call_up_with_end($1,((now() at time zone $2)::date-1+time '21:50') at time zone $2,((now() at time zone $2)::date+time '02:00') at time zone $2,null,'open')",[late.id,zone]);

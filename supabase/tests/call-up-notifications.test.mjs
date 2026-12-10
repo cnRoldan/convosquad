@@ -16,6 +16,8 @@ before(async()=>{
 after(async()=>{await db?.close();});
 async function setup(timezone='Europe/Madrid'){
   const club=await row(owner,'select * from public.create_club($1,null,$2)',[`Club_${randomUUID().slice(0,8)}`,timezone]);
+  // Each test uses a fictional club; don't depend on a reused owner's one-time trial.
+  await db.query('insert into public.club_feature_entitlements(club_id,club_activated_at) values($1,clock_timestamp())',[club.id]);
   for(const user of [player,other,optout,unlinked]) await db.query('insert into public.club_members(club_id,user_id) values($1,$2)',[club.id,user]);
   for(const [i,user] of [owner,player,other,optout].entries()){
     const p=await row(owner,"insert into public.players(club_id,ea_id,category,jersey_number) values($1,$2,'midfielders',$3) returning *",[club.id,`EA_${i}`,i+1]);
@@ -88,7 +90,7 @@ test('acciones push responden solo por uno mismo, rechazan ajenos, Disponible tr
   await query(owner,'select * from public.update_call_up_with_notice($1,$2,$3,$4)',[call.id,call.starts_at,'closed',call.last_notice_at]);
   await assert.rejects(respond(player,'available','new-action'),{code:'P0031'});
   await db.query("update public.call_up_players set responded_at=clock_timestamp()-interval '31 seconds' where id=$1",[entry.id]);
-  await respond(player,'backup','late-backup');
+  await assert.rejects(respond(player,'backup','late-backup'),{code:'P0064'});
   await assert.rejects(query(player,'select * from public.prepare_due_call_up_reminders()'),{code:'42501'});
 });
 test('último aviso es puntual, solo pendientes y no depende ya del ajuste de club',async()=>{

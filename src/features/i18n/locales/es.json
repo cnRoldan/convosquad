@@ -856,6 +856,7 @@
   "Cerrar votación": "Cerrar votación",
   "Abrir votación": "Abrir votación",
   "Estado: {{v0}}. Cerrar la votación conserva la convocatoria activa; cancelarla la anula.": "Estado: {{v0}}. Cerrar la votación conserva la convocatoria activa; cancelarla la anula.",
+  "No se ha cambiado tu voto. La votación está cerrada: abre la convocatoria para revisar tu respuesta.": "No se ha cambiado tu voto. La votación está cerrada: abre la convocatoria para revisar tu respuesta.",
   "La votación está cerrada. No puedes modificar tu voto.": "La votación está cerrada. No puedes modificar tu voto.",
   "Finalización: {{v0}}": "Finalización: {{v0}}",
   "Finalización: {{v0}}. ": "Finalización: {{v0}}. ",

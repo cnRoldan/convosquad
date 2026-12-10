@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { performNotificationAction, submitNotificationAction } from '../src/features/notifications/perform-action.ts';
 import { readNotificationResponse, notificationActions, availabilityCategory } from '../src/features/notifications/actions.ts';
-import { notificationDestination, readPushIntent } from '../src/features/notifications/intent.ts';
+import { notificationDestination, notificationVoteTiming, readPushIntent } from '../src/features/notifications/intent.ts';
 import { pushMessage } from '../supabase/functions/_shared/push-event.ts';
 const clubId='b0000000-0000-4000-8000-000000000001',callUpId='b0000000-0000-4000-8000-000000000002',userId='b0000000-0000-4000-8000-000000000003';
 const payload={type:'call_up',clubId,callUpId,userId};
@@ -100,4 +100,27 @@ test('solicitud a capitanes valida cuenta y club, persiste intención y solo ace
  assert.deepEqual(readPushIntent(JSON.parse(JSON.stringify({type:'club_join_request',...intent}))),intent);
  for(const action of notificationActions)assert.equal(readNotificationResponse(payload,action.identifier,'join-1','default'),null);
  for(const bad of [{...payload,userId:'invalid'},{...payload,clubId:'invalid'},{type:'club_join_request',clubId},{...payload,response:{availability:'available',userId,actionId:'fake'}}])assert.equal(readPushIntent(bad),null);
+});
+
+test('late native action returns a path back to the call-up without reporting a saved vote', async () => {
+  const request=readNotificationResponse(payload,notificationActions.find(action=>action.availability==='backup').identifier,'older-notice','default');
+  const account={userId,accessToken:'fixture-token'};
+  const result=await performNotificationAction(request,{
+    async session(){return account;},
+    respond:(action,session)=>submitNotificationAction({url:'https://auth.example.test',publishableKey:'public-fixture'},action,session,
+      async()=>Response.json({code:'P0064',message:'server detail'},{status:400})),
+  });
+  assert.equal(result.saved,false);
+  assert.match(result.message,/No se ha cambiado tu voto.*abre la convocatoria/);
+  assert.doesNotMatch(result.message,/server detail/);
+});
+
+test('the notification landing screen recognizes the saved cutoff even when the row is still open', () => {
+  const cutoff='2026-12-10T20:00:00Z';
+  const ends='2026-12-10T22:00:00Z';
+  const call={status:'open',closes_at:cutoff,ends_at:ends};
+  assert.equal(notificationVoteTiming(call,Date.parse(cutoff)-1),'open');
+  assert.equal(notificationVoteTiming(call,Date.parse(cutoff)),'closed');
+  assert.equal(notificationVoteTiming({...call,closes_at:null,status:'closed'},Date.parse(cutoff)-1),'closed');
+  assert.equal(notificationVoteTiming({...call,status:'closed'},Date.parse(ends)),'ended');
 });

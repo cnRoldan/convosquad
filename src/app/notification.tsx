@@ -5,9 +5,9 @@ import { Body, Button, Heading, Message, Screen } from '@/components/ui';
 import { LoadingScreen } from '@/components/loading';
 import { useAuth } from '@/features/auth/auth-context';
 import { useClub } from '@/features/clubs/club-context';
-import { type PushIntent, readPushIntent, notificationDestination } from '@/features/notifications/intent';
+import { type PushIntent, readPushIntent, notificationDestination, notificationVoteTiming } from '@/features/notifications/intent';
 import { usePendingPush } from '@/features/notifications/pending-push-context';
-import { availabilityLabels, callUpErrorMessage } from '@/features/call-ups/availability';
+import { availabilityLabels, callUpErrorMessage, lateNotificationVoteMessage } from '@/features/call-ups/availability';
 import { getCallUp, respondFromNotification } from '@/features/call-ups/service';
 import { useResource } from '@/hooks/use-resource';
 function CallUpNotificationScreen() {
@@ -31,7 +31,8 @@ function CallUpNotificationScreen() {
   const response = intent?.response;
   const wrongAccount = Boolean(session && ((response && response.userId !== session.user.id) || ((intent?.rating || intent?.lineupInstructions) && intent.userId !== session.user.id)));
   const ratingDenied = Boolean(intent?.rating && !ownMemberships.some(member => member.clubId === clubId && member.role === 'admin'));
-  const closed = Boolean(response && call.data && call.data.status !== 'open');
+  const voteTiming = response && call.data ? notificationVoteTiming(call.data) : null;
+  const closed = voteTiming === 'closed', ended = voteTiming === 'ended';
   const actionKey = `${session?.user.id}:${response?.actionId}`;
   const result = actionResult?.key === actionKey ? actionResult : null;
   function login() { if (intent) { rememberPush(intent); exitDemo(); router.replace(isRecovery ? '/reset-password' : '/login'); } }
@@ -40,22 +41,27 @@ function CallUpNotificationScreen() {
     const key = `${session?.user.id}:${clubId}:${callUpId}:${intent?.response?.actionId ?? "open"}`; if (opened.current === key) return; opened.current = key;
     const response = intent?.response;
     if (response) {
-      if (wrongAccount || closed) return;
+      if (wrongAccount || closed || ended) return;
       void respondFromNotification(clubId, callUpId, response.availability, response.actionId).then(result => {
         setActionResult({ key: actionKey, text: t("Tu respuesta: {{v0}}.", { v0: t(availabilityLabels[result.availability]) }), error: false });
       }).catch(error => { setActionResult({ key: actionKey, text: callUpErrorMessage(error), error: true }); });
       return;
     }
     selectClub(clubId); clearPush(); router.replace(intent?.lineupReview ? { pathname: '/lineup', params: { id: callUpId, draft: intent.draftId } } : { pathname: intent?.rating ? '/call-up-ratings' : '/call-up', params: { id: callUpId, ...(intent?.lineupInstructions ? { instructions: '1' } : {}) } });
-  }, [clubId, callUpId, destination, isRecovery, selectClub, clearPush, session?.user.id, intent?.response, intent?.rating, intent?.lineupReview, intent?.draftId, intent?.lineupInstructions, call.data?.status, wrongAccount, ratingDenied, closed, actionKey]);
+  }, [clubId, callUpId, destination, isRecovery, selectClub, clearPush, session?.user.id, intent?.response, intent?.rating, intent?.lineupReview, intent?.draftId, intent?.lineupInstructions, call.data?.status, wrongAccount, ratingDenied, closed, ended, actionKey]);
+  function openCallUp() {
+    if (!clubId || !callUpId) return;
+    selectClub(clubId); clearPush(); router.replace({ pathname: '/call-up', params: { id: callUpId, ...(intent?.lineupInstructions ? { instructions: '1' } : {}) } });
+  }
   if (!result && (isLoading || loadingClubs || call.isLoading)) return <LoadingScreen label={t("Comprobando acceso a la convocatoria…")} />;
   if (clubError) return <Screen><Message error>{t("No se pudo comprobar el club. Comprueba tu conexión.")}</Message><Button label={t("Reintentar")} onPress={refresh} /></Screen>;
   return <Screen>
     <Heading title={t("Aviso de convocatoria")} />
-    {result ? <><Message error={result.error}>{result.text}</Message><Button label={t("Abrir convocatoria")} onPress={() => { if (clubId && callUpId) { selectClub(clubId); clearPush(); router.replace({ pathname: '/call-up', params: { id: callUpId, ...(intent?.lineupInstructions ? { instructions: '1' } : {}) } }); } }} /></>
+    {result ? <><Message error={result.error}>{t(result.text)}</Message><Button label={t("Abrir convocatoria")} onPress={openCallUp} /></>
       : wrongAccount ? <Message error>{(intent?.rating || intent?.lineupInstructions) ? t('Este aviso pertenece a otra cuenta. Inicia sesión con la cuenta destinataria.') : t("Este aviso pertenece a otra cuenta. Abre la convocatoria con tu cuenta para responder.")}</Message>
       : intent?.rating && session && ratingDenied ? <Message error>{t('Solo los capitanes de este club pueden gestionar las valoraciones.')}</Message>
-      : closed ? <Message>{t("La votación está cerrada. No puedes modificar tu voto.")}</Message>
+      : ended && destination === 'call-up' ? <Message>{t("Convocatoria finalizada.")}</Message>
+      : closed && destination === 'call-up' ? <><Message>{t(lateNotificationVoteMessage)}</Message><Button label={t("Abrir convocatoria")} onPress={openCallUp} /></>
       : response && destination === 'call-up' ? <Body>{t("Guardando tu respuesta…")}</Body>
       : destination === 'login' ? <><Body>{t("Inicia sesión para comprobar el club y continuar.")}</Body><Button label={t("Iniciar sesión y continuar")} onPress={login} /></>
       : isRecovery ? <><Message>{t("Completa la recuperación de tu cuenta antes de continuar.")}</Message><Button label={t("Continuar recuperación")} onPress={login} /></>

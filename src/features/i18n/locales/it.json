@@ -856,6 +856,7 @@
   "Cerrar votación": "Votazione chiusa",
   "Abrir votación": "Votazione aperta",
   "Estado: {{v0}}. Cerrar la votación conserva la convocatoria activa; cancelarla la anula.": "Stato: {{v0}}. La chiusura del voto mantiene attiva la convocazione; la cancellazione la chiama.",
+  "No se ha cambiado tu voto. La votación está cerrada: abre la convocatoria para revisar tu respuesta.": "Il tuo voto non è cambiato. La votazione è chiusa: apri la convocazione per rivedere la tua risposta.",
   "La votación está cerrada. No puedes modificar tu voto.": "Non puoi cambiare la tua risposta.",
   "Finalización: {{v0}}": "Fine: {{v0}}",
   "Finalización: {{v0}}. ": "Fine: {{v0}}. ",

@@ -856,6 +856,7 @@
   "Cerrar votación": "Clore les votes",
   "Abrir votación": "Ouvrir les votes",
   "Estado: {{v0}}. Cerrar la votación conserva la convocatoria activa; cancelarla la anula.": "État : {{v0}}. Clore les votes laisse la convocation active ; l’annuler la supprime du programme.",
+  "No se ha cambiado tu voto. La votación está cerrada: abre la convocatoria para revisar tu respuesta.": "Ton vote n’a pas changé. Le vote est clos : ouvre la convocation pour revoir ta réponse.",
   "La votación está cerrada. No puedes modificar tu voto.": "Les votes sont clos. Tu ne peux plus modifier ta réponse.",
   "Finalización: {{v0}}": "Fin : {{v0}}",
   "Finalización: {{v0}}. ": "Fin : {{v0}}. ",

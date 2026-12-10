@@ -1,3 +1,5 @@
+import { votingDeadlinePassed } from '../call-ups/closing-time.ts';
+
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type PushIntent = { clubId: string; callUpId: string; membership?: true; joinRequest?: true; rating?: true; lineupReview?: true; lineupInstructions?: true; draftId?: string; userId?: string; cancelled?: true; response?: { availability: 'available' | 'unavailable' | 'backup'; userId: string; actionId: string } };
 export function readPushIntent(data: unknown): PushIntent | null {
@@ -38,4 +40,9 @@ export function notificationDestination(intent: PushIntent, signedIn: boolean, c
   if (call.club_id !== intent.clubId) return 'unavailable';
   if (call.status === 'cancelled') return 'cancelled';
   return 'call-up';
+}
+
+export function notificationVoteTiming(call: { status: string; ends_at: string; closes_at?: string | null }, now = Date.now()) {
+  if (Date.parse(call.ends_at) <= now) return 'ended';
+  return call.status !== 'open' || votingDeadlinePassed(call, now) ? 'closed' : 'open';
 }

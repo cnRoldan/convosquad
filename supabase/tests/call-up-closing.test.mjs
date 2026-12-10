@@ -24,7 +24,7 @@ test('creación y edición atómicas respetan aviso, zona y fecha; jugador y otr
  await assert.rejects(query(owner,"select * from public.update_call_up_with_schedule($1,$2,'open',$3,$3)",[call.id,call.starts_at,call.closes_at]),e=>e.code==='23514');
  await assert.rejects(query(member,'update public.call_ups set closes_at=null where id=$1',[call.id]),e=>e.code==='42501');
 });
-test('app y notificación permiten bajas y backup tras el cierre, incluso antes de Cron',async()=>{
+test('la app permite bajas tras el cierre; un aviso abre revisión sin votar, incluso antes de Cron',async()=>{
  await query(member,"select public.respond_to_call_up($1,'available')",[entry.id]);
  // Simula el paso del tiempo sin esperar una hora, únicamente en la base de pruebas.
  await db.exec('alter table public.call_ups disable trigger validate_call_up_closing');
@@ -34,7 +34,8 @@ test('app y notificación permiten bajas y backup tras el cierre, incluso antes 
  await db.query("update public.call_up_players set responded_at=clock_timestamp()-interval '31 seconds' where id=$1",[entry.id]);
  await query(member,"select public.respond_to_call_up($1,'unavailable')",[entry.id]);
  await db.query("update public.call_up_players set responded_at=clock_timestamp()-interval '31 seconds' where id=$1",[entry.id]);
- await query(member,"select public.respond_from_notification($1,$2,'backup','closed-action')",[club.id,call.id]);
+ await assert.rejects(query(member,"select public.respond_from_notification($1,$2,'backup','closed-action')",[club.id,call.id]),{code:'P0064'});
+ await query(member,"select public.respond_to_call_up($1,'backup')",[entry.id]);
  assert.equal((await row(owner,'select availability from public.call_up_players where id=$1',[entry.id])).availability,'backup');
  await assert.rejects(query(owner,'select public.restart_call_up($1,$2)',[call.id,call.status_version]),e=>e.code==='P0031');
  assert.equal((await row(owner,'select availability from public.call_up_players where id=$1',[entry.id])).availability,'backup');

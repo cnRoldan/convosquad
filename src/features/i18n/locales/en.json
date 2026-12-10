@@ -856,6 +856,7 @@
   "Cerrar votación": "Close voting",
   "Abrir votación": "Open voting",
   "Estado: {{v0}}. Cerrar la votación conserva la convocatoria activa; cancelarla la anula.": "Status: {{v0}}. Closing voting keeps the call-up active; cancelling it calls it off.",
+  "No se ha cambiado tu voto. La votación está cerrada: abre la convocatoria para revisar tu respuesta.": "Your vote hasn’t changed. Voting is closed: open the call-up to review your response.",
   "La votación está cerrada. No puedes modificar tu voto.": "Voting is closed. You cannot change your response.",
   "Finalización: {{v0}}": "Ends: {{v0}}",
   "Finalización: {{v0}}. ": "Ends: {{v0}}. ",
