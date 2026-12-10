@@ -239,3 +239,54 @@ test('fixture headings distinguish the VPG communities without losing the league
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   } finally { await context.close(); }
 });
+
+test('the standings title fits a regular phone and never strands the division suffix', async () => {
+  const context = await browser.newContext({ locale: 'es-ES', viewport: { width: 393, height: 852 } });
+  try {
+    const page = await context.newPage();
+    await page.goto(origin + '/competitions-preview');
+    await page.getByRole('button', { name: 'Explorar ejemplo de WABI SABI', exact: true }).click();
+    await page.getByRole('tab', { name: 'Ligas', exact: true }).click();
+    await page.getByRole('button', { name: 'Ver clasificación: CUARTA DIVISION B', exact: true }).click();
+    const title = page.getByRole('heading', { name: 'CUARTA DIVISION B', exact: true });
+    const dimensions = () => title.evaluate(el => {
+      const node = el.firstChild;
+      const string = el.textContent;
+      const measure = (from, to) => {
+        const r = document.createRange();
+        r.setStart(node, from);
+        r.setEnd(node, to);
+        return [...r.getClientRects()].map(box => ({top: box.top, right: box.right}));
+      };
+      const lastWord = string.indexOf('DIVISION');
+      const letter = string.lastIndexOf('B');
+      const full = measure(0, string.length);
+      return {
+        lines: full.length,
+        right: Math.max(...full.map(rect => rect.right)),
+        divisionLine: measure(lastWord, lastWord + 1)[0].top,
+        letterLine: measure(letter, letter + 1)[0].top,
+        font: getComputedStyle(el).fontSize,
+      };
+    });
+    let measured = await dimensions();
+    assert.equal(measured.lines, 1, 'the reported title fits at iPhone width');
+    assert.ok(measured.right <= 393);
+    for (const width of [320, 1024]) {
+      await page.setViewportSize({ width, height: 852 });
+      // React Native Web receives a resize event asynchronously.
+      await page.waitForFunction(size => {
+        const heading = [...document.querySelectorAll('h1,h2,[role="heading"]')]
+          .find(node => node.textContent.replace(/\s+/g, ' ') === 'CUARTA DIVISION B');
+        return heading && getComputedStyle(heading).fontSize === size;
+      }, width === 320 ? '23px' : '32px');
+      measured = await dimensions();
+      assert.equal(measured.divisionLine, measured.letterLine);
+      assert.ok(measured.right <= width);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    }
+    assert.equal(measured.font, '32px', 'desktop type size is unchanged');
+    await page.getByRole('button', { name: 'Volver', exact: true }).click();
+    await page.getByRole('tab', { name: 'Ligas', exact: true }).waitFor();
+  } finally { await context.close(); }
+});

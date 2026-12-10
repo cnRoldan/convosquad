@@ -64,16 +64,17 @@ export function Screen({ children, compact = false, wide = false, footer, onRefr
   );
 }
 
-export function Heading({ title, subtitle, leading, action }: { title: string; subtitle?: string; leading?: ReactNode; action?: ReactNode }) {
+export function Heading({ title, subtitle, leading, action, titleSize }: { title: string; subtitle?: string; leading?: ReactNode; action?: ReactNode; titleSize?: number | undefined }) {
   useLanguage();
+  const sizing = titleSize === undefined ? undefined : { fontSize: titleSize };
   return (
     <View style={styles.heading}>
       <Text style={styles.eyebrow}>{t("CONVOSQUAD · CLUBES PRO")}</Text>
       {leading || action ? <View style={styles.titleRow}>
         {leading}
-        <Text accessibilityRole="header" style={[styles.title, styles.titleWithAction]}>{title}</Text>
+        <Text accessibilityRole="header" style={[styles.title, styles.titleWithAction, sizing]}>{title}</Text>
         {action}
-      </View> : <Text accessibilityRole="header" style={styles.title}>{title}</Text>}
+      </View> : <Text accessibilityRole="header" style={[styles.title, sizing]}>{title}</Text>}
       {subtitle ? <Text style={styles.body}>{subtitle}</Text> : null}
     </View>
   );

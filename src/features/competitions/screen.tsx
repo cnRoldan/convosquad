@@ -117,6 +117,7 @@ export function CompetitionsScreen(props: ScreenProps) {
   return <CompetitionsContent key={props.scope} {...props} />;
 }
 function CompetitionsContent({ clubName, clubTimeZone, preview = false, teamSlug, exampleMode = false, eaName, eaId, eaMetadata, sourceNotice, discoveryNotice, discoveryCanRetry = false, discovering = false, onDiscover, onChangeEa }: ScreenProps) {
+  const { width } = useWindowDimensions();
   useLanguage();
   const [state, setState] = useState<{ slug: string; data?: CompetitionData; error?: string; revision: number } | null>(null);
   const [reload, setReload] = useState(0);
@@ -172,8 +173,12 @@ function CompetitionsContent({ clubName, clubTimeZone, preview = false, teamSlug
     setLeagueKey(key); setLeagueTab('table'); setRival(null);
   }
   const back = () => { if (rival) setRival(null); else setLeagueKey(null); };
+  const standingsTitle = !rival && competition
+    ? competition.name.replace(/ +([A-Z])$/u, '\u00a0$1')
+    : null;
+  const standingsTitleSize = standingsTitle ? width < 360 ? 23 : width < 460 ? 26 : undefined : undefined;
   return <Screen clubTabSwipe={!competition && !rival} key={`${leagueKey ?? 'home'}:${rival?.slug ?? ''}`} footer={preview ? <View style={styles.previewNav}>{(['house', 'shirt', 'user-round-check', 'trophy', 'sparkles'] as const).map((name, index) => <View key={name} style={styles.previewNavItem}><NavigationIcon name={name} color={index === 3 ? colors.primary : colors.muted} /><Text style={{ color: index === 3 ? colors.primary : colors.muted, fontSize: 10 }}>{t(['Inicio', 'Plantilla', 'Convocatoria', 'VPG', 'Analista'][index]!)}</Text></View>)}</View> : undefined} onRefresh={!exampleMode ? refresh : undefined} refreshing={loading} webPullToRefresh={!exampleMode}>
-    <Heading title={t(rival ? 'El rival' : competition ? competition.name : 'VPG')} subtitle={data?.team.name ?? clubName}
+    <Heading title={standingsTitle ?? t(rival ? 'El rival' : 'VPG')} titleSize={standingsTitleSize} subtitle={data?.team.name ?? clubName}
       leading={competition || rival ? <IconButton icon="back" label={t('Volver')} onPress={back} variant="plain" /> : undefined} />
     {preview ? <Card title={t('VISTA PREVIA')}><Body>{t(exampleMode ? 'Ejemplo con datos de VPG guardados el 28/11/2026. No es una conexión a tu club.' : 'Esta demostración no modifica la vinculación de ningún club.')}</Body></Card> : null}
     {discoveryNotice ? <Card><Body>{t(discoveryNotice)}</Body>{discoveryCanRetry && !loading ? <Button secondary label="Reintentar" onPress={refresh} /> : null}</Card> : null}
