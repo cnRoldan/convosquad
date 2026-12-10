@@ -32,7 +32,7 @@ import { shareLineupImage } from './share-image';
 import { requireSupabase } from '@/lib/supabase';
 import { unwrap } from '@/lib/backend-result';
 import { deleteLineupDraft, deleteLineupPreference, listLineupDrafts, loadLineup, publishLineupDraft, saveLineupDraft, saveLineupPreference, setLineupPlayerColors, setLineupPositionLock, voteLineupDraft, type LineupDraft } from './service';
-import { applyLayout, applyPreset, assignPlayer, canPublish, layoutFromLineup, preset, refreshDraftAvailability, removeFromBench, sendToBench, type Candidate, type Preset, type Lineup, type LineupLayout } from './model';
+import { addToBench, manualBenchCandidates, applyLayout, applyPreset, assignPlayer, canPublish, layoutFromLineup, preset, refreshDraftAvailability, removeFromBench, sendToBench, type Candidate, type Preset, type Lineup, type LineupLayout } from './model';
 
 type SelectedPreset = Preset | 'custom' | null;
 const formationPresets: { id: Preset; label: string }[] = [
@@ -343,14 +343,17 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
     catch { setMessage('No se pudo generar la imagen. Inténtalo de nuevo.'); }
     finally { posterReadiness.current?.cancel(); posterReadiness.current = null; setRenderingPoster(false); setSharing(false); }
   }
-  function include(ids: string[]) {
-    const selected = new Set(ids.filter(id => !candidates.some(player => player.id === id && player.unavailable) && !document?.slots.some(slot => slot.playerId === id)));
-    if (document && selected.size) change({...document,bench:[...new Set([...document.bench,...selected])],manualIds:[...new Set([...(document.manualIds??[]),...selected])],excludedIds:document.excludedIds?.filter(id=>!selected.has(id))});
+  function include(ids: string[], added?: Candidate) {
+    if (editable && document) {
+      const next = addToBench(document, added ? [...candidates, added] : candidates, ids);
+      if (next !== document) change(next);
+    }
     setAdding(false);
   }
   async function create(input: GuestInput, selectedIds: string[]) {
     const id=unwrap(await requireSupabase().rpc('add_lineup_guest',{p_call_id:callId,p_kind:input.kind,p_name:input.name,p_notes:input.notes,p_phone:input.phone,p_retain:input.retain}));
-    setCandidates(current=>[...current,{id,name:input.name,active:true,eligible:false,manual:true}]);include([...selectedIds,id]);
+    const added = { id, name: input.name, active: true, eligible: false, manual: true };
+    setCandidates(current=>[...current,added]);include([...selectedIds,id],added);
   }
   return <Screen wide scrollEnabled={!dragging} onRefresh={() => { ratingHistory.reload(); void reload(); }} refreshing={busy}>
     {message ? <Body>{message}</Body> : null}
@@ -388,7 +391,7 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
       </View>
       </View>
     </> : !busy ? <Body>El capitán todavía está preparando el 11.</Body> : null}
-    {adding && document ? <AddLineupPlayer incidentPlayerIds={incidentPlayerIds} playerColor={playerColor} jerseyColor={jerseyColor} candidates={candidates.filter(p=>!p.unavailable && !document.bench.includes(p.id)&&!document.slots.some(s=>s.playerId===p.id))} select={include} create={create} close={()=>setAdding(false)} /> : null}
+    {adding && document ? <AddLineupPlayer incidentPlayerIds={incidentPlayerIds} playerColor={playerColor} jerseyColor={jerseyColor} candidates={manualBenchCandidates(document,candidates)} select={include} create={create} close={()=>setAdding(false)} /> : null}
     <Modal transparent visible={slot !== null && instructionTarget === null} onRequestClose={() => setSlot(null)}>
       <View style={{ flex: 1, justifyContent: 'center', padding: 24, backgroundColor: 'rgba(0,0,0,0.75)' }}><ScrollView style={{ maxHeight: '80%' }}><Card title="Cambiar jugador">
         {document && slot !== null ? <>
