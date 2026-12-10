@@ -1,5 +1,5 @@
 import { useClubAnalyticsAccess } from '@/features/clubs/premium-analytics';
-import { LatestChronicleCard, LatestPublishedChronicleCard } from '@/features/call-ups/latest-chronicle-card';
+import { LatestChronicleCard } from '@/features/call-ups/latest-chronicle-card';
 import { t, useLanguage } from '@/features/i18n/runtime';
 import { router, useFocusEffect, usePathname } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -79,8 +79,7 @@ export default function HomeScreen() {
       <MyPlayerNotice guideAction={guide.step === 'profile' ? <View ref={guideTarget} collapsable={false} onLayout={measureGuideTarget}>
         <Button label={clubGuideLabel(guide.step)} onPress={guide.follow} />
       </View> : null} />
-      {session && clubId && admin && !isDemo && analyticsAccess.data === true ? <LatestChronicleCard key={`${session.user.id}:${clubId}`} clubId={clubId} /> : null}
-      {session && clubId && currentMembership && !isDemo && analyticsAccess.data === true ? <LatestPublishedChronicleCard key={`${session.user.id}:${clubId}`} clubId={clubId} captain={admin} /> : null}
+      {session && clubId && currentMembership && !isDemo && analyticsAccess.data === true ? <LatestChronicleCard key={`chronicle:${session.user.id}:${clubId}:${admin}`} clubId={clubId} captain={admin} /> : null}
       <Card title={t("El vestuario")}>
         {!rosterPending && !rosterError ? <Body>{t("{{v0}} jugadores en plantilla", { v0: roster.length })}</Body> : null}
         {guide.step === 'roster' ? <View ref={guideTarget} collapsable={false} onLayout={measureGuideTarget}>
