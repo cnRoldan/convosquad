@@ -32,8 +32,8 @@ export function LatestChronicleCard({ clubId, captain }: { clubId: string; capta
   const { report } = selected;
   const date = new Intl.DateTimeFormat(language, { timeZone: report.timezone, dateStyle: 'medium' }).format(new Date(report.startsAt));
   if (selected.kind === 'private') return <Card title={t('Crónica para capitanes')} subtitle={date}>
-    <Body>{selected.report.headline}</Body>
-    <Body>{selected.report.excerpt}</Body>
+    <Body numberOfLines={1}>{selected.report.headline}</Body>
+    <Body numberOfLines={2}>{selected.report.excerpt}</Body>
     <Button label={t('Leer crónica')} secondary onPress={() => router.push({
       pathname: '/historical-call-up', params: { id: report.callId, chronicle: '1' },
     })} />
@@ -41,7 +41,7 @@ export function LatestChronicleCard({ clubId, captain }: { clubId: string; capta
   const { body } = selected.report;
   const open = expanded === report.callId;
   return <Card title={t('Última crónica')} subtitle={date}>
-    <Body>{open ? body : body.split('\n\n')[0]}</Body>
+    <Body numberOfLines={open ? undefined : 2}>{open ? body : body.split('\n\n')[0]}</Body>
     {open && captain ? <Button label={t('Abrir en WhatsApp')} secondary onPress={() => {
       setShareError(null);
       void Linking.openURL(`https://wa.me/?text=${encodeURIComponent(body)}`).catch(() => setShareError(report.callId));

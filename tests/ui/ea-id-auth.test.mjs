@@ -2375,7 +2375,7 @@ test('Inicio preserves the next call-up, moves the EA link, shows scoped records
     await page.route('**/rest/v1/rpc/read_ea_club_history',r=>r.fulfill({json:{eaClubId:'16306',totalMatches:4,players:[],callUps:[],matches:[],sources:[]}}));
     await page.route('**/.netlify/functions/ea-clubs?*',r=>r.fulfill({json:{club:{id:'16306',name:'EA Equipo de prueba'},teams:[],incomplete:false}}));
     await page.goto(origin+'/home');
-    await page.getByText('Próxima convocatoria',{exact:true}).waitFor();
+    await page.getByText('Activa',{exact:true}).waitFor();
     await page.getByText('Club de EA vinculado',{exact:true}).waitFor();
     await page.getByText('ID 16306',{exact:true}).waitFor();
     await page.getByText('Goleador A · Goleador B',{exact:true}).waitFor();
@@ -2906,5 +2906,46 @@ test('ID menu options share an aligned icon and text column', async()=>{
       return { x:ix?.x,width:ix?.width,labelX:tx.x,hidden:icon?.getAttribute('aria-hidden') };
     }));
     assert.ok(layout.every(row=>row.width===20 && row.hidden==='true' && row.x===layout[0].x && row.labelX===layout[0].labelX));
+  } finally { await f.close(); }
+});
+
+test('Inicio puts the current call-up first and clamps the private chronicle preview', async () => {
+  const f=await fixture({clubRole:'admin',performance:true,ratingFuture:true});
+  const p=f.page;
+  try {
+    await p.setViewportSize({width:320,height:650});
+    const excerpt='Una observación muy extensa sobre cómo salió jugando el equipo. '.repeat(11).trim();
+    await p.route('**/rest/v1/rpc/read_club_premium', r=>r.fulfill({json:true}));
+    await p.route('**/rest/v1/rpc/read_latest_published_club_chronicle', r=>r.fulfill({json:null}));
+    await p.route('**/rest/v1/rpc/read_latest_club_chronicle', r=>r.fulfill({json:{
+      callId:f.ratingCall.id, startsAt:f.ratingCall.starts_at, timezone:'UTC', headline:'Resumen ficticio', excerpt,
+    }}));
+    await p.goto(origin+'/home');
+    const active=p.getByText('Activa',{exact:true});
+    const preview=p.getByText(excerpt,{exact:true});
+    await active.waitFor();
+    await preview.waitFor();
+    assert.ok((await active.boundingBox()).y < (await preview.boundingBox()).y);
+    assert.ok((await active.boundingBox()).y < (await p.getByText('El vestuario',{exact:true}).boundingBox()).y);
+    assert.equal(await preview.evaluate(el=>getComputedStyle(el).webkitLineClamp),'2');
+    assert.equal(await p.getByRole('button',{name:'Leer crónica',exact:true}).count(),1);
+  } finally { await f.close(); }
+});
+
+test('Inicio shows no call-up for today even when there is a later one', async () => {
+  const f=await fixture({clubRole:'player'});
+  const p=f.page;
+  try {
+    const start=new Date(Date.now()+36*3600000);
+    const later={...f.ratingCall,status:'open',starts_at:start.toISOString(),
+      local_date:start.toISOString().slice(0,10),ends_at:new Date(+start+3600000).toISOString()};
+    await p.route('**/rest/v1/call_ups?*',r=>r.fulfill({json:[later]}));
+    await p.goto(origin+'/home');
+    const empty=p.getByText('No hay convocatoria disponible para hoy.',{exact:true});
+    const future=p.getByText('Próxima convocatoria',{exact:true});
+    await empty.waitFor();
+    await future.waitFor();
+    assert.ok((await empty.boundingBox()).y < (await p.getByText('El vestuario',{exact:true}).boundingBox()).y);
+    assert.ok((await empty.boundingBox()).y < (await future.boundingBox()).y);
   } finally { await f.close(); }
 });

@@ -79,9 +79,9 @@ export function Heading({ title, subtitle, leading, action }: { title: string; s
   );
 }
 
-export function Body({ children }: PropsWithChildren) {
+export function Body({ children, numberOfLines }: PropsWithChildren<{ numberOfLines?: number | undefined }>) {
   useLanguage();
-  return <Text style={styles.body}>{children}</Text>;
+  return <Text style={styles.body} numberOfLines={numberOfLines}>{children}</Text>;
 }
 
 export function Card({ title, subtitle, action, children }: PropsWithChildren<{ title?: string; subtitle?: string | undefined; action?: ReactNode }>) {
