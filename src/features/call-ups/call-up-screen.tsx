@@ -7,9 +7,10 @@ import { CallUpStatusLabel } from '@/features/call-ups/status-label';
 import { votingDeadlinePassed } from '@/features/call-ups/closing-time';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { headerBackOptions } from '@/components/header-back-options';
 import { Body, Button, Heading, Message, Options, Screen } from '@/components/ui';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { IconButton } from '@/components/icon-button';
 import { useClub } from '@/features/clubs/club-context';
 import { useAuth } from '@/features/auth/auth-context';
@@ -36,6 +37,15 @@ import type { Tables } from '@/types/database';
 import { LineupInstructionsButton } from '@/features/lineups/instructions';
 import { activateLineupAccess } from '@/features/lineups/service';
 
+type LateVote = {
+  scope: string;
+  entryId: string;
+  from: CallUpPlayer['availability'];
+  to: typeof responseOptions[number];
+  voteVersion: number | undefined;
+  callVersion: number;
+};
+
 export function CallUpScreen({ historicalRoute = false }: { historicalRoute?: boolean }) {
   useLanguage();
   const { id: routeId, history, chronicle: openChronicle, instructions: openInstructions } = useLocalSearchParams<{ id?: string; history?: string; chronicle?: string; instructions?: string }>();
@@ -54,6 +64,8 @@ export function CallUpScreen({ historicalRoute = false }: { historicalRoute?: bo
   const mutationLock = useRef(false);
   const [responseMessage, setResponseMessage] = useState<{ scope: string; text: string; availability?: CallUpPlayer['availability']; error: boolean } | null>(null);
   const [pending, setPending] = useState<{ scope: string; id: string; availability: CallUpPlayer['availability']; saving: boolean; source: unknown } | null>(null);
+  const [lateVote, setLateVote] = useState<LateVote | null>(null);
+  useFocusEffect(useCallback(() => () => setLateVote(null), []));
   const [aidsRevision, setAidsRevision] = useState(0);
   const [showInfo, setShowInfo] = useState(false);
   const [openingLineup, setOpeningLineup] = useState(false);
@@ -90,7 +102,7 @@ export function CallUpScreen({ historicalRoute = false }: { historicalRoute?: bo
       else router.replace('/call-up-history');
       return;
     }
-    setSelection(null); setResponseMessage(null); setNotice('');
+    setSelection(null); setResponseMessage(null); setLateVote(null); setNotice('');
     router.setParams({ id: undefined, history: undefined });
   }
   const sourcePlayers = useMemo<CallUpPlayer[]>(() => isDemo ? upcomingCallUp?.responses.map(row => ({ id: row.id, eaId: row.displayName, category: row.category, sortOrder: row.sortOrder, availability: row.status, userId: roster.find(player => player.id === row.id)?.userId ?? null, jersey: roster.find(player => player.id === row.id)?.jerseyNumber ?? null })) ?? []
@@ -108,11 +120,17 @@ export function CallUpScreen({ historicalRoute = false }: { historicalRoute?: bo
     refreshRoster(); reloadCalls();
   }
   useCallUpSync(scope, clubId, enabled, refresh);
-  const respond = useCallback(async (entryId: string, availability: typeof responseOptions[number]) => {
+  const respond = useCallback(async (entryId: string, availability: typeof responseOptions[number], confirmed = false) => {
     const player = sourcePlayers.find(row => row.id === entryId);
-    if (historical || mutationLock.current || !call || !player || snapshots.isLoading || snapshots.error || !canRespondToPlayer(player, session?.user.id, call, clubLocalDateTime(call.timezone).date, isDemo, Date.now(), availability)) return;
+    const now = Date.now();
+    if (historical || mutationLock.current || !call || !player || player.availability === availability || snapshots.isLoading || snapshots.error || !canRespondToPlayer(player, session?.user.id, call, clubLocalDateTime(call.timezone).date, isDemo, now, availability)) return;
     const ownSnapshot = snapshots.data?.players.find(row => row.id === entryId);
     if (Math.max(responseCooldown(lastResponse?.scope === responseScope ? lastResponse.at : null), responseCooldown(ownSnapshot?.auto_response ? null : ownSnapshot?.responded_at))) return;
+    if (!confirmed && (call.status === 'closed' || votingDeadlinePassed(call, now))) {
+      setLateVote({ scope: responseScope, entryId, from: player.availability, to: availability,
+        voteVersion: ownSnapshot?.availability_version, callVersion: call.status_version });
+      return;
+    }
     mutationLock.current = true;
     setPending({ scope: responseScope, id: entryId, availability, saving: true, source: snapshots.data });
     setResponseMessage({ scope: responseScope, text: "Guardando respuesta…", error: false });
@@ -138,6 +156,9 @@ export function CallUpScreen({ historicalRoute = false }: { historicalRoute?: bo
     text: t(responseMessage.text, responseMessage.availability ? { v0: t(availabilityLabels[responseMessage.availability]) } : undefined),
   } : null;
   const votingClosed = Boolean(call && (call.status === 'closed' || (call.status === 'open' && (votingDeadlinePassed(call, clock) || callUpHasEnded(call, clock)))));
+  const confirmVote = !historical && votingClosed && !snapshots.error && lateVote?.scope === responseScope
+    && ownSnapshot?.id === lateVote.entryId && ownSnapshot.availability_version === lateVote.voteVersion
+    && ownSnapshot.availability === lateVote.from && call?.status_version === lateVote.callVersion ? lateVote : null;
   const decisionLock = !isDemo && !historical && clubId && call && ownPlayer && !snapshots.error ? <DecisionLock votingClosed={votingClosed} clubId={clubId} entryId={ownPlayer?.id}
     availability={ownPlayer?.availability ?? 'unanswered'} canEnable={Boolean(ownPlayer && ownPlayer.availability !== 'unanswered' && call?.status !== 'cancelled')}
     pendingVote={Boolean(currentPending?.saving)} revision={ownSnapshot?.updated_at ?? ''} onChanged={reloadSnapshots} /> : null;
@@ -155,6 +176,11 @@ export function CallUpScreen({ historicalRoute = false }: { historicalRoute?: bo
     finally { setOpeningLineup(false); }
   }
   return <Screen compact fill={!historical && !call && !calls.isLoading && !snapshots.isLoading && !calls.error && !snapshots.error} headerShown={historical} footer={availabilityFooter} onRefresh={enabled ? refresh : undefined} refreshing={calls.isLoading || snapshots.isLoading || contacts.isLoading}>
+    {confirmVote ? <ConfirmDialog visible title={t("Cambiar voto")} dialogName={t("Cambiar voto")}
+      description={t("Si confirmas, tu voto cambiará a «{{v0}}» y ya no podrás marcarte como Disponible en esta convocatoria.", { v0: t(availabilityLabels[confirmVote.to]) })}
+      disabled={snapshots.isLoading || remaining > 0}
+      onCancel={() => setLateVote(null)}
+      onConfirm={() => { setLateVote(null); void respond(confirmVote.entryId, confirmVote.to, true); }} /> : null}
     <Stack.Screen options={{
       headerShown: historical,
       headerTitle: t('Convocatoria histórica'),
@@ -166,7 +192,7 @@ export function CallUpScreen({ historicalRoute = false }: { historicalRoute?: bo
         {!historical && admin ? <IconButton icon="history" label={t("Historial de convocatorias")} onPress={() => router.push('/call-up-history')} /> : null}
         {call ? <IconButton icon="info" label={t("Información de la convocatoria")} onPress={() => setShowInfo(true)} /> : null}
       </View>} />
-    {!historical && availableCalls && availableCalls.length > 1 ? <Options value={callId ?? ''} options={availableCalls.map(row => ({ value: row.id, label: `${formatCallUpStart(row.starts_at, row.timezone)} · ${t(callUpStatusLabel(row, clock))}` }))} onChange={value => { setSelection({ scope: selectionScope, id: value }); setResponseMessage(null); setNotice(''); }} /> : null}
+    {!historical && availableCalls && availableCalls.length > 1 ? <Options value={callId ?? ''} options={availableCalls.map(row => ({ value: row.id, label: `${formatCallUpStart(row.starts_at, row.timezone)} · ${t(callUpStatusLabel(row, clock))}` }))} onChange={value => { setSelection({ scope: selectionScope, id: value }); setResponseMessage(null); setLateVote(null); setNotice(''); }} /> : null}
     {calls.isLoading || snapshots.isLoading ? <Body>{t("Cargando convocatoria…")}</Body> : null}
     {calls.error || snapshots.error ? <><Message error>{calls.error ?? snapshots.error}</Message><Button label={t("Reintentar")} onPress={refresh} /></> : null}
     {responseFeedback && !availabilityFooter ? <Message error={responseFeedback.error}>{responseFeedback.text}</Message> : null}

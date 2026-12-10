@@ -913,8 +913,19 @@ test('un jugador cambia su disponibilidad tras cerrar la votación y el equipo r
    const {page}=f, panel=page.getByTestId('availability-actions');
    f.emit(3,'available');
    await panel.getByRole('button',{name:'Disponible para Jugador_4',exact:true,pressed:true}).waitFor();
+   const dialog=page.getByRole('dialog',{name:'Cambiar voto',exact:true});
+   const choose=label=>panel.getByRole('button',{name:`${label} para Jugador_4`,exact:true,disabled:false}).click();
+   await choose('No disponible');
+   await dialog.getByText(/ya no podrás marcarte como Disponible/).waitFor();
+   assert.equal(f.data.writes,0);
+   assert.equal(f.players[3].availability,'available','there is no optimistic change before confirmation');
+   await dialog.getByRole('button',{name:'Cancelar',exact:true}).click();
+   await dialog.waitFor({state:'hidden'});
+   assert.equal(f.data.writes,0);
    for(const [label,status] of [['No disponible','unavailable'],['Backup','backup']]) {
-    await panel.getByRole('button',{name:`${label} para Jugador_4`,exact:true,disabled:false}).click();
+    await choose(label);
+    await dialog.getByText(`Si confirmas, tu voto cambiará a «${label}» y ya no podrás marcarte como Disponible en esta convocatoria.`,{exact:true}).waitFor();
+    await dialog.getByRole('button',{name:'Confirmar',exact:true}).click();
     await panel.getByText('Guardando respuesta…',{exact:true}).waitFor();
     f.data.release();
     await panel.getByText(`Tu respuesta: ${label}.`,{exact:true}).waitFor();
@@ -939,6 +950,19 @@ test('el cierre mantiene el cooldown y al finalizar desaparecen los controles de
   for(const label of ['No disponible','Backup'])await panel.getByRole('button',{name:`${label} para Jugador_4`,exact:true,disabled:false}).waitFor();
   await page.clock.fastForward(90001);
   await panel.waitFor({state:'hidden'});
+  assert.equal(f.data.writes,0);
+ }finally{await f.close();}
+});
+
+test('un aviso pendiente no guarda el voto cuando ya finalizó la convocatoria',async()=>{
+ const now=Date.now(), f=await fixture({status:'closed',clockTime:now,endsAt:new Date(now+120000).toISOString()});
+ try {
+  const {page}=f;
+  await page.getByRole('button',{name:'No disponible para Jugador_4',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Cambiar voto',exact:true});
+  await dialog.waitFor();
+  await page.clock.fastForward(121000);
+  await dialog.waitFor({state:'hidden'});
   assert.equal(f.data.writes,0);
  }finally{await f.close();}
 });

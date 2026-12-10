@@ -169,6 +169,8 @@
   "Cambiar idioma": "Change language",
   "Cambiar mi contraseña": "Change my password",
   "Cancelada": "Cancelled",
+  "Cambiar voto": "Change vote",
+  "Si confirmas, tu voto cambiará a «{{v0}}» y ya no podrás marcarte como Disponible en esta convocatoria.": "If you confirm, your vote will change to “{{v0}}” and you won’t be able to mark yourself as Available for this call-up.",
   "Cancelar": "Cancel",
   "Cancelar convocatoria": "Cancel call-up",
   "Capitanes": "Captains",

@@ -169,6 +169,8 @@
   "Cambiar idioma": "Sprache ändern",
   "Cambiar mi contraseña": "Mein Passwort ändern",
   "Cancelada": "Abgesagt",
+  "Cambiar voto": "Stimme ändern",
+  "Si confirmas, tu voto cambiará a «{{v0}}» y ya no podrás marcarte como Disponible en esta convocatoria.": "Wenn du bestätigst, ändert sich deine Stimme zu „{{v0}}“. Für diese Einberufung kannst du dich dann nicht mehr als verfügbar melden.",
   "Cancelar": "Abbrechen",
   "Cancelar convocatoria": "Aufgebot abbrechen",
   "Capitanes": "Kapitäne",

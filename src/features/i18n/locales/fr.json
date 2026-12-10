@@ -169,6 +169,8 @@
   "Cambiar idioma": "Changer de langue",
   "Cambiar mi contraseña": "Changer mon mot de passe",
   "Cancelada": "Annulée",
+  "Cambiar voto": "Modifier le vote",
+  "Si confirmas, tu voto cambiará a «{{v0}}» y ya no podrás marcarte como Disponible en esta convocatoria.": "Si tu confirmes, ton vote passera à « {{v0}} » et tu ne pourras plus te déclarer disponible pour cette convocation.",
   "Cancelar": "Annuler",
   "Cancelar convocatoria": "Annuler la convocation",
   "Capitanes": "Capitaines",
