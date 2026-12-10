@@ -996,3 +996,32 @@ test('a captain resumes the last draft and receives live withdrawals and new vot
     assert.equal(await page.getByText(/El once de hoy · revisión/).count(),0);
   } finally {await f.close();}
 });
+
+test('captain benches an unavailable roster player deliberately and keeps the pick after saving and reload', async () => {
+  const f=await fixture({benchSelection:true});
+  const {page}=f;
+  try {
+    f.updateAvailability(14,'unavailable');
+    const manage=page.getByRole('button',{name:'Gestionar Jugador_15 en el banquillo',exact:true});
+    const add=page.getByRole('button',{name:'Añadir al banquillo',exact:true});
+    await add.waitFor();
+    assert.equal(await manage.count(),0,'negative votes never populate the bench automatically');
+    await add.click();
+    const pick=page.getByRole('checkbox',{name:'Seleccionar Jugador_15 para el banquillo',exact:true});
+    await pick.getByText('No disponible',{exact:true}).waitFor();
+    await pick.click();
+    await page.getByRole('button',{name:'Añadir seleccionados (1)',exact:true}).click();
+    await manage.waitFor();
+    await page.getByRole('button',{name:'Guardar borrador',exact:true}).click();
+    await page.getByRole('button',{name:'Guardar',exact:true}).click();
+    await page.getByText('Borrador guardado.',{exact:true}).waitFor();
+    assert.deepEqual(f.state.instructionSaves.at(-1).p_document.availabilityOverrideIds,[uuid(24)]);
+    await page.reload();
+    await manage.waitFor();
+    await page.getByRole('button',{name:/^Jugador_2, dorsal/}).click();
+    await page.getByRole('button',{name:'Elegir Jugador_15',exact:true}).click();
+    await page.getByRole('button',{name:/^Jugador_15, dorsal/}).waitFor();
+    assert.equal(await manage.count(),0);
+    assert.equal(f.publications.length,0);
+  } finally { await f.close(); }
+});

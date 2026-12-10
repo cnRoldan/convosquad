@@ -42,6 +42,7 @@ export function AddLineupPlayer({ candidates, incidentPlayerIds, playerColor, je
                 onPress={() => setSelectedIds(current => current.includes(player.id) ? current.filter(id => id !== player.id) : [...current, player.id])}
                 style={{ opacity: busy ? 0.45 : 1, padding: 4, borderWidth: 1, borderColor: checked ? colors.primary : 'transparent', borderRadius: 12 }}>
                 <PlayerToken compact warning={incidentPlayerIds?.has(player.id) ?? false} color={playerColor} jerseyColor={jerseyColor} player={player} />
+                {player.unavailable ? <Text style={{ color: colors.muted, fontSize: 11, textAlign: 'center' }}>{t('No disponible')}</Text> : null}
                 {checked ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, right: 0, width: 16, height: 16, borderRadius: 8, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: colors.background, fontSize: 11, fontWeight: '800' }}>✓</Text></View> : null}
               </Pressable>;
             })}

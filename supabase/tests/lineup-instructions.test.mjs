@@ -111,6 +111,21 @@ test('captains can delete a published instruction without resurrecting it or del
  assert.equal(notes[players[1].id],'New unpublished edit');
  draft=await save({[players[0].id]:'Captain instructions'});
 });
+test('a captain can save and publish an explicit bench pick without changing its negative vote',async()=>{
+ const id=players[11].id;
+ const update=await db.query("update public.call_up_players set availability='unavailable',responded_at=clock_timestamp(),auto_response=false where call_up_id=$1 and source_player_id=$2 returning id",[call.id,id]);
+ assert.equal(update.rows.length,1);
+ const withBench={...document,bench:[id],manualIds:[id],availabilityOverrideIds:[id]};
+ const chosen=await save({},null,withBench);
+ assert.deepEqual(chosen.document.availabilityOverrideIds,[id]);
+ assert.deepEqual(chosen.document.bench,[id]);
+ await query(captain,'select public.publish_lineup_draft($1)',[chosen.id]);
+ const visible=(await query(captain,'select public.read_lineup($1) as value',[call.id])).rows[0].value;
+ assert.deepEqual(visible.document.bench,[id]);
+ const vote=(await db.query('select availability from public.call_up_players where id=$1',[update.rows[0].id])).rows[0];
+ assert.equal(vote.availability,'unavailable');
+});
+
 test('captains receive their own assigned instructions; revoked membership and ended calls skip pending deliveries',async()=>{
  await publish();
  const self=(await read(captain)).find(i=>i.player_id===players[0].id);

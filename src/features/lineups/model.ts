@@ -4,7 +4,7 @@ export type Candidate = { id: string; name: string; eligible: boolean; active: b
 export type Slot = { id: number; x: number; y: number; playerId: string | null };
 export type Formation = '4-3-3' | '4-4-2' | '4-2-3-1' | '3-5-2';
 export type Preset = Formation | '3-5-2-one-pivot' | '3-5-2-two-pivots' | '4-4-2-diamond';
-export type Lineup = { formation: Formation; slots: Slot[]; bench: string[]; manualIds?: string[]; excludedIds?: string[] | undefined };
+export type Lineup = { formation: Formation; slots: Slot[]; bench: string[]; manualIds?: string[]; availabilityOverrideIds?: string[] | undefined; excludedIds?: string[] | undefined };
 export type LineupLayout = { formation: Formation; slots: Pick<Slot, 'id' | 'x' | 'y'>[] };
 const lines: Record<Formation, number[]> = { '4-3-3': [4, 3, 3], '4-4-2': [4, 4, 2], '4-2-3-1': [4, 2, 3, 1], '3-5-2': [3, 5, 2] };
 
@@ -70,9 +70,28 @@ export function sendToBench(lineup: Lineup, slotId: number): Lineup {
   return { ...lineup, slots: lineup.slots.map(s => s.id === slotId ? { ...s, playerId: null } : s), bench: [...lineup.bench, playerId], excludedIds: lineup.excludedIds?.filter(id => id !== playerId) };
 }
 
+export function manualBenchCandidates(lineup: Lineup, candidates: Candidate[]): Candidate[] {
+  const placed = new Set([...lineup.bench, ...lineup.slots.map(slot => slot.playerId)]);
+  return candidates.filter(candidate => candidate.active && !placed.has(candidate.id));
+}
+
+export function addToBench(lineup: Lineup, candidates: Candidate[], ids: string[]): Lineup {
+  const eligible = new Map(manualBenchCandidates(lineup, candidates).map(candidate => [candidate.id, candidate]));
+  const selected = [...new Set(ids)].filter(id => eligible.has(id));
+  if (!selected.length) return lineup;
+  const overrides = selected.filter(id => eligible.get(id)?.unavailable);
+  return {
+    ...lineup,
+    bench: [...lineup.bench, ...selected],
+    manualIds: [...new Set([...(lineup.manualIds ?? []), ...selected])],
+    ...(overrides.length ? { availabilityOverrideIds: [...new Set([...(lineup.availabilityOverrideIds ?? []), ...overrides])] } : {}),
+    excludedIds: lineup.excludedIds?.filter(id => !selected.includes(id)),
+  };
+}
+
 export function removeFromBench(lineup: Lineup, playerId: string): Lineup {
   if (!lineup.bench.includes(playerId)) return lineup;
-  return { ...lineup, bench: lineup.bench.filter(id => id !== playerId), excludedIds: [...new Set([...(lineup.excludedIds ?? []), playerId])] };
+  return { ...lineup, bench: lineup.bench.filter(id => id !== playerId), availabilityOverrideIds: lineup.availabilityOverrideIds?.filter(id => id !== playerId), excludedIds: [...new Set([...(lineup.excludedIds ?? []), playerId])] };
 }
 
 export function canPublish(lineup: Lineup): boolean {
@@ -81,12 +100,22 @@ export function canPublish(lineup: Lineup): boolean {
 }
 
 export function reconcileLineup(lineup: Lineup, candidates: Candidate[]): Lineup {
-  const selectable = new Set(candidates.filter(c => c.active && !c.unavailable).map(c => c.id));
-  const manualIds = (lineup.manualIds ?? []).filter(id => selectable.has(id));
-  const excludedIds = (lineup.excludedIds ?? []).filter(id => candidates.some(c => c.id === id && c.active));
-  const eligibleCandidates = candidates.map(c => ({...c,eligible:selectable.has(c.id) && (c.eligible || manualIds.includes(c.id)) && !excludedIds.includes(c.id)}));
+  const active = new Map(candidates.filter(c => c.active).map(c => [c.id, c]));
+  const excludedIds = (lineup.excludedIds ?? []).filter(id => active.has(id));
+  const excluded = new Set(excludedIds);
+  const manuallyAdded = new Set(lineup.manualIds ?? []);
+  // Only an explicit addition while the player was marked unavailable
+  // overrides that vote. New withdrawals still affect ordinary selections.
+  const availabilityOverrideIds = (lineup.availabilityOverrideIds ?? [])
+    .filter(id => manuallyAdded.has(id) && active.get(id)?.unavailable && !excluded.has(id));
+  const overrides = new Set(availabilityOverrideIds);
+  const manualIds = [...manuallyAdded].filter(id => active.has(id) && (!active.get(id)?.unavailable || overrides.has(id)));
+  const manual = new Set(manualIds);
+  const eligibleCandidates = candidates.map(c => ({ ...c,
+    eligible: !excluded.has(c.id) && (overrides.has(c.id) || (!c.unavailable && (c.eligible || manual.has(c.id)))),
+  }));
   const result = inheritLineup(lineup, eligibleCandidates);
-  return {...result,manualIds,excludedIds};
+  return { ...result, manualIds, excludedIds, ...(availabilityOverrideIds.length ? { availabilityOverrideIds } : {}) };
 }
 
 export function refreshDraftAvailability(lineup: Lineup, candidates: Candidate[]): Lineup {
@@ -94,5 +123,6 @@ export function refreshDraftAvailability(lineup: Lineup, candidates: Candidate[]
   const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id, index) => id === b[index]);
   return next.slots.every((slot, i) => slot.playerId === lineup.slots[i]?.playerId)
     && same(next.bench, lineup.bench) && same(next.manualIds ?? [], lineup.manualIds ?? [])
-    && same(next.excludedIds ?? [], lineup.excludedIds ?? []) ? lineup : next;
+    && same(next.excludedIds ?? [], lineup.excludedIds ?? [])
+    && same(next.availabilityOverrideIds ?? [], lineup.availabilityOverrideIds ?? []) ? lineup : next;
 }
