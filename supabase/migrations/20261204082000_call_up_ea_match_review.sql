@@ -11,6 +11,8 @@ create table private.call_up_ea_matches (
 );
 create index call_up_ea_matches_call on private.call_up_ea_matches(call_up_id);
 create index ea_history_matches_club_played_at on private.ea_history_matches(club_id,played_at desc);
+alter table private.call_up_ea_reviews enable row level security;
+alter table private.call_up_ea_matches enable row level security;
 revoke all on private.call_up_ea_reviews,private.call_up_ea_matches from public,anon,authenticated,service_role;
 
 -- Both entry points use the same rule, based on saved instants rather than
@@ -384,6 +386,16 @@ language sql stable set search_path='' as $$
 $$;
 revoke all on function private.chronicle_ai_evidence(uuid,uuid,timestamptz,uuid[]) from public,anon,authenticated,service_role;
 
+-- Closed by default. Launch only explicitly enabled clubs and only new
+-- convocatorias at or after their cutoff. Keep a pilot manual at finish too.
+create table private.club_chronicle_rollout (
+  club_id uuid primary key references public.clubs(id) on delete cascade,
+  enabled_from timestamptz not null,
+  manual_only boolean not null default true
+);
+alter table private.club_chronicle_rollout enable row level security;
+revoke all on private.club_chronicle_rollout from public,anon,authenticated,service_role;
+
 create function public.claim_chronicle_ai()
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare c record; e record; attempt uuid; pref private.club_chronicle_preferences;
@@ -403,6 +415,8 @@ begin
         )
       ))
       and private.has_club_premium(s.club_id)
+      and exists(select 1 from private.club_chronicle_rollout enabled
+        where enabled.club_id=s.club_id and s.starts_at>=enabled.enabled_from)
       and not exists(select 1 from private.chronicle_ai_jobs j where j.call_id=s.id and j.revision=m.revision
         and not (j.state='quota' and j.claimed_at<date_trunc('day',now(),'UTC')))
     order by s.ends_at,s.id limit 10
@@ -449,7 +463,10 @@ begin
     returning j.call_id,j.preference_version into target_call,used_version;
   if not found then return false; end if;
   if p_state='draft' and exists(select 1 from private.club_chronicle_preferences p
-      where p.club_id=target_club and p.version=used_version and p.publication='automatic') then
+      join private.club_chronicle_rollout enabled on enabled.club_id=p.club_id
+      join public.call_ups c on c.club_id=p.club_id and c.id=target_call
+      where p.club_id=target_club and p.version=used_version and p.publication='automatic'
+        and not enabled.manual_only and c.starts_at>=enabled.enabled_from) then
     insert into private.club_chronicle_publications(call_id,body,published_by)
       values(target_call,private.render_chronicle(p_draft),null) on conflict (call_id) do nothing;
   end if;

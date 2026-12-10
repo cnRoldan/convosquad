@@ -32,14 +32,14 @@ export function AiChroniclePublication({ report, clubId, callId, published, refr
     <Body>{report.headline}</Body>
     {report.observations.map((observation, index) => <Body key={index}>{observation.text}</Body>)}
     {result === 'already_published' ? <Message>{t('Otro capitán ya publicó esta crónica.')}</Message> : null}
-    {result === 'error' ? <Message error>{t('No se pudo confirmar la publicación. Comprueba si ya aparece en Inicio.')}</Message> : null}
+    {result === 'error' ? <Message error>{t('No se pudo confirmar la publicación. Vuelve a abrir esta convocatoria para comprobarlo.')}</Message> : null}
     {result === 'source_changed' ? <>
       <Message error>{t('Los datos cambiaron. Vuelve a cargar la crónica antes de publicar.')}</Message>
       <Button secondary label={t('Actualizar')} onPress={() => { setResult(undefined); refresh(); }} />
     </> : null}
     {!done && result !== 'source_changed' && report.evidenceKey ? <Button label={t('Publicar en el club')} disabled={busy} onPress={() => setConfirming(true)} /> : null}
     <ConfirmDialog visible={confirming} title={t('¿Publicar esta crónica?')} dialogName={t('¿Publicar esta crónica?')}
-      description={t('Los miembros del club podrán leer este mismo texto en Inicio.')}
+      description={t('Se publicará el texto sin cambios. En Analista solo se muestran las crónicas de las 20 convocatorias más recientes que tienen una crónica publicada.')}
       confirmLabel={t('Publicar en el club')} busy={busy} onCancel={() => setConfirming(false)}
       onConfirm={() => { void publish(); }} />
   </Card>;

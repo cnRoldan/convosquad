@@ -55,3 +55,71 @@ test('club instructions are separate from the factual and safety brief', async (
     return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(draft)}}]});
   })({...input,editorialNotes});
 });
+
+test('full match nights fit the unchanged byte budget without dropping any cited row or metric', async () => {
+  const { prepareChronicle, requestChronicleDraft } = await import('../supabase/functions/_shared/chronicle-ai.ts');
+  const currentCall = 'c0';
+  const endsAt = '2026-12-10T00:00:00Z';
+  const now = Date.parse(endsAt) + 2 * 60 * 60 * 1000;
+  const matches = [
+    ['leagueMatch','midfielder'], ['friendlyMatch','midfielder'], ['playoffMatch','midfielder'],
+    ['leagueMatch','defender'], ['friendlyMatch','forward'],
+  ];
+  const sample = (match, player, day) => ({
+    playerKey: `fixture-player-${player}`, displayName: `Ficticio ${player}`, archiveContext: 'fictional-club',
+    matchId: `m-${day}-${match}`, callId: `c${day}`,
+    playedAt: day === 0 ? '2026-12-09T22:00:00Z' : `2026-12-0${day}T22:00:00Z`,
+    scope: matches[match][0], position: matches[match][1], seconds: 2000 + player,
+    goals: player % 2, assists: player === 0 ? null : 1,
+    passesMade: player === 0 && day === 0 ? null : 9, passesAttempted: player === 0 && day === 0 ? null : 10,
+  });
+  const fixtures = count => matches.slice(0, count).flatMap((_, match) => Array.from({length:11}, (_, p) => [match,p]));
+  for (const count of [4,5]) {
+    const rows = fixtures(count);
+    const session = {
+      callId: currentCall, endsAt, revision: 'fictitious-revision', status: 'closed', premium: true,
+      current: rows.map(([m,p]) => sample(m,p,0)),
+      previous: [1,2,3,4,5].flatMap(day => rows.map(([m,p]) => sample(m,p,day))),
+      editorialNotes: 'á'.repeat(600),
+    };
+    const {evidence} = prepareChronicle(session,now);
+    assert.equal(evidence.length,count*11);
+    assert.equal(evidence[0].baseline.sessions,5);
+    const write = workersAiChronicle(config, async (_, {body}) => {
+      assert.ok(Buffer.byteLength(body,'utf8') <= 24576);
+      assert.doesNotMatch(body,/fixture-player|fictional-club|Ficticio/);
+      const data = JSON.parse(JSON.parse(body).messages[1].content);
+      assert.equal(data.editorialPreferences, session.editorialNotes);
+      assert.deepEqual(decodeEvidence(data), evidence);
+      const last = evidence.at(-1);
+      return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({
+        headline: 'Un cambio con matices', observations: [{text:`${last.player} completó 9 de 10 pases.`, evidenceIds:[last.id]}],
+      })}}]});
+    });
+    const output = await requestChronicleDraft(session,now,write);
+    assert.equal(output.state,'draft');
+    assert.match(output.draft.observations[0].text,/Ficticio 10/);
+  }
+});
+
+function decodeEvidence({columns, evidence, format}) {
+  assert.equal(format, 'chronicle-table-v1');
+  const obj = (keys, row) => Object.fromEntries(keys.map((k,i) => [k,row[i]]));
+  const readSample = row => {
+    if (row === null) return null;
+    const s = obj(columns.sample,row);
+    s.goals = obj(columns.goalsAndAssists,s.goals);
+    s.assists = obj(columns.goalsAndAssists,s.assists);
+    s.passing = s.passing === null ? null : obj(columns.passing,s.passing);
+    return s;
+  };
+  return evidence.map(row => {
+    const e = obj(columns.evidence,row);
+    return {...e,current:readSample(e.current),baseline:readSample(e.baseline)};
+  });
+}
+
+test('oversized even after compaction fails locally, not as provider quota or bad output', async () => {
+  const write = workersAiChronicle(config, () => assert.fail('requested'));
+  await assert.rejects(write({...input, editorBrief: 'á'.repeat(12_300), evidence:[]}), {kind:'input_too_large'});
+});

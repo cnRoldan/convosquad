@@ -26,12 +26,12 @@ test('same role, EA archive and mode only; time and missing stats remain explici
   const { evidence:[e] } = prepareChronicle({...session, previous:[
     ...session.previous,past(4,{position:'forward'}),past(3,{archiveContext:'other-context'}),past(8,{scope:'friendlyMatch'}),
   ]},due);
-  assert.deepEqual(e.current.goals,{total:0,observed:1,secondsObserved:1800});
-  assert.deepEqual(e.current.assists,{total:null,observed:0,secondsObserved:0});
-  assert.deepEqual(e.current.passing,{observed:1,made:12,attempts:17});
+  assert.deepEqual(e.current.goals,{total:0,observed:1,secondsObserved:1800,measuredSessions:1});
+  assert.deepEqual(e.current.assists,{total:null,observed:0,secondsObserved:0,measuredSessions:0});
+  assert.deepEqual(e.current.passing,{observed:1,made:12,attempts:17,secondsObserved:1800,measuredSessions:1});
   assert.equal(e.baseline.sessions,3);
   assert.equal(e.baseline.seconds,10800);
-  assert.deepEqual(e.baseline.passing,{observed:3,made:15,attempts:30});
+  assert.deepEqual(e.baseline.passing,{observed:3,made:15,attempts:30,secondsObserved:10800,measuredSessions:3});
   assert.equal(prepareChronicle({...session, previous:[past(4),past(5)]},due).evidence[0].baseline,null);
 });
 
@@ -54,4 +54,73 @@ test('calls a model adapter with pseudonyms only, and rejects references missing
   assert.equal(selected.state,'draft');
   assert.match(selected.draft.observations[0].text,/menos/);
   await assert.rejects(requestChronicleDraft(session,due,async () => ({headline:'Sin apoyo',observations:[{text:'X',evidenceIds:['E99']}]})),/Invalid/);
+});
+
+const twoPlayers = {...session, current: [
+  {...current, displayName: 'Dani'},
+  {...current, playerKey: 'second-player', displayName: 'Álex', passesMade: 9, passesAttempted: 10},
+]};
+
+test('rejects a player in an observation citing only another player', async () => {
+  await assert.rejects(requestChronicleDraft(twoPlayers, due, async () => ({
+    headline: 'Juego con balón',
+    observations: [{text: 'P2 completó 12 de 17 pases.', evidenceIds: ['E1']}],
+  })), /Invalid chronicle draft/);
+});
+
+test('rejects a named headline without backing in the cited observations', async () => {
+  await assert.rejects(requestChronicleDraft(twoPlayers, due, async () => ({
+    headline: 'P2, protagonista con balón',
+    observations: [{text: 'P1 completó 12 de 17 pases.', evidenceIds: ['E1']}],
+  })), /Invalid chronicle draft/);
+});
+
+test('preserves a two-player comparison with both citations and supports names across observations', async () => {
+  const compared = await requestChronicleDraft(twoPlayers, due, async () => ({
+    headline: 'P1 y P2 con balón',
+    observations: [{text: 'P1 completó 12 de 17 pases y P2, 9 de 10.', evidenceIds: ['E1', 'E2']}],
+  }));
+  assert.equal(compared.draft.headline, 'Dani y Álex con balón');
+  assert.deepEqual(compared.draft.observations, [
+    {text: 'Dani completó 12 de 17 pases y Álex, 9 de 10.', evidenceIds: ['E1', 'E2']},
+  ]);
+  const separate = await requestChronicleDraft(twoPlayers, due, async () => ({
+    headline: 'P1 y P2 con balón',
+    observations: [
+      {text: 'P1 completó 12 de 17 pases.', evidenceIds: ['E1']},
+      {text: 'P2 completó 9 de 10 pases.', evidenceIds: ['E2']},
+    ],
+  }));
+  assert.equal(separate.draft.headline, 'Dani y Álex con balón');
+});
+
+test('three rows on one prior night do not make a comparable metric', () => {
+  const previous = [
+    past(5), past(5,{matchId:'same-night-2'}), past(5,{matchId:'same-night-3'}),
+    past(6,{passesMade:null,passesAttempted:null}), past(7,{passesMade:null,passesAttempted:null}),
+  ];
+  const {evidence:[e]} = prepareChronicle({...session, previous},due);
+  assert.equal(e.baseline.sessions,3);
+  assert.equal(e.baseline.passing,null);
+  assert.equal(e.baseline.goals.measuredSessions,3);
+  assert.equal(e.baseline.goals.observed,5);
+});
+
+test('arranged friendlies lead the model input and defenders remain comparable in the same mode', async () => {
+  const defender = {...current,matchId:'friendly-today',scope:'friendlyMatch',position:'defender',goals:0};
+  const previous = [...session.previous,...[5,6,7].map(n=>past(n,{
+    matchId:'friendly-'+n,scope:'friendlyMatch',position:'defender',goals:0,passesMade:9,passesAttempted:10,
+  }))];
+  const result = await requestChronicleDraft({...session,current:[current,defender],previous},due,async input=>{
+    assert.deepEqual(input.evidence.map(e=>[e.id,e.scope,e.position]),[
+      ['E1','friendlyMatch','defender'],['E2','leagueMatch','midfielder'],
+    ]);
+    assert.deepEqual([input.evidence[0].baseline.passing.made,input.evidence[1].baseline.passing.made],[27,15]);
+    assert.match(input.editorBrief,/Liga EA.*contexto secundario/);
+    assert.match(input.editorBrief,/evidencia útil de los defensas/);
+    return {headline:'El pase de P1 en el amistoso',observations:[
+      {text:'P1 completó 12 de 17 pases como defensa en el amistoso.',evidenceIds:['E1']},
+    ]};
+  });
+  assert.equal(result.state,'draft');
 });

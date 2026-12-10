@@ -89,3 +89,16 @@ publicadas más recientes, ordenadas por fecha de convocatoria. Las privadas
 no entran en la lista y no se modifica ni se borra el archivo al consultarlo.
 La vista previa de Netlify incluye un histórico ficticio para probar esta
 navegación sin iniciar sesión ni usar datos del club.
+
+## Piloto de la 1.1.3
+
+El piloto no arranca ningún trabajo por defecto. Un administrador del servidor
+debe habilitar cada club en `private.club_chronicle_rollout`, con fecha de inicio
+explícita y `manual_only=true`. No se recuperan convocatorias anteriores a esa
+fecha. La revisión manual se aplica también al guardar el resultado, incluso
+si las preferencias del club permiten publicación automática.
+
+La demostración web de Gemma no es el modelo fijado para la primera prueba
+estructurada: su respuesta se cortó. La prueba ficticia con la API directa de
+Llama 3.3 70B sí devolvió JSON completo y validado. No hay alternativa de pago
+ni se programa el cron antes de verificar el piloto privado.

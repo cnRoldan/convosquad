@@ -1,9 +1,33 @@
 import { requestChronicleDraft } from './chronicle-ai.ts';
 
 type Writer = Parameters<typeof requestChronicleDraft>[2];
-export const chronicleModel = '@cf/google/gemma-4-26b-a4b-it';
+type Evidence = Parameters<Writer>[0]['evidence'][number];
+type Summary = Evidence['current'];
+
+const maxRequestBytes = 24_576;
+const columns = {
+  evidence: ['id','player','scope','position','current','baseline'],
+  sample: ['sessions','matches','seconds','goals','assists','passing'],
+  goalsAndAssists: ['total','observed','secondsObserved','measuredSessions'],
+  passing: ['observed','made','attempts','secondsObserved','measuredSessions'],
+};
+function compactSummary(s: Summary | null) {
+  if (!s) return null;
+  const count = (metric: Summary['goals']) => [metric.total, metric.observed, metric.secondsObserved, metric.measuredSessions];
+  return [s.sessions, s.matches, s.seconds, count(s.goals), count(s.assists),
+    s.passing && [s.passing.observed, s.passing.made, s.passing.attempts, s.passing.secondsObserved, s.passing.measuredSessions]];
+}
+function compactEvidence(evidence: Evidence[]) {
+  return {
+    format: 'chronicle-table-v1',
+    columns,
+    legend: 'Cada fila sigue las columnas evidence. current y baseline siguen sample; goals y assists siguen goalsAndAssists. passing tiene sus propias columnas. null indica dato ausente, no cero. Para citar, usa el id de la fila evidence.',
+    evidence: evidence.map(e => [e.id, e.player, e.scope, e.position, compactSummary(e.current), compactSummary(e.baseline)]),
+  };
+}
+export const chronicleModel = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 export class ChronicleProviderError extends Error {
-  readonly kind: 'paused' | 'quota' | 'capacity' | 'model_unavailable' | 'unavailable' | 'invalid';
+  readonly kind: 'paused' | 'quota' | 'capacity' | 'model_unavailable' | 'unavailable' | 'invalid' | 'input_too_large';
   constructor(kind: ChronicleProviderError['kind']) {
     super(`Chronicle model: ${kind}`);
     this.kind = kind;
@@ -32,17 +56,23 @@ export function workersAiChronicle(
     if (mode !== 'workers-free' || !accountId || !/^[a-f0-9]{32}$/i.test(accountId) || !token) {
       throw new ChronicleProviderError('paused');
     }
-    const body = JSON.stringify({
+    const notes = editorialNotes ? { editorialPreferences: editorialNotes } : {};
+    const serialize = (data: object) => JSON.stringify({
       model: chronicleModel,
       messages: [
         { role: 'system', content: editorBrief },
-        { role: 'user', content: JSON.stringify({ evidence, ...(editorialNotes ? { editorialPreferences: editorialNotes } : {}) }) },
+        { role: 'user', content: JSON.stringify({ ...data, ...notes }) },
       ],
       response_format: { type: 'json_schema', json_schema: { name: 'chronicle', schema } },
       temperature: 0.3, max_completion_tokens: 500, stream: false, store: false,
       options: { rejectIfBusy: true },
     });
-    if (new TextEncoder().encode(body).length > 24576) throw new ChronicleProviderError('invalid');
+    const size = (body: string) => new TextEncoder().encode(body).length;
+    let body = serialize({ evidence });
+    // Preserve the familiar object form for small requests. Larger requests
+    // use a lossless table, so validation still uses exactly the supplied IDs.
+    if (size(body) > maxRequestBytes) body = serialize(compactEvidence(evidence));
+    if (size(body) > maxRequestBytes) throw new ChronicleProviderError('input_too_large');
     let response: Response;
     try {
       response = await fetcher(`https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/v1/chat/completions`, {

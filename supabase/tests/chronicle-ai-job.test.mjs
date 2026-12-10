@@ -93,6 +93,10 @@ test('from an eligible canonical EA match to a draft only captains can read, wit
     const ambiguous=await add('ambiguous','1 hour 40 minutes');
     assert.equal(await claim(),null,'nearby match needs captain review');
     await db.query('delete from private.ea_history_matches where id=$1',[ambiguous.id]);
+    assert.equal(await claim(),null,'an otherwise eligible club is disabled until explicitly enabled');
+    await db.query("insert into private.club_chronicle_rollout(club_id,enabled_from) values($1,now())",[club]);
+    assert.equal(await claim(),null,'a call-up before the rollout cutoff is not silently backfilled');
+    await db.query("update private.club_chronicle_rollout set enabled_from=now()-interval '10 days' where club_id=$1",[club]);
     let job=await claim();
     assert.equal(job.session.callId,call);
     assert.equal(job.session.current[0].matchId,match);
@@ -231,6 +235,13 @@ test('from an eligible canonical EA match to a draft only captains can read, wit
         [club,historical[index].call,[historical[index].match]]));
       return claim();
     }
+    const pilot=await reviewOld(2);
+    assert.equal(pilot.session.callId,historical[2].call);
+    assert.equal((await one("select public.finish_chronicle_ai($1,'draft',$2) as done",[pilot.token,output.draft])).done,true);
+    assert.equal(await one('select body from private.club_chronicle_publications where call_id=$1',[historical[2].call]),undefined,
+      'a manual-only pilot cannot auto-publish even with matching automatic club preferences');
+    assert.equal((await latest(cap)).callId,historical[2].call);
+    await db.query("update private.club_chronicle_rollout set manual_only=false where club_id=$1",[club]);
     const automatic=await reviewOld(0);
     assert.equal(automatic.session.callId,historical[0].call,'fresh captain confirmation may trigger a bounded later generation');
     assert.equal(automatic.session.editorialNotes,notes);
@@ -262,6 +273,33 @@ test('from an eligible canonical EA match to a draft only captains can read, wit
     assert.equal(reports.some(r=>r.callId===historical[1].call),false,'private chronicle excluded');
     assert.ok(reports.every((r,i)=>i===0||Date.parse(r.startsAt)<Date.parse(reports[i-1].startsAt)));
     await assert.rejects(history(cap,'bb000000-0000-4000-8000-000000000003'),{code:'42501'});
+    // A separate club keeps the cutoff independent of the earlier reports.
+    const cutoffClub=(await one("insert into public.clubs(name,created_by,trial_ends_at) values('History cutoff',$1,now()+interval '1 day') returning id",[cap])).id;
+    await db.query("insert into public.club_members(club_id,user_id,role) values($1,$2,'admin'),($1,$3,'player')",[cutoffClub,cap,member]);
+    await db.query("insert into public.club_feature_entitlements(club_id,lineup_premium_until) values($1,now()+interval '1 month')",[cutoffClub]);
+    const seedPublished=async (first,last,body)=>db.query(`with c as (
+      insert into public.call_ups(club_id,starts_at,ends_at,local_date,timezone,status,created_by)
+      select $1,now()-n*interval '1 day'-interval '20 minutes',now()-n*interval '1 day',
+        (now()-n*interval '1 day'-interval '20 minutes')::date,'UTC','closed',$2
+        from generate_series($3::int,$4::int) n returning id
+    ) insert into private.club_chronicle_publications(call_id,body) select id,$5 from c returning call_id`,[cutoffClub,cap,first,last,body]);
+    await seedPublished(1,19,'Crónica más reciente');
+    const beforeLate=(await published(member,cutoffClub)).callId;
+    // The production RPC's exact snapshot write was tested above. Seed its
+    // output here so an older match can simulate a delayed publication.
+    const lateCall=(await seedPublished(30,30,publicText)).rows[0].call_id;
+    const atCutoff=await history(member,cutoffClub);
+    assert.equal(atCutoff.length,20);
+    assert.equal(atCutoff[19].callId,lateCall,'19 newer convocatorias leave the last visible slot');
+    assert.equal(atCutoff[19].body,publicText);
+    assert.equal((await published(member,cutoffClub)).callId,beforeLate);
+    await seedPublished(20,20,'Crónica más reciente');
+    const outside=await history(member,cutoffClub);
+    assert.equal(outside.length,20);
+    assert.ok(outside.every(row=>row.callId!==lateCall),'20 newer convocatorias hide the late publication');
+    assert.equal((await published(member,cutoffClub)).callId,beforeLate);
+    assert.equal((await one('select body from private.club_chronicle_publications where call_id=$1',[lateCall])).body,publicText,
+      'the visibility limit does not delete or rewrite the publication');
 
   } finally { await db.close(); }
 });
