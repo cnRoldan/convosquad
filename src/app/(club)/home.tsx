@@ -16,6 +16,8 @@ import { formatCallUpStart } from '@/lib/format';
 import { callUpStatusLabel } from '@/features/call-ups/lifecycle';
 import { CallUpStatusLabel } from '@/features/call-ups/status-label';
 import { clubLocalDateTime } from '@/features/call-ups/local-time';
+import type { CallUp } from '@/features/clubs/types';
+import { homeCallUpPosition } from '@/features/call-ups/home-call-up';
 import { useCallUpSync } from '@/features/call-ups/use-call-up-sync';
 import { colors } from '@/theme';
 import { MyPlayerNotice } from '@/features/players/my-player-notice';
@@ -33,6 +35,8 @@ export default function HomeScreen() {
   const { activeClub, currentMembership, roster, upcomingCallUp, hasCurrentCallUp, rosterLoading, hasRosterData, rosterError, refreshRoster, notice, reloadClubs } = useClub();
   // Polling keeps the current club data; only the first load needs placeholders.
   const rosterPending = rosterLoading && !hasRosterData;
+  const callUpPosition = upcomingCallUp ? homeCallUpPosition(upcomingCallUp, clock) : null;
+  const today = callUpPosition === 'today' ? upcomingCallUp : null;
   const [confirmingLeave, setConfirmingLeave] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [leaveError, setLeaveError] = useState('');
@@ -73,6 +77,11 @@ export default function HomeScreen() {
   return (
     <Screen>
       <Heading title={activeClub?.name ?? t("Tu club")} subtitle={t("Tu rol: {{v0}}.", { v0: currentMembership?.role === 'admin' ? t("capitán") : t("jugador") })} />
+      {clubId && !rosterError ? <Card title={t("Convocatoria")}>
+        {today ? <HomeCallUpDetails call={today} clock={clock} />
+          : !hasRosterData ? <Body>{t("Cargando convocatoria…")}</Body>
+          : <Body>{t("No hay convocatoria disponible para hoy.")}</Body>}
+      </Card> : null}
       {notice ? <Body>{notice}</Body> : null}
       {rosterPending ? <Body>{t("Cargando datos del vestuario…")}</Body> : null}
       {rosterError ? <Card title={t("No se pudieron cargar los datos")}><Body>{rosterError}</Body><Button label={t("Reintentar")} onPress={refreshRoster} /></Card> : null}
@@ -89,19 +98,9 @@ export default function HomeScreen() {
           <Button label={clubGuideLabel(guide.step)} onPress={guide.follow} />
         </View> : null}
       </Card>
-      <Card title={t("Próxima convocatoria")}>
-        {upcomingCallUp ? <>
-          <Body>{upcomingCallUp.title}</Body>
-          <Body>{formatCallUpStart(upcomingCallUp.startsAt, upcomingCallUp.timezone)} · {upcomingCallUp.timezone}</Body>
-          <Body><CallUpStatusLabel label={callUpStatusLabel({ status: upcomingCallUp.status ?? 'open', closes_at: upcomingCallUp.closesAt ?? null, ends_at: upcomingCallUp.endsAt ?? null,
-            local_date: clubLocalDateTime(upcomingCallUp.timezone, new Date(upcomingCallUp.startsAt)).date, timezone: upcomingCallUp.timezone }, clock)} /></Body>
-          <Text accessibilityLiveRegion="polite" style={{ color: colors.primary, fontSize: 18, fontWeight: '700' }}>{t("Jugadores: {{v0}}/{{v1}}", {
-            v0: upcomingCallUp.responses.filter(player => player.status === 'available').length,
-            v1: upcomingCallUp.responses.length,
-          })}</Text>
-          <Button label={t("Ver convocatoria")} onPress={() => router.navigate({ pathname: '/call-up', params: { id: upcomingCallUp.id } })} />
-        </> : !rosterPending && !rosterError ? <Body>{t("Todavía no hay convocatorias.")}</Body> : null}
-      </Card>
+      {upcomingCallUp && callUpPosition === 'upcoming' ? <Card title={t("Próxima convocatoria")}>
+        <HomeCallUpDetails call={upcomingCallUp} clock={clock} />
+      </Card> : null}
       {ratingsEnabled && !rosterPending && ratingCall && ratingWindowOpen(ratingCall, clock) ? (
         <Card title={t('Valoración de jugadores')}
           subtitle={t('Convocatoria · {{v0}}', { v0: formatCallUpStart(ratingCall.starts_at, ratingCall.timezone) })}>
@@ -123,4 +122,17 @@ export default function HomeScreen() {
         confirmLabel={t("Abandonar club")} busy={leaving} onCancel={() => setConfirmingLeave(false)} onConfirm={() => { void leaveCurrentClub(); }} />
     </Screen>
   );
+}
+
+
+function HomeCallUpDetails({ call, clock }: { call: CallUp; clock: number }) {
+  return <>
+    <Body>{formatCallUpStart(call.startsAt, call.timezone)} · {call.timezone}</Body>
+    <Body><CallUpStatusLabel label={callUpStatusLabel({ status: call.status ?? 'open', closes_at: call.closesAt ?? null, ends_at: call.endsAt ?? null,
+      local_date: clubLocalDateTime(call.timezone, new Date(call.startsAt)).date, timezone: call.timezone }, clock)} /></Body>
+    <Text accessibilityLiveRegion="polite" style={{ color: colors.primary, fontSize: 18, fontWeight: '700' }}>{t("Jugadores: {{v0}}/{{v1}}", {
+      v0: call.responses.filter(player => player.status === 'available').length, v1: call.responses.length,
+    })}</Text>
+    <Button label={t("Ver convocatoria")} onPress={() => router.navigate({ pathname: '/call-up', params: { id: call.id } })} />
+  </>;
 }
