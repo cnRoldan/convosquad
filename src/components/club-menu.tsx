@@ -182,6 +182,7 @@ export function ClubMenu({ clubId, name, crest, openMenuRef, menuVisibleRef }: {
               {item('Solicitudes pendientes', '/join-requests', pending)}
               {item('Invitar jugadores', '/invitations')}
               {item('Convocatorias periódicas', '/recurring-call-ups')}
+              {item('Configuración de la IA', '/chronicle-settings')}
               {item('Histórico de incidencias', '/incident-history')}
             </> : null}
             {item('Cambiar de club', clubPickerHref('/clubs'), 0, true)}

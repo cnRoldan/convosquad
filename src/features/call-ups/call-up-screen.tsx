@@ -1,3 +1,5 @@
+import { EaMatchReview } from '@/features/call-ups/ea-match-review';
+import { useClubAnalyticsAccess } from '@/features/clubs/premium-analytics';
 import { t, useLanguage } from '@/features/i18n/runtime';
 import { endInstant } from '@/features/call-ups/end-time';
 import { callUpHasEnded, callUpStatusLabel } from '@/features/call-ups/lifecycle';
@@ -36,9 +38,10 @@ import { activateLineupAccess } from '@/features/lineups/service';
 
 export function CallUpScreen({ historicalRoute = false }: { historicalRoute?: boolean }) {
   useLanguage();
-  const { id: routeId, history, instructions: openInstructions } = useLocalSearchParams<{ id?: string; history?: string; instructions?: string }>();
+  const { id: routeId, history, chronicle: openChronicle, instructions: openInstructions } = useLocalSearchParams<{ id?: string; history?: string; chronicle?: string; instructions?: string }>();
   const id = routeId || undefined;
   const { activeClub, currentMembership, upcomingCallUp, roster, rosterVersion, refreshRoster } = useClub(); const { session, isDemo } = useAuth();
+  const analytics = useClubAnalyticsAccess();
   const clubId = activeClub?.id; const admin = currentMembership?.role === 'admin';
   const scope = `${session?.user.id}:${clubId}:${isDemo}`;
   const selectionScope = `${scope}:${id ?? ''}`;
@@ -171,6 +174,8 @@ export function CallUpScreen({ historicalRoute = false }: { historicalRoute?: bo
     {votingClosed && !availabilityFooter ? <Text accessibilityLiveRegion="polite" style={styles.finishedNotice}>{historical ? t("Convocatoria finalizada.") : t("Votación cerrada. La convocatoria sigue activa.")}</Text> : null}
     {call ? <>
       <Text style={styles.date}>{formatCallUpStart(call.starts_at, call.timezone)} · {call.timezone} · <CallUpStatusLabel label={callUpStatusLabel(call, clock, historical)} /></Text>
+      {admin && analytics.data === true && enabled && clubId && callUpHasEnded(call, clock) && (call.status === 'open' || call.status === 'closed')
+        ? <EaMatchReview key={`${scope}:${call.id}:${openChronicle ?? ''}`} clubId={clubId} callId={call.id} timezone={call.timezone} startsAt={call.starts_at} openChronicle={historicalRoute && openChronicle === '1'} /> : null}
       {admin && call.evaluation_at && historical ? <Button secondary label={t("Valorar jugadores")} onPress={() => router.push({ pathname: '/call-up-ratings', params: { id: call.id } })} /> : null}
       {votingClosed && !historical ? <Body>{t("El plazo para marcar Disponible ha terminado. Puedes elegir No disponible o Backup.")}</Body> : null}
       {!historical && (call.status === 'open' || call.status === 'closed') ? <Button label={openingLineup ? 'Abriendo Tu 11…' : admin ? t('¡Forma tu 11!') : t('Consulta el 11')} disabled={openingLineup} onPress={() => void openLineup()} /> : null}

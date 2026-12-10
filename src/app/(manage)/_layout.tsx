@@ -6,6 +6,7 @@ import { ClubAccess } from '@/components/access';
 export default function ManageLayout() {
   useLanguage();
   return <ClubAccess admin><Stack screenOptions={{ ...clubDetailBackOptions(), headerBackButtonDisplayMode: 'minimal', headerShadowVisible: false }}>
+    <Stack.Screen name="chronicle-settings" options={{ title: t('Configuración de la IA') }} />
     <Stack.Screen name="club-info" options={{ title: t("Editar información") }} />
     <Stack.Screen name="lineup-history" options={{ title: t("Alineación histórica") }} />
     <Stack.Screen name="call-up-history" options={{ title: t("Historial de convocatorias") }} />

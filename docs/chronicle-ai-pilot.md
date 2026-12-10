@@ -1,0 +1,104 @@
+# Crónica pospartido con IA: contrato del piloto
+
+- Programar el borrador para dos horas después de `ends_at`, en tiempo real (también si la convocatoria cruza medianoche). Si EA aún no ofrece partidos utilizables, dejar el análisis pendiente y reintentar dentro de una ventana acotada; no generar un texto vacío. Si la atribución es dudosa, pedir que un capitán la revise. No generar ni compartir nada por adelantado.
+- Usar únicamente partidos válidos del archivo canónico, vinculados a la convocatoria revisada. Antes de automatizar el caso inequívoco, probar en staging su atribución por ventana temporal y exclusión mutua; no registrar una elección automática como confirmación humana.
+- Comparar cada jugador con sus últimas convocatorias comparables: misma identidad archivada, modalidad y rol observado, no con la media de otros jugadores. Considerar minutos y cobertura de cada indicador. La falta de datos no implica cero. La primera aparición observada no prueba que sea un debut; para fichajes, pruebas y ayudas exigir identidad y rol verificados más minutos jugados, nunca solo disponibilidad.
+- Una capa de cómputo prepara observaciones verificables. El modelo elige lo que merece destacarse y escribe dos o tres ideas conectadas: un cambio, un matiz y una cautela si corresponde. No usar texto fijo como sustituto silencioso. Evitar inferir causas, posiciones tácticas exactas o historias de vestuario.
+- El proveedor recibe etiquetas temporales para los jugadores y agregados mínimos. El servidor sustituye etiquetas por nombres después, mantiene el borrador editable en Prémium para capitanes y no lo envía por WhatsApp automáticamente.
+- Pendiente de integrar: lectura canónica, registro de trabajos y borradores con clave única por convocatoria y revisión, generación en servidor, límite de gasto, publicación del borrador y evaluación de respuestas reales. Verificar que repetir la tarea no multiplica llamadas o costes y que una edición del capitán no se pisa. Las referencias de salida son auditables, no una prueba automática de veracidad del texto.
+- Antes de habilitar: pruebas ciegas con datos ficticios de mejora, empate estadístico, rol distinto, pocos minutos y cobertura incompleta; rechazar inferencias no sustentadas y comparar calidad frente al resumen de cifras. No se hicieron llamadas de pago ni se desplegó el piloto.
+
+## Integración local propuesta para la siguiente versión
+
+Implementada en código y probada con respuestas simuladas. El cron de staging
+comprueba cada diez minutos; no intenta generar antes de dos horas desde el
+final. Solo revisa convocatorias finalizadas recientes (36 horas), con Prémium.
+Si hay candidatos cercanos fuera de la franja, o coincidencia con otra
+convocatoria, espera a la selección del capitán. Una revisión de las últimas
+36 horas puede habilitar una convocatoria que haya terminado hasta siete días antes. Confirmar los mismos partidos
+no vuelve a invocar al proveedor. La selección manual, incluso vacía, manda.
+
+El modelo fijo es `@cf/google/gemma-4-26b-a4b-it`. No usar AI Gateway de pago,
+credenciales compartidas con un plan de pago ni otro modelo de respaldo.
+El servidor limita el tamaño de entrada y salida y reserva como máximo 25
+intentos diarios UTC. Solo el código 3036 de cuota pausa los intentos hasta el día siguiente; la saturación 3040 no se confunde con la cuota y no dispara otro modelo;
+un fallo de red o de formato no dispara una cadena de reintentos. El plan Free
+de Cloudflare es la barrera de facturación, no la variable de configuración.
+
+En un proyecto de staging, verificar primero la cuenta dedicada Workers Free.
+Configurar `CHRONICLE_AI_MODE=workers-free`, `CHRONICLE_CF_ACCOUNT_ID`,
+`CHRONICLE_CF_TOKEN` de mínimo alcance y un `CHRONICLE_WORKER_SECRET` dedicado.
+No introducir secretos en la app, el repositorio ni el SQL versionado. Aplicar
+la migración pendiente de Crónica, desplegar la función y verificar con datos
+ficticios. Solo entonces instalar el cron de staging en
+`supabase/setup/chronicle-ai-cron.sql`, con su secreto y URL en Vault. Dejar
+desactivado hasta comprobar la calidad real del modelo y el plan sin cobros.
+
+La prueba contra la API real debe usar una cuenta Workers Free verificada y
+datos ficticios sin identificadores. Llama 3.1 8B (el ID antiguo sin sufijos)
+fue retirado de Workers AI. La vista pública de Gemma respondió con datos
+ficticios. Con una consigna genérica repitió los porcentajes; al pedirle una
+señal concreta que mereciera seguimiento, eligió 9 de 10 pases en 12 minutos
+y propuso comprobar si se mantiene con más minutos. Es una muestra de
+redacción, no prueba de calidad general ni de acceso por API en el plan
+Free. El adaptador usa Chat Completions directo y no AI Gateway.
+
+La comparación toma hasta cinco convocatorias por jugador, identidad EA,
+modalidad y posición observada, buscando entre las 60 sesiones más recientes
+dentro de los 60 días anteriores. Los textos privados guardan una huella de
+las observaciones utilizadas. Una corrección relevante de EA impide mostrar
+o publicar una lectura antigua aunque no cambien los IDs de partidos, sin
+provocar otra llamada automática para esa misma selección.
+
+## Lectura y publicación en el club
+
+En Inicio, los capitanes de clubes Prémium ven «Crónica para capitanes»
+cuando hay una crónica lista. No hay editor: el servidor copia literalmente
+el titular y las observaciones que el capitán leyó, solo tras confirmar
+«Publicar en el club». Los miembros activos del mismo club pueden leer la
+última crónica publicada en Inicio. No se envían mensajes ni notificaciones
+automáticas; un capitán puede abrir el texto publicado en WhatsApp.
+Una revisión privada posterior no sustituye el texto ya publicado.
+
+Para probar dos transacciones realmente simultáneas sin producción, instalar
+`embedded-postgres@17.12.0-beta.19` en un directorio temporal fuera del repo.
+Ejecutar `supabase/tests/chronicle-ai-job.test.mjs` con Node y
+`CHRONICLE_EMBEDDED_PG` apuntando a su `dist/index.js`. La prueba inicia un
+PostgreSQL desechable local en el puerto 56571, espera a observar el bloqueo
+del segundo capitán y verifica que solo se publica una vez.
+
+## Configuración de la IA
+
+El menú lateral ofrece ajustes por club a los capitanes de clubes Prémium.
+Se empieza en manual. En automático, al terminar la generación solo se
+publica si el club sigue usando exactamente la versión de configuración que
+se leyó al iniciar. Guardar durante una generación conserva el resultado
+como privado. Activar automático no publica textos privados ya preparados.
+La versión también evita que dos capitanes sobrescriban los ajustes sin aviso.
+
+Las instrucciones están limitadas a 600 caracteres. Se añaden al mensaje de
+usuario como preferencias de redacción, no al mensaje de sistema. No pedir
+nombres, contactos ni enlaces. Un modelo puede equivocarse: el piloto con
+el proveedor real sigue siendo un requisito antes de habilitar producción.
+
+La ruta `/chronicle-preview` se habilita en Netlify solo en Deploy Previews.
+Usa un ejemplo, guarda en este navegador y no llama a la IA ni a Supabase.
+
+En Analista → Crónicas, los miembros activos del club ven hasta las veinte
+publicadas más recientes, ordenadas por fecha de convocatoria. Las privadas
+no entran en la lista y no se modifica ni se borra el archivo al consultarlo.
+La vista previa de Netlify incluye un histórico ficticio para probar esta
+navegación sin iniciar sesión ni usar datos del club.
+
+## Piloto de la 1.1.3
+
+El piloto no arranca ningún trabajo por defecto. Un administrador del servidor
+debe habilitar cada club en `private.club_chronicle_rollout`, con fecha de inicio
+explícita y `manual_only=true`. No se recuperan convocatorias anteriores a esa
+fecha. La revisión manual se aplica también al guardar el resultado, incluso
+si las preferencias del club permiten publicación automática.
+
+La demostración web de Gemma no es el modelo fijado para la primera prueba
+estructurada: su respuesta se cortó. La prueba ficticia con la API directa de
+Llama 3.3 70B sí devolvió JSON completo y validado. No hay alternativa de pago
+ni se programa el cron antes de verificar el piloto privado.

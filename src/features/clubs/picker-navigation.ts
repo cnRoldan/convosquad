@@ -1,12 +1,9 @@
 import { useLocalSearchParams } from 'expo-router';
 import type { Href } from 'expo-router';
 
-const pickerRoutes = [
-  '/clubs', '/create-club', '/search-clubs', '/my-requests', '/notifications',
-  '/change-ea-id', '/change-password', '/delete-account', '/privacy',
-  '/invite', '/complete-player',
-] as const;
-type PickerRoute = typeof pickerRoutes[number];
+type PickerRoute =
+  | '/clubs' | '/create-club' | '/search-clubs' | '/my-requests' | '/notifications'
+  | '/change-ea-id' | '/change-password' | '/delete-account' | '/privacy' | '/invite' | '/complete-player';
 
 export function useClubPickerFlow() {
   const { picker } = useLocalSearchParams<{ picker?: string }>();

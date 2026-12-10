@@ -29,6 +29,7 @@ function render(platform, loading, valid = true) {
     '@/components/ui': { Screen: wrap, Body: wrap, Card: wrap, Message: wrap, Heading: ({ title }) => createElement('h1', null, title), Button: ({ label }) => createElement('button', null, label) },
     '@/components/loading': { LoadingScreen: ({ label }) => createElement('p', null, label) },
     '@/features/auth/auth-context': { useAuth: () => ({ session: null, isLoading: loading, isDemo: false }) },
+    '@/features/clubs/picker-navigation': { useClubPickerFlow: () => false, clubPickerHref: href => href },
     '@/features/clubs/club-context': { useClub: () => ({ availableClubs: [] }) },
     '@/features/invitations/pending-invite-context': { usePendingInvite: () => ({ pendingInvite: null, isRestoring: false }) },
     '@/features/invitations/links': { readInvitation, invitationFragmentToken, invitationAppUrl },

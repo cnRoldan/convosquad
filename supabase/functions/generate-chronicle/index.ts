@@ -1,0 +1,35 @@
+import { createClient } from '@supabase/supabase-js';
+import { requestChronicleDraft } from '../_shared/chronicle-ai.ts';
+import { ChronicleProviderError, workersAiChronicle } from '../_shared/chronicle-workers-ai.ts';
+import { authorizedWorker } from '../_shared/push-event.ts';
+
+Deno.serve(async request => {
+  if (!authorizedWorker(request.headers.get('authorization'), Deno.env.get('CHRONICLE_WORKER_SECRET'))) {
+    return new Response('Unauthorized', {status:401});
+  }
+  if (request.method !== 'POST') return new Response('Method not allowed', {status:405});
+  const mode = Deno.env.get('CHRONICLE_AI_MODE');
+  const accountId = Deno.env.get('CHRONICLE_CF_ACCOUNT_ID');
+  const token = Deno.env.get('CHRONICLE_CF_TOKEN');
+  const url = Deno.env.get('SUPABASE_URL');
+  const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (mode !== 'workers-free' || !accountId || !/^[a-f0-9]{32}$/i.test(accountId) || !token || !url || !key) {
+    return Response.json({state:'paused'}, {status:503});
+  }
+  const database = createClient(url, key, {auth:{persistSession:false,autoRefreshToken:false}});
+  const job = await database.rpc('claim_chronicle_ai');
+  if (job.error) return Response.json({state:'claim_failed'},{status:503});
+  if (!job.data) return Response.json({state:'idle'});
+  const write = workersAiChronicle({mode,accountId,token});
+  let state: 'draft'|'quota'|'failed' = 'failed';
+  let draft: unknown = null;
+  try {
+    const result = await requestChronicleDraft(job.data.session, Date.now(), write);
+    if (result.state === 'draft') { state = 'draft'; draft = result.draft; }
+  } catch (e) {
+    if (e instanceof ChronicleProviderError && e.kind === 'quota') state = 'quota';
+  }
+  const done = await database.rpc('finish_chronicle_ai', {p_token:job.data.token,p_state:state,p_draft:draft});
+  if (done.error) return Response.json({state:'save_failed'},{status:503});
+  return Response.json({state:done.data ? state : 'superseded'});
+});
