@@ -192,3 +192,59 @@ test('sums only measured appearances of the same player and mode across roles', 
   }));
   assert.match(draft.observations[0].text,/Dani: 3 goles registrados/);
 });
+
+test('new metrics distinguish measured zero, missing data and invalid pairs', () => {
+  const box = {...current, shots:4, saves:2, redCards:0, tacklesMade:1, tacklesAttempted:2};
+  const {evidence:[e]} = prepareChronicle({...session,current:[box,{...box,matchId:'second',shots:null,
+    redCards:null,tacklesMade:9,tacklesAttempted:2}]},due);
+  assert.equal(e.current.shots.total,4);
+  assert.equal(e.current.shots.observed,1);
+  assert.equal(e.current.redCards.total,0);
+  assert.equal(e.current.redCards.observed,1);
+  assert.equal(e.current.saves.total,null);
+  assert.equal(e.current.tackling.made,1);
+  assert.equal(e.current.tackling.attempts,2);
+  assert.equal(prepareChronicle({...session,current:[{...box,position:'goalkeeper'}]},due).evidence[0].current.saves.total,2);
+});
+
+test('references outside the reviewed session are historical only and use same-role measured comparisons', async () => {
+  const s = {...session,
+    current:[{...current,displayName:'Actual', tacklesMade:3,tacklesAttempted:4}],
+    previous:[...session.previous,
+      ...[5,6,7].map(d=>past(d,{playerKey:'historic-private',displayName:'Histórico',tacklesMade:4,tacklesAttempted:8})),
+      ...[5,6,7].map(d=>past(d,{playerKey:'other-club',archiveContext:'unrelated',displayName:'Otro club'})),
+      ...[5,6,7].map(d=>past(d,{playerKey:'other-role',position:'goalkeeper'}))]};
+  const comparison = {scope:'leagueMatch',text:'P1 encontró una referencia útil en la recuperación.',evidenceIds:['E1','E2'],
+    historyRef:'E2',currentRef:'E1',comparisonMetric:'tackling'};
+  const r = await requestChronicleDraft(s,due,async({evidence})=>{
+    assert.equal(evidence.length,2);
+    assert.deepEqual(evidence[1].comparisonWith,['E1']);
+    assert.equal(evidence[1].historicalOnly,true);
+    assert.equal(evidence[1].current.matches,0);
+    assert.doesNotMatch(JSON.stringify(evidence),/Actual|Histórico|historic-private|unrelated/);
+    return {headline:'Más recuperación',observations:[comparison]};
+  });
+  assert.match(r.draft.observations[0].text,/Comparación histórica \(entradas ganadas\): Actual, 3 de 4 en los partidos revisados; Histórico, 12 de 24 en 3 convocatorias anteriores/);
+  for (const bad of [{...comparison,text:'P2 jugó hoy.'},{...comparison,goalEvidenceId:'E2'},
+    {...comparison,comparisonMetric:undefined},{...comparison,currentRef:'E2'}]) {
+    await assert.rejects(requestChronicleDraft(s,due,async()=>({headline:'Más recuperación',observations:[bad]})),/Invalid/);
+  }
+  await assert.rejects(requestChronicleDraft(s,due,async()=>({headline:'El partido de P2',observations:[comparison]})),/Invalid/);
+});
+
+test('can cover eleven different players without fake shots-on-target data', async () => {
+  const XI = Array.from({length:11}, (_,i)=>({...current,playerKey:`test-${i}`,displayName:`Jugador ${i+1}`, shots:2}));
+  const observation = (lo,hi) => ({
+    scope:'leagueMatch',
+    text:Array.from({length:hi-lo+1},(_,i)=>`P${i+lo} probó dos tiros`).join('; '),
+    evidenceIds:Array.from({length:hi-lo+1},(_,i)=>`E${i+lo}`),
+  });
+  const result = await requestChronicleDraft({...session,current:XI},due,async()=>({
+    headline:'Reparto de tiros',observations:[observation(1,3),observation(4,6),observation(7,9),observation(10,11)],
+  }));
+  assert.equal(result.draft.observations.length,4);
+  for (const p of XI) assert.ok(result.draft.observations.some(x=>x.text.includes(p.displayName+' probó')));
+  await assert.rejects(requestChronicleDraft({...session,current:XI},due,async()=>({
+    headline:'Dos intervenciones',observations:[{...observation(1,1),text:'P1 probó dos disparos a puerta'}],
+  })),/Invalid/);
+});

@@ -14,7 +14,7 @@ test('only the pinned model is called, with a bounded JSON request and no identi
     const request = JSON.parse(opts.body);
     assert.equal(request.model,chronicleModel);
     assert.equal(request.store,false);
-    assert.equal(request.max_completion_tokens,500);
+    assert.equal(request.max_completion_tokens,850);
     assert.equal(request.response_format.type,'json_schema');
     const observation = request.response_format.json_schema.schema.properties.observations.items;
     assert.ok(observation.required.includes('scope'));
@@ -74,7 +74,7 @@ test('full match nights fit the unchanged byte budget without dropping any cited
     matchId: `m-${day}-${match}`, callId: `c${day}`,
     playedAt: day === 0 ? '2026-12-09T22:00:00Z' : `2026-12-0${day}T22:00:00Z`,
     scope: matches[match][0], position: matches[match][1], seconds: 2000 + player,
-    goals: player % 2, assists: player === 0 ? null : 1,
+    goals: player % 2, assists: player === 0 ? null : 1, shots:2, redCards:0, tacklesMade:2, tacklesAttempted:3, saves:0,
     passesMade: player === 0 && day === 0 ? null : 9, passesAttempted: player === 0 && day === 0 ? null : 10,
   });
   const fixtures = count => matches.slice(0, count).flatMap((_, match) => Array.from({length:11}, (_, p) => [match,p]));
@@ -112,13 +112,14 @@ function decodeEvidence({columns, evidence, format}) {
   const readSample = row => {
     if (row === null) return null;
     const s = obj(columns.sample,row);
-    s.goals = obj(columns.goalsAndAssists,s.goals);
-    s.assists = obj(columns.goalsAndAssists,s.assists);
-    s.passing = s.passing === null ? null : obj(columns.passing,s.passing);
+    for (const k of ['goals','assists','shots','saves','redCards']) s[k] = obj(columns.goalsAndAssists,s[k]);
+    for (const k of ['passing','tackling']) s[k] = s[k] === null ? null : obj(columns.passing,s[k]);
     return s;
   };
   return evidence.map(row => {
     const e = obj(columns.evidence,row);
+    if (e.historicalOnly === null) delete e.historicalOnly;
+    if (e.comparisonWith === null) delete e.comparisonWith;
     return {...e,current:readSample(e.current),baseline:readSample(e.baseline)};
   });
 }

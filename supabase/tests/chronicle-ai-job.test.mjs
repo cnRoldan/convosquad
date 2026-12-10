@@ -72,6 +72,9 @@ test('from an eligible canonical EA match to a draft only captains can read, wit
       if (![1,3,6,7].includes(i)) {
         await db.query("update private.ea_history_matches set payload=jsonb_set(payload,'{players,111,7,pos}',to_jsonb('defender'::text)) where id=$1",[old.id]);
       }
+      await db.query("update private.ea_history_matches set payload=jsonb_set(payload,'{players,111,8}',$2::jsonb) where id=$1",[old.id,{
+        playername:'Referencia anterior',pos:'midfielder',secondsPlayed:'1200',passesmade:'9',passattempts:'12',tacklesmade:'1',tackleattempts:'3',
+      }]);
       historical.push({ call:earlier.id, match:old.id });
     }
     const match=(await add('current','3 hours')).id;
@@ -100,8 +103,11 @@ test('from an eligible canonical EA match to a draft only captains can read, wit
     let job=await claim();
     assert.equal(job.session.callId,call);
     assert.equal(job.session.current[0].matchId,match);
-    assert.deepEqual(new Set(job.session.previous.map(row=>row.matchId)),
+    assert.deepEqual(new Set(job.session.previous.filter(row=>row.playerKey==='7').map(row=>row.matchId)),
       new Set([0,2,5,6].map(i=>historical[i].match)), 'rank only comparable sessions, even when sparse among the newest matches');
+    assert.equal(job.session.previous.filter(r=>r.playerKey==='8').length,5);
+    assert.ok(job.session.previous.filter(r=>r.playerKey==='8').every(r=>r.tacklesAttempted===3));
+    assert.equal((await one('select evidence_version from private.chronicle_ai_jobs where token=$1',[job.token])).evidence_version,2);
     assert.equal(await claim(),null,'already claimed');
     const exhausted=await one("select public.finish_chronicle_ai($1,'quota') as done",[job.token]);
     assert.equal(exhausted.done,true);
@@ -151,6 +157,12 @@ test('from an eligible canonical EA match to a draft only captains can read, wit
     await assert.rejects(latest(cap,'bb000000-0000-4000-8000-000000000003'),{code:'42501'});
     assert.match(displayed.evidenceKey,/^[a-f0-9]{32}$/);
     assert.deepEqual(displayed,{ ...output.draft,evidenceKey:displayed.evidenceKey });
+    const v1Hash=(await one(`select e.evidence_hash from public.call_ups c
+      cross join lateral private.chronicle_ai_matchset(c.club_id,c.id) m
+      cross join lateral private.chronicle_ai_evidence(c.club_id,c.id,c.starts_at,m.ids) e where c.id=$1`,[call])).evidence_hash;
+    await db.query('update private.chronicle_ai_jobs set evidence_version=1,evidence_hash=$2 where token=$1',[job.token,v1Hash]);
+    assert.deepEqual((await read(cap)).aiDraft,{...output.draft,evidenceKey:v1Hash},'already saved v1 drafts still read');
+    await db.query('update private.chronicle_ai_jobs set evidence_version=2,evidence_hash=$2 where token=$1',[job.token,displayed.evidenceKey]);
     await db.exec("set timezone='Pacific/Honolulu'");
     assert.deepEqual((await read(cap)).aiDraft,displayed,'connection timezone does not change the evidence fingerprint');
     await db.exec("set timezone='UTC'");

@@ -6,8 +6,8 @@ type Summary = Evidence['current'];
 
 const maxRequestBytes = 24_576;
 const columns = {
-  evidence: ['id','player','scope','position','current','baseline'],
-  sample: ['sessions','matches','seconds','goals','assists','passing'],
+  evidence: ['id','player','scope','position','current','baseline','historicalOnly','comparisonWith'],
+  sample: ['sessions','matches','seconds','goals','assists','passing','shots','saves','redCards','tackling'],
   goalsAndAssists: ['total','observed','secondsObserved','measuredSessions'],
   passing: ['observed','made','attempts','secondsObserved','measuredSessions'],
 };
@@ -15,14 +15,15 @@ function compactSummary(s: Summary | null) {
   if (!s) return null;
   const count = (metric: Summary['goals']) => [metric.total, metric.observed, metric.secondsObserved, metric.measuredSessions];
   return [s.sessions, s.matches, s.seconds, count(s.goals), count(s.assists),
-    s.passing && [s.passing.observed, s.passing.made, s.passing.attempts, s.passing.secondsObserved, s.passing.measuredSessions]];
+    s.passing && [s.passing.observed, s.passing.made, s.passing.attempts, s.passing.secondsObserved, s.passing.measuredSessions], count(s.shots), count(s.saves), count(s.redCards),
+    s.tackling && [s.tackling.observed, s.tackling.made, s.tackling.attempts, s.tackling.secondsObserved, s.tackling.measuredSessions]];
 }
 function compactEvidence(evidence: Evidence[]) {
   return {
     format: 'chronicle-table-v1',
     columns,
-    legend: 'Cada fila sigue las columnas evidence. current y baseline siguen sample; goals y assists siguen goalsAndAssists. passing tiene sus propias columnas. null indica dato ausente, no cero. Para citar, usa el id de la fila evidence.',
-    evidence: evidence.map(e => [e.id, e.player, e.scope, e.position, compactSummary(e.current), compactSummary(e.baseline)]),
+    legend: 'Cada fila sigue las columnas evidence. current y baseline siguen sample; goals, assists, shots, saves y redCards siguen goalsAndAssists; passing y tackling siguen passing. null indica dato ausente, no cero. Para citar, usa el id de la fila evidence.',
+    evidence: evidence.map(e => [e.id, e.player, e.scope, e.position, compactSummary(e.current), compactSummary(e.baseline),e.historicalOnly ?? null,e.comparisonWith ?? null]),
   };
 }
 export const chronicleModel = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
@@ -43,6 +44,8 @@ const schema = {
         text: { type: 'string' },
         evidenceIds: { type: 'array', items: { type: 'string' } },
         goalEvidenceId: { type: 'string' },
+        historyRef: { type: 'string' }, currentRef: { type: 'string' },
+        comparisonMetric: { type: 'string', enum: ['passing','tackling'] },
       },
       required: ['scope', 'text', 'evidenceIds'],
     } },
@@ -69,7 +72,7 @@ export function workersAiChronicle(
         { role: 'user', content: JSON.stringify({ ...data, ...notes }) },
       ],
       response_format: { type: 'json_schema', json_schema: { name: 'chronicle', schema } },
-      temperature: 0.3, max_completion_tokens: 500, stream: false, store: false,
+      temperature: 0.3, max_completion_tokens: 850, stream: false, store: false,
       options: { rejectIfBusy: true },
     });
     const size = (body: string) => new TextEncoder().encode(body).length;
