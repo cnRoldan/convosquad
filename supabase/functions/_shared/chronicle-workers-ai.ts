@@ -37,15 +37,15 @@ export class ChronicleProviderError extends Error {
 const schema = {
   type: 'object', additionalProperties: false,
   properties: {
-    headline: { type: 'string' },
-    observations: { type: 'array', items: { type: 'object', additionalProperties: false,
+    headline: { type: 'string', minLength: 1, maxLength: 140 },
+    observations: { type: 'array', minItems: 1, maxItems: 5, items: { type: 'object', additionalProperties: false,
       properties: {
         scope: { type: 'string', enum: Object.keys(chronicleScopeLabels) },
-        text: { type: 'string' },
-        evidenceIds: { type: 'array', items: { type: 'string' } },
-        goalEvidenceId: { type: 'string' },
-        historyRef: { type: 'string' }, currentRef: { type: 'string' },
-        comparisonMetric: { type: 'string', enum: ['passing','tackling'] },
+        text: { type: 'string', minLength: 1, maxLength: 500 },
+        evidenceIds: { type: 'array', minItems: 1, maxItems: 8, items: { type: 'string', pattern: '^E[1-9][0-9]*$' } },
+        goalEvidenceId: { type: ['string','null'], pattern: '^E[1-9][0-9]*$' },
+        historyRef: { type: ['string','null'], pattern: '^E[1-9][0-9]*$' }, currentRef: { type: ['string','null'], pattern: '^E[1-9][0-9]*$' },
+        comparisonMetric: { enum: ['passing','tackling',null] },
       },
       required: ['scope', 'text', 'evidenceIds'],
     } },

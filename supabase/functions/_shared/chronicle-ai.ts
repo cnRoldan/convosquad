@@ -187,13 +187,15 @@ export const chronicleEditorBrief = [
   'Si no hay una base comparable, omite esa comparación. No confundas datos ausentes con ceros ni sugieras causas que no estén medidas.',
   'Para cada jugador que menciones en una observación, cita al menos una fila de ese jugador. En el titular solo puedes mencionar jugadores respaldados por las referencias de las observaciones.',
   'Una fila historicalOnly es de un jugador que no aparece en los partidos revisados del día, no una prueba de quién estuvo convocado. No escribas su alias en texto libre ni en el titular. Puedes solicitar una comparación adicional indicando historyRef (fila historicalOnly citada), currentRef (fila actual citada del mismo rol y modo) y comparisonMetric (passing o tackling). El servidor añade los nombres, la cifra y la etiqueta histórica. Usa la comparación solo si ambas muestras miden ese indicador.',
-  'Devuelve un titular y de una a cinco observaciones, cada una con texto y referencias. No inventes nombres: usa las etiquetas P1, P2, etc.',
+  'Devuelve solo el objeto JSON. Haz un titular corto (máximo 140 caracteres) y hasta cinco observaciones breves (máximo 500 caracteres y ocho referencias por observación). El campo scope es exactamente el código de modo de todas sus filas.',
+  'Ejemplo de forma, no de contenido: {"headline":"Volumen y precisión","observations":[{"scope":"friendlyMatch","text":"P1 sostuvo un volumen de pase alto.","evidenceIds":["E1"]}]}. Cambia esos valores por los de la muestra. Si no usas una referencia opcional, omítela o escribe null, nunca inventes un ID.',
+  'Antes de responder, comprueba: ningún alias sin su fila, ningún dato de otro modo, ninguna cifra de anotación en la prosa. Si una comparación no es verificable, no la incluyas. No inventes nombres.',
 ].join('\n');
 
 type ChronicleRequest = { editorBrief: string; evidence: Evidence[]; editorialNotes?: string };
 type Metric = 'passing' | 'tackling';
-type Observation = { scope: Evidence['scope']; text: string; evidenceIds: string[]; goalEvidenceId?: string;
-  historyRef?: string; currentRef?: string; comparisonMetric?: Metric };
+type Observation = { scope: Evidence['scope']; text: string; evidenceIds: string[]; goalEvidenceId?: string | null;
+  historyRef?: string | null; currentRef?: string | null; comparisonMetric?: Metric | null };
 type HistoricalComparison = { historical: Evidence; current: Evidence; metric: Metric };
 type CheckedObservation = Observation & { goalFact?: { player: string; total: number }; comparison?: HistoricalComparison };
 type ChronicleDraft = { headline: string; observations: Observation[] };
@@ -205,33 +207,42 @@ const editorialText = (text: string) => {
   return !/\b(?:amistos[oa]s?|liga\s+ea|play[ -]?offs?|vpg|toda\s+la\s+(?:noche|jornada|convocatoria)|en\s+la\s+noche|de\s+la\s+noche|todos\s+los\s+partidos|convocatoria\s+completa|goles?|tantos?\s+anotados?|marc(?:o|aron|ar)|anot(?:o|aron|ar)|goleo|doblete|(?:tiros?|disparos?|remates?)\s+(?:a\s+puerta|entre\s+palos)|hat[ -]?trick)\b/u.test(x);
 };
 
+export class ChronicleValidationError extends Error {
+  readonly kind: 'shape' | 'prose' | 'evidence' | 'attribution' | 'history' | 'goals';
+  constructor(kind: ChronicleValidationError['kind']) {
+    super(`Invalid chronicle draft (${kind})`);
+    this.kind = kind;
+  }
+}
 function checkDraft(input: unknown, evidence: Evidence[]): { headline: string; observations: CheckedObservation[] } {
-  if (!input || typeof input !== 'object') throw new Error('Invalid chronicle draft');
+  if (!input || typeof input !== 'object') throw new ChronicleValidationError('shape');
   const { headline, observations } = input as Partial<ChronicleDraft>;
   const evidenceById = new Map(evidence.map(x => [x.id, x]));
   const mentionsAreCited = (text: string, players: Set<string>) =>
-    [...text.matchAll(/\bP[1-9]\d*\b/g)].every(([alias]) => players.has(alias));
+    [...text.matchAll(/\bP[1-9]\d*\b/gi)].every(([alias]) => players.has(alias.toUpperCase()));
   const readable = (x: unknown, max: number): x is string =>
     typeof x === 'string' && x.trim().length > 0 && x.length <= max;
-  if (!readable(headline, 140) || !editorialText(headline) || !Array.isArray(observations) || observations.length < 1 || observations.length > 5) {
-    throw new Error('Invalid chronicle draft');
+  if (!readable(headline, 140) || !Array.isArray(observations) || observations.length < 1 || observations.length > 5) {
+    throw new ChronicleValidationError('shape');
   }
+  if (!editorialText(headline)) throw new ChronicleValidationError('prose');
   const citedPlayers = new Set<string>();
   const checked: CheckedObservation[] = [];
   for (const row of observations) {
-    if (!row || !Object.hasOwn(chronicleScopeLabels, row.scope) || !readable(row.text, 500) || !editorialText(row.text) || !Array.isArray(row.evidenceIds) || !row.evidenceIds.length || row.evidenceIds.length > 8) {
-      throw new Error('Invalid chronicle draft');
+    if (!row || !Object.hasOwn(chronicleScopeLabels, row.scope) || !readable(row.text, 500) || !Array.isArray(row.evidenceIds) || !row.evidenceIds.length || row.evidenceIds.length > 8) {
+      throw new ChronicleValidationError('shape');
     }
+    if (!editorialText(row.text)) throw new ChronicleValidationError('prose');
     const rowPlayers = new Set<string>();
     for (const id of row.evidenceIds) {
       const source = evidenceById.get(id);
-      if (!source || source.scope !== row.scope) throw new Error('Invalid chronicle draft');
+      if (!source || source.scope !== row.scope) throw new ChronicleValidationError('evidence');
       if (!source.historicalOnly) { rowPlayers.add(source.player); citedPlayers.add(source.player); }
     }
-    if (!mentionsAreCited(row.text, rowPlayers)) throw new Error('Invalid chronicle draft');
+    if (!mentionsAreCited(row.text, rowPlayers)) throw new ChronicleValidationError('attribution');
     let comparison: HistoricalComparison | undefined;
     const historicalRefs = [...new Set(row.evidenceIds.filter(id => evidenceById.get(id)?.historicalOnly))];
-    if (historicalRefs.length || row.historyRef !== undefined || row.currentRef !== undefined || row.comparisonMetric !== undefined) {
+    if (historicalRefs.length || row.historyRef != null || row.currentRef != null || row.comparisonMetric != null) {
       const current = evidenceById.get(row.currentRef ?? '');
       const historical = evidenceById.get(row.historyRef ?? '');
       const metric = row.comparisonMetric;
@@ -239,25 +250,25 @@ function checkDraft(input: unknown, evidence: Evidence[]): { headline: string; o
         !current || current.historicalOnly || !row.evidenceIds.includes(current.id) || !historical.comparisonWith?.includes(current.id) ||
         current.position !== historical.position || current.scope !== historical.scope ||
         (metric !== 'passing' && metric !== 'tackling') || !current.current[metric] || !historical.baseline?.[metric]) {
-        throw new Error('Invalid chronicle draft');
+        throw new ChronicleValidationError('history');
       }
       comparison = {historical,current,metric};
     }
     let goalFact: CheckedObservation['goalFact'];
     const evidenceIds = new Set(row.evidenceIds);
-    if (row.goalEvidenceId !== undefined) {
+    if (row.goalEvidenceId != null) {
       const source = evidenceById.get(row.goalEvidenceId);
-      if (!source || source.historicalOnly || !row.evidenceIds.includes(source.id)) throw new Error('Invalid chronicle draft');
+      if (!source || source.historicalOnly || !row.evidenceIds.includes(source.id)) throw new ChronicleValidationError('goals');
       const slices = evidence.filter(x => !x.historicalOnly && x.scope === row.scope && x.player === source.player);
       if (slices.some(x => x.current.goals.total === null || x.current.goals.observed !== x.current.matches)) {
-        throw new Error('Invalid chronicle draft');
+        throw new ChronicleValidationError('goals');
       }
       for (const slice of slices) evidenceIds.add(slice.id);
       goalFact = { player: source.player, total: slices.reduce((sum, x) => sum + x.current.goals.total!, 0) };
     }
     checked.push({scope:row.scope, text:row.text.trim(), evidenceIds:[...evidenceIds], goalFact, comparison});
   }
-  if (!mentionsAreCited(headline, citedPlayers)) throw new Error('Invalid chronicle draft');
+  if (!mentionsAreCited(headline, citedPlayers)) throw new ChronicleValidationError('attribution');
   // A last line of defense: even if the model orders its observations differently,
   // lead with the arranged friendlies. Never merge scopes when rendering.
   checked.sort((a,b) => Number(b.scope === 'friendlyMatch') - Number(a.scope === 'friendlyMatch'));
@@ -268,7 +279,7 @@ export async function requestChronicleDraft(session: Session, now: number, write
   const prepared = prepareChronicle(session, now);
   if (prepared.state !== 'ready') return prepared;
   const draft = checkDraft(await writeWithModel({ editorBrief: chronicleEditorBrief, evidence: prepared.evidence, editorialNotes: typeof session.editorialNotes === 'string' ? session.editorialNotes.replace(/[\p{Cc}\p{Cf}]/gu,' ').trim().slice(0,600) : undefined }), prepared.evidence);
-  const names = (text: string) => text.replace(/\bP[1-9]\d*\b/g, alias => prepared.displayNames.get(alias) ?? alias);
+  const names = (text: string) => text.replace(/\bP[1-9]\d*\b/gi, alias => prepared.displayNames.get(alias.toUpperCase()) ?? alias.toUpperCase());
   const display = (row: Evidence) => prepared.displayNames.get(row.player) ?? row.player;
   const renderComparison = ({historical,current,metric}: HistoricalComparison) => {
     const recent = current.current[metric]!;

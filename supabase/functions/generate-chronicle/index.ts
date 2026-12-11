@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { requestChronicleDraft } from '../_shared/chronicle-ai.ts';
+import { ChronicleValidationError, requestChronicleDraft } from '../_shared/chronicle-ai.ts';
 import { ChronicleProviderError, workersAiChronicle } from '../_shared/chronicle-workers-ai.ts';
 import { authorizedWorker } from '../_shared/push-event.ts';
 
@@ -28,6 +28,10 @@ Deno.serve(async request => {
     if (result.state === 'draft') { state = 'draft'; draft = result.draft; }
   } catch (e) {
     if (e instanceof ChronicleProviderError && e.kind === 'quota') state = 'quota';
+    // Never log prompts, reports, player names, or job identifiers.
+    const reason = e instanceof ChronicleValidationError ? `validation_${e.kind}`
+      : e instanceof ChronicleProviderError ? `provider_${e.kind}` : 'unexpected';
+    console.warn('chronicle_generation_failed', reason);
   }
   const done = await database.rpc('finish_chronicle_ai', {p_token:job.data.token,p_state:state,p_draft:draft});
   if (done.error) return Response.json({state:'save_failed'},{status:503});

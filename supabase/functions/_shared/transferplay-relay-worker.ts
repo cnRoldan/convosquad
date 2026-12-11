@@ -2,7 +2,7 @@ import { discoverRelays, fetchPublicTransferPlay, inspectRelayResult, readRelayR
 
 export type RelayJob = {
   club_id: string; lease_id: string; source_club_id: string; profile_slug: string; timezone: string;
-  sync_from: string; sync_through: string; scheduled: string[]; known: string[];
+  sync_from: string; sync_through: string; scheduled: string[]; known: string[]; podium?: string[];
 };
 export async function collectTransferPlay(job: RelayJob, fetchPage = fetchPublicTransferPlay) {
   let status: 'ok' | 'source_error' | 'rate_limited' = 'ok';
@@ -14,14 +14,18 @@ export async function collectTransferPlay(job: RelayJob, fetchPage = fetchPublic
   try { discovered = discoverRelays(await fetchPage(`${transferPlay}/en/clubs/${job.profile_slug}`)); }
   catch (cause) { onError(cause); }
   const known = new Set(job.known);
-  const candidates = [...new Set([...job.scheduled,...discovered])].filter(url => !known.has(url));
+  const revisit = new Set(job.podium ?? []);
+  const candidates = [...new Set([...job.scheduled,...revisit,...discovered])].filter(url => revisit.has(url) || !known.has(url));
   const events: NonNullable<ReturnType<typeof readRelayResult>>[] = [];
   const checks: {url: string; state: string}[] = [];
   for (const url of candidates.slice(0,3)) {
     if (String(status) === 'rate_limited') break;
     try {
       const result = inspectRelayResult(await fetchPage(url), url, job);
-      if (result.event) events.push(result.event);
+      if (result.event) {
+        events.push(result.event);
+        if (!Object.hasOwn(result.event,'placement')) checks.push({url,state:'retry'});
+      }
       else checks.push({url,state:result.state});
     } catch (cause) {
       onError(cause);

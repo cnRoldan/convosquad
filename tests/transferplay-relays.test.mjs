@@ -17,9 +17,9 @@ const matches=[
  fixture('4067d14d-53b6-4b0e-aaf6-15b10965eede','2026-11-29T22:20:01.000000Z',false,0,4,'Soccer Legends')
 ];
 const flight = (rows)=>`<script>self.__next_f.push(${JSON.stringify([1,rows.map((row,i)=>i.toString(16)+':'+JSON.stringify(row)+'\n').join('')])})</script>`;
-const html=({list=[...matches].reverse(),closed=true,extra={}}={})=>flight([
+const html=({list=[...matches].reverse(),closed=true,extra={},podium=[]}={})=>flight([
  {metadata:[['$','title','0',{children:'Relámpago 2 (29/11) • Relámpagos DAEMON • DAEMON LEGENDS Tournaments • TransferPlay'}]]},
- ...(closed?[['$','section',null,{id:'winners',children:{__html:"Season <span>finished</span>"}}]]:[]),
+ ...(closed?[['$','section',null,{id:'winners',children:[["$","p",null,{dangerouslySetInnerHTML:{__html:"Season <span>finished</span>"}}],...podium]}]]:[]),
  ['$','section',null,{id:'played_matches',children:{orgSlug:'daemon-legends-1',leagueSlug:'relampagos-daemon',seasonSlug:'relampago-2-2911',
    initialData:list,nextPageUrl:null,validated:true,...extra}}]
 ]);
@@ -50,4 +50,16 @@ test('requests are limited to approved public paths and do not follow redirects'
  assert.equal(options.redirect,'error');
  await assert.rejects(()=>fetchPublicTransferPlay('https://example.org',()=>assert.fail('network not allowed')),/unexpected_source/);
  await assert.rejects(()=>fetchPublicTransferPlay(url,async()=>new Response(null,{status:429})),/rate_limited/);
+});
+
+const medal = (slug,rank) => ['$','$L29',null,{href:'/en/clubs/'+slug,
+  children:['$','div',null,{children:[['$','h3',null,{children:'WABI SABI'}],['$','span',null,{children:rank}]]}]}];
+test('gold comes from the official finished podium and the exact verified club profile, not the equal display name',()=>{
+ const first='🥇 First place',second='🥈 Second place',third='🥉 Third place';
+ assert.equal(readRelayResult(html({podium:[medal('wabi-sabi-1',first),medal('other',second)]}),url,job).placement,1);
+ assert.equal(readRelayResult(html({podium:[medal('other',first),medal('two',second),medal('three',third)]}),url,job).placement,null);
+ assert.equal(readRelayResult(html({podium:[medal('other',first),medal('wabi-sabi-1',first)]}),url,job).placement,undefined);
+ assert.equal(readRelayResult(html({podium:[medal('other',first)]}),url,job).placement,undefined);
+ assert.equal(readRelayResult(html({closed:false,podium:[medal('wabi-sabi-1',first)]}),url,job),null);
+ assert.equal(readRelayResult(html({podium:[medal('wabi-sabi-1',first)]}),url,{...job,source_club_id:'00000000-0000-4000-8000-000000000001'}),null);
 });

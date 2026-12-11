@@ -47,6 +47,35 @@ export function discoverRelays(html) {
   }
   return [...urls];
 }
+const medalLabels = new Map([['🥇 First place',1],['🥈 Second place',2],['🥉 Third place',3]]);
+function* elements(node) {
+  const queue = [node];
+  for (let count = 0; queue.length && count < 40000; count++) {
+    const item = queue.pop();
+    if (!Array.isArray(item)) continue;
+    if (item[0] === '$') { yield item; queue.push(item[3]?.children); }
+    else queue.push(...item.slice(0,120));
+  }
+}
+function officialPodium(sections, profileSlug) {
+  if (sections.length !== 1) return {};
+  const medals = new Map(), slugs = new Set();
+  for (const link of elements(sections[0])) {
+    const href = link[3]?.href;
+    if (typeof href !== 'string' || !profilePath.test(href)) continue;
+    const slug = href.slice('/en/clubs/'.length);
+    const ranks = [...elements(link[3].children)]
+      .filter(el => el[1] === 'span' && medalLabels.has(el[3]?.children))
+      .map(el => medalLabels.get(el[3].children));
+    if (ranks.length !== 1 || medals.has(ranks[0]) || slugs.has(slug)) return {};
+    medals.set(ranks[0],slug);
+    slugs.add(slug);
+  }
+  if (!medals.has(1) || (medals.has(3) && !medals.has(2))) return {};
+  for (const [rank,slug] of medals) if (slug === profileSlug) return {placement:rank};
+  // Explicit lack of a medal only when the organizer showed a complete podium.
+  return medals.size === 3 ? {placement:null} : {};
+}
 function dateInZone(iso, zone) {
   const date = new Date(iso);
   if (!Number.isFinite(+date)) return null;
@@ -61,9 +90,11 @@ function canonicalPath(url) {
 export function inspectRelayResult(html, sourceUrl, job) {
   const route = seasonPath.exec(canonicalPath(sourceUrl));
   if (!route || !uuid.test(job.source_club_id)) throw new Error('unexpected_source');
+  const podiumSections = [];
   let closed = false, feed = null, title = null;
   for (const node of renderedRows(html)) {
     if (Array.isArray(node) && node[1] === 'section' && node[3]?.id === 'winners') {
+      podiumSections.push(node);
       closed ||= [...objects(node)].some(x => typeof x.__html === 'string' &&
         /^Season\s+finished$/i.test(x.__html.replace(/<[^>]*>/g, '').trim()));
     }
@@ -107,7 +138,7 @@ export function inspectRelayResult(html, sourceUrl, job) {
   const day = matches[0].day;
   if (day < job.sync_from || day > job.sync_through) return {state:'ignored'};
   if (matches.length > 35 || +new Date(matches.at(-1).at) - +new Date(matches[0].at) >= 86400000) throw new Error('unverified_edition_window');
-  return {state:'ready',event:{sourceUrl,name,organizer,day,matches:matches.map(({day:_,...match})=>match)}};
+  return {state:'ready',event:{sourceUrl,name,organizer,day,...officialPodium(podiumSections,job.profile_slug),matches:matches.map(({day:_,...match})=>match)}};
 }
 
 export function readRelayResult(html, sourceUrl, job) {

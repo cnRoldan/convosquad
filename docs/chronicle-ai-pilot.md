@@ -119,3 +119,9 @@ Con las [tarifas publicadas de Workers AI](https://developers.cloudflare.com/wor
 una solicitud ilustrativa de 3.000 tokens de entrada y 500 de salida consume
 unas 182 neuronas; 25 así consumirían aproximadamente 4.560 de las 10.000
 diarias del plan Free. No es una medición ni una garantía de capacidad.
+
+La validación tolera solo campos opcionales sin valor y la capitalización de
+alias respaldados. No corrige prosa, cambia cifras ni guarda un borrador
+inválido. Si falla, el worker registra una categoría sin datos del club:
+forma, prosa, evidencia, atribución, comparación histórica o goles. No
+reintenta automáticamente respuestas de contenido rechazadas.

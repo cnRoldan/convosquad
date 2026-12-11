@@ -252,3 +252,18 @@ test('can cover eleven different players without fake shots-on-target data', asy
     headline:'Dos intervenciones',observations:[{...observation(1,1),text:'P1 probó dos disparos a puerta'}],
   })),/Invalid/);
 });
+
+test('model can emit unused optional fields as null; partial or cross-player references are still rejected', async () => {
+  const headline = 'P1 en la circulación';
+  const row = {scope:'leagueMatch', text:'p1 completó 12 de 17 pases.', evidenceIds:['E1'],
+    goalEvidenceId:null, historyRef:null, currentRef:null, comparisonMetric:null};
+  const draft = await requestChronicleDraft(twoPlayers,due,async()=>({headline,observations:[row]}));
+  assert.equal(draft.state,'draft');
+  assert.equal(draft.draft.observations[0].text,'Liga EA: Dani completó 12 de 17 pases.');
+  for (const [invalid,kind] of [
+    [{historyRef:'E2'},'history'], [{goalEvidenceId:''},'goals'],
+    [{text:'p2 completó 12 de 17 pases.'},'attribution'], [{text:'P1 realizó tres tiros a puerta.'},'prose'],
+    [{evidenceIds:['E1','E99']},'evidence'],
+  ]) await assert.rejects(requestChronicleDraft(twoPlayers,due,async()=>({headline,observations:[{...row,...invalid}]})),
+    err=>err.kind===kind);
+});
