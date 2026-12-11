@@ -64,7 +64,8 @@ test('full match nights fit the unchanged byte budget without dropping any cited
   const { prepareChronicle, requestChronicleDraft } = await import('../supabase/functions/_shared/chronicle-ai.ts');
   const currentCall = 'c0';
   const endsAt = '2026-12-10T00:00:00Z';
-  const now = Date.parse(endsAt) + 2 * 60 * 60 * 1000;
+  const startsAt = '2026-12-09T21:00:00Z';
+  const now = Date.parse(startsAt) + 5 * 60 * 60 * 1000;
   const matches = [
     ['leagueMatch','midfielder'], ['friendlyMatch','midfielder'], ['playoffMatch','midfielder'],
     ['leagueMatch','defender'], ['friendlyMatch','forward'],
@@ -81,7 +82,7 @@ test('full match nights fit the unchanged byte budget without dropping any cited
   for (const count of [4,5]) {
     const rows = fixtures(count);
     const session = {
-      callId: currentCall, endsAt, revision: 'fictitious-revision', status: 'closed', premium: true,
+      callId: currentCall, startsAt, endsAt, revision: 'fictitious-revision', status: 'closed', premium: true,
       current: rows.map(([m,p]) => sample(m,p,0)),
       previous: [1,2,3,4,5].flatMap(day => rows.map(([m,p]) => sample(m,p,day))),
       editorialNotes: 'á'.repeat(600),

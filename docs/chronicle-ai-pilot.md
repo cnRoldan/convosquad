@@ -1,6 +1,6 @@
 # Crónica pospartido con IA: contrato del piloto
 
-- Programar el borrador para dos horas después de `ends_at`, en tiempo real (también si la convocatoria cruza medianoche). Si EA aún no ofrece partidos utilizables, dejar el análisis pendiente y reintentar dentro de una ventana acotada; no generar un texto vacío. Si la atribución es dudosa, pedir que un capitán la revise. No generar ni compartir nada por adelantado.
+- Programar el borrador para cinco horas después de `starts_at` y nunca antes de `ends_at`, en tiempo real (también si la convocatoria cruza medianoche). Si EA aún no ofrece partidos utilizables, dejar el análisis pendiente y reintentar dentro de una ventana acotada; no generar un texto vacío. Si la atribución es dudosa, pedir que un capitán la revise. No generar ni compartir nada por adelantado.
 - Usar únicamente partidos válidos del archivo canónico, vinculados a la convocatoria revisada. Antes de automatizar el caso inequívoco, probar en staging su atribución por ventana temporal y exclusión mutua; no registrar una elección automática como confirmación humana.
 - Comparar cada jugador con sus últimas convocatorias comparables: misma identidad archivada, modalidad y rol observado, no con la media de otros jugadores. Considerar minutos y cobertura de cada indicador. La falta de datos no implica cero. La primera aparición observada no prueba que sea un debut; para fichajes, pruebas y ayudas exigir identidad y rol verificados más minutos jugados, nunca solo disponibilidad.
 - Una capa de cómputo prepara observaciones verificables. El modelo elige lo que merece destacarse y escribe dos o tres ideas conectadas: un cambio, un matiz y una cautela si corresponde. No usar texto fijo como sustituto silencioso. Evitar inferir causas, posiciones tácticas exactas o historias de vestuario.
@@ -11,8 +11,8 @@
 ## Integración local propuesta para la siguiente versión
 
 Implementada en código y probada con respuestas simuladas. El cron de staging
-comprueba cada diez minutos; no intenta generar antes de dos horas desde el
-final. Solo revisa convocatorias finalizadas recientes (36 horas), con Prémium.
+comprueba cada diez minutos; no intenta generar antes de cinco horas desde el
+inicio, ni antes del final. Solo revisa convocatorias finalizadas recientes (36 horas), con Prémium.
 Si hay candidatos cercanos fuera de la franja, o coincidencia con otra
 convocatoria, espera a la selección del capitán. Una revisión de las últimas
 36 horas puede habilitar una convocatoria que haya terminado hasta siete días antes. Confirmar los mismos partidos

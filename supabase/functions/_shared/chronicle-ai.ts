@@ -1,6 +1,6 @@
 // Inputs are assembled on the server from the canonical EA archive and a saved
 // review. Do not populate them from the client, the planned XI, or RSVP votes.
-export const chronicleDelayMs = 2 * 60 * 60 * 1000;
+export const chronicleDelayMs = 5 * 60 * 60 * 1000;
 const maxPreviousSessions = 5;
 const minPreviousSessions = 3;
 
@@ -15,7 +15,7 @@ type Sample = {
   tacklesMade?: number | null; tacklesAttempted?: number | null;
 };
 type Session = {
-  callId: string; endsAt: string; revision: string | null;
+  callId: string; startsAt: string; endsAt: string; revision: string | null;
   status: 'open' | 'closed' | 'draft' | 'cancelled';
   premium: boolean; editorialNotes?: string; current: Sample[]; previous: Sample[];
 };
@@ -90,10 +90,12 @@ function unique(rows: Sample[]) {
 }
 
 export function prepareChronicle(session: Session, now: number) {
+  const start = Date.parse(session.startsAt);
   const end = Date.parse(session.endsAt);
-  if (!session.premium || !Number.isFinite(end) || !Number.isFinite(now)
+  if (!session.premium || !Number.isFinite(start) || !Number.isFinite(end) || end < start || !Number.isFinite(now)
     || (session.status !== 'closed' && session.status !== 'open')) return { state: 'not_eligible' } as const;
-  if (now < end + chronicleDelayMs) return { state: 'waiting', eligibleAt: end + chronicleDelayMs } as const;
+  const eligibleAt = Math.max(start + chronicleDelayMs, end);
+  if (now < eligibleAt) return { state: 'waiting', eligibleAt } as const;
   if (!session.revision) return { state: 'needs_review' } as const;
   const current = unique(session.current.filter(x => x.callId === session.callId));
   const historical = unique(session.previous.filter(x => x.callId !== session.callId && Date.parse(x.playedAt) < end));

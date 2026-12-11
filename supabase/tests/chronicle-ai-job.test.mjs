@@ -90,9 +90,9 @@ test('from an eligible canonical EA match to a draft only captains can read, wit
     await assert.rejects(latest(cap),{code:'42501'});
     assert.equal(await claim(),null,'non-Premium');
     await db.query("insert into public.club_feature_entitlements(club_id,lineup_premium_until) values($1,now()+interval '1 month')",[club]);
-    assert.equal(await claim(),null,'before two hours');
+    assert.equal(await claim(),null,'before five hours from the start');
     assert.equal(await latest(cap),null,'no Home report before generation');
-    await db.query("update public.call_ups set ends_at=now()-interval '2 hours 1 minute' where id=$1",[call]);
+    await db.query("update public.call_ups set starts_at=now()-interval '5 hours 1 minute', ends_at=now()-interval '2 hours 1 minute' where id=$1",[call]);
     const ambiguous=await add('ambiguous','1 hour 40 minutes');
     assert.equal(await claim(),null,'nearby match needs captain review');
     await db.query('delete from private.ea_history_matches where id=$1',[ambiguous.id]);

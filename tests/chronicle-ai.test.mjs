@@ -3,19 +3,23 @@ import assert from 'node:assert/strict';
 import { chronicleDelayMs, prepareChronicle, requestChronicleDraft } from '../supabase/functions/_shared/chronicle-ai.ts';
 
 const endsAt = '2026-12-10T00:00:00Z';
-const due = Date.parse(endsAt) + chronicleDelayMs;
+const startsAt = '2026-12-09T20:50:00Z';
+const due = Date.parse(startsAt) + chronicleDelayMs;
 const current = {playerKey:'player-private', archiveContext:'club-private', scope:'leagueMatch', position:'midfielder',
   matchId:'current-match', callId:'current-call', playedAt:'2026-12-09T23:10:00Z', seconds:1800,
   goals:0, assists:null, passesMade:12, passesAttempted:17};
 const past = (n, changes={}) => ({...current, matchId:`match-${n}`, callId:`call-${n}`, playedAt:`2026-12-0${n}T22:00:00Z`,
   seconds:3600, goals:1, assists:0, passesMade:5, passesAttempted:10, ...changes});
-const session = {callId:current.callId, endsAt, revision:'private-revision', status:'closed', premium:true,
+const session = {callId:current.callId, startsAt, endsAt, revision:'private-revision', status:'closed', premium:true,
   current:[current], previous:[past(5),past(6),past(7)]};
 
-test('eligibility is two real hours after the saved end, not the start or midnight', async () => {
+test('eligibility is five real hours after the saved start across midnight, and never before the end', async () => {
   const never = async () => assert.fail('model should not be called');
   assert.deepEqual(await requestChronicleDraft(session,due-1,never),{state:'waiting',eligibleAt:due});
+  assert.equal(new Date(due).toISOString(),'2026-12-10T01:50:00.000Z');
   assert.equal(prepareChronicle(session,due).state,'ready');
+  const laterEnd = '2026-12-10T02:15:00Z';
+  assert.deepEqual(prepareChronicle({...session,endsAt:laterEnd},due),{state:'waiting',eligibleAt:Date.parse(laterEnd)});
   assert.equal((await requestChronicleDraft({...session,premium:false},due,never)).state,'not_eligible');
   assert.equal((await requestChronicleDraft({...session,status:'cancelled'},due,never)).state,'not_eligible');
   assert.equal((await requestChronicleDraft({...session,revision:null},due,never)).state,'needs_review');

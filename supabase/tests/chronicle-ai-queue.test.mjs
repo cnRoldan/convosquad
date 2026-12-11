@@ -24,7 +24,7 @@ async function seed(db, { clubs, missing = 0, sameEnd = false, beforeCutoff = fa
       select club,now()-interval '1 day' from fixture join clubs on clubs.id=fixture.club
     ), calls as (
       insert into public.call_ups(id,club_id,starts_at,ends_at,local_date,timezone,status,created_by)
-      select call,club,ends-interval '2 hours',ends,(ends-interval '2 hours')::date,'UTC','closed',$1
+      select call,club,ends-interval '3 hours',ends,(ends-interval '3 hours')::date,'UTC','closed',$1
       from fixture join clubs on clubs.id=fixture.club
     ), periods as (
       insert into private.ea_history_periods(id,club_id,ea_club_id,ea_name,platform,began_at)
@@ -65,14 +65,14 @@ test('incomplete accepted match sets cannot starve the next eligible call or spe
   } finally { await db.close(); }
 });
 
-test('25 simultaneous clubs reserve at most 25 attempts, never before the two-hour floor', async () => {
+test('25 simultaneous clubs reserve at most 25 attempts, never before the five-hour floor', async () => {
   const db = await createTestDatabase();
   try {
     const rows = await seed(db,{clubs:26,sameEnd:true,beforeCutoff:true});
     assert.equal(await claim(db),null);
     assert.equal(await claims(db),0);
     // Cross the threshold in a controlled fixture without sleeping two minutes.
-    await db.exec("update public.call_ups set ends_at=ends_at-interval '2 minutes'");
+    await db.exec("update public.call_ups set starts_at=starts_at-interval '2 minutes', ends_at=ends_at-interval '1 second'");
     const ids = new Set();
     let modelInvocations = 0;
     for (let i=0;i<25;i++) {

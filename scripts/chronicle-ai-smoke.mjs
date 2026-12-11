@@ -10,7 +10,7 @@ const earlier = (playerKey, changes={}) => [1,2,3].map(n => current(playerKey,{
   matchId:`fictional-match-${n}`,callId:`fictional-call-${n}`,playedAt:`2026-03-0${n}T22:00:00Z`,
   seconds:4500,goals:0,assists:0,passesMade:15,passesAttempted:20,...changes,
 }));
-const session = {callId:sample.callId, endsAt:'2026-03-10T00:00:00Z',revision:'fictional-revision',status:'closed',premium:true};
+const session = {callId:sample.callId, startsAt:'2026-03-09T21:00:00Z', endsAt:'2026-03-10T00:00:00Z',revision:'fictional-revision',status:'closed',premium:true};
 const cases = [
   { id:'brief-improvement', checklist:'9/10 en 12 min frente a 45/60 en 225 min; señal breve, no mejora sostenida.',
     session:{...session,current:[current('A')],previous:earlier('A')} },
