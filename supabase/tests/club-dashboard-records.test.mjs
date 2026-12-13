@@ -28,10 +28,10 @@ test('independent club call-up counts include each published starter or substitu
  await assert.rejects(read(null,'anon'),{code:'42501'});
  await assert.rejects(asUser(db,member,tx=>tx.query('select * from private.ea_history_matches')),{code:'42501'});
 });
-test('EA leaders keep ties, exclude foreign platforms, and credit only explicit goalkeeper shutouts',async()=>{
+test('EA records count only friendlies, keep ties, and credit only explicit goalkeeper shutouts',async()=>{
  await asUser(db,admin,tx=>tx.query("select public.link_club_ea($1,'16306','Demo vinculada','common-gen5')",[club]));
  period=(await db.query('select id from private.ea_history_periods where club_id=$1',[club])).rows[0].id;
- const write=(id,platform,players)=>db.query("insert into private.ea_history_matches(club_id,period_id,ea_club_id,platform,match_id,match_type,played_at,payload) values($1,$2,'16306',$3,$4,'playoffMatch',now(),$5)",[club,period,platform,id,payload(players)]);
+ const write=(id,platform,players,mode='friendlyMatch')=>db.query("insert into private.ea_history_matches(club_id,period_id,ea_club_id,platform,match_id,match_type,played_at,payload) values($1,$2,'16306',$3,$4,$5,now(),$6)",[club,period,platform,id,mode,payload(players)]);
  await write('1001','common-gen5',{
   100:{playername:'Alex',goals:'4',assists:'1',pos:'forward',cleansheetsgk:'1',secondsPlayed:'5400'},
   101:{playername:'Beto',goals:'4',assists:'3',pos:'forward'},
@@ -40,7 +40,13 @@ test('EA leaders keep ties, exclude foreign platforms, and credit only explicit 
  });
  await write('1002','common-gen5',{102:{playername:'Fran',pos:'goalkeeper',cleansheetsgk:'0',secondsPlayed:'5400'},103:{playername:'Dato ausente',pos:'goalkeeper',secondsPlayed:'5000'}});
  await write('1003','common-gen4',{112:{playername:'Otra plataforma',goals:'200',assists:'200',pos:'goalkeeper',cleansheetsgk:'1',secondsPlayed:'5400'}});
+ for(const [id,mode] of [['1004','leagueMatch'],['1005','playoffMatch']]){
+   const otherMode={100:{playername:'Alex de otra modalidad',goals:'100',assists:'150'},
+     110:{playername:'Portero de otra modalidad',pos:'goalkeeper',cleansheetsgk:'1',secondsPlayed:'5000'}};
+   await write(id,'common-gen5',otherMode,mode);
+ }
  const data=await read();
+ assert.equal(data.eaMatchScope,'friendlyMatch');
  assert.deepEqual(data.leaders.goals,{value:4,names:['Alex','Beto']});
  assert.deepEqual(data.leaders.assists,{value:3,names:['Beto']});
  assert.deepEqual(data.leaders.cleanSheets,{value:1,names:['Fran']});

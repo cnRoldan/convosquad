@@ -34,7 +34,7 @@ export function DashboardClubLink({ clubId, admin }: { clubId: string; admin: bo
 
 type Leader = { value: number; names: (string | null)[] };
 type Records = {
-  since: string | null; coverageWarning: boolean;
+  since: string | null; coverageWarning: boolean; eaMatchScope?: 'friendlyMatch';
   leaders: Partial<Record<'goals' | 'assists' | 'calls' | 'cleanSheets', Leader>>;
   goalkeepers: { player_id: string; name: string | null; clean_sheets: number; keeper_matches: number }[];
   callRank: { id: string; name: string; value: number }[];
@@ -78,8 +78,10 @@ export function DashboardClubRecords({ clubId, includeHonour = true }: { clubId:
   const since = records.data?.since
     ? new Intl.DateTimeFormat(intlLocale(), { dateStyle: 'medium', timeZone: activeClub?.timezone }).format(new Date(records.data.since))
     : null;
+  // Only describe the new scope once the deployed server confirms it.
+  const friendlyPrefix = records.data?.eaMatchScope === 'friendlyMatch' ? `${t('Amistosos')} · ` : '';
   const eaSubtitle = since && records.data && (records.data.leaders.goals || records.data.leaders.assists || records.data.leaders.cleanSheets)
-    ? t('Archivo de EA desde {{date}}', { date: since }) + (records.data.coverageWarning ? ` · ${t('Cobertura parcial')}` : '')
+    ? friendlyPrefix + t('Archivo de EA desde {{date}}', { date: since }) + (records.data.coverageWarning ? ` · ${t('Cobertura parcial')}` : '')
     : undefined;
   return <Card title={t('Hitos y récords')} subtitle={eaSubtitle}>
     {records.isLoading && !records.data ? <Body>{t('Cargando histórico…')}</Body> : null}
