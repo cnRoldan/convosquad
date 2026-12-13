@@ -12,6 +12,7 @@ import { useClub } from '@/features/clubs/club-context';
 import { clubSwipeTarget, clubTabPaths, type ClubSwipeDirection } from './club-menu-swipe';
 import { ClubSwipeExclusion, useClubSwipeExclusion } from './club-swipe-exclusion';
 import { SessionIdentity } from './session-identity';
+import { clubTabFrame } from './club-tab-frame';
 import { useClubMenuSwipe } from './use-club-menu-swipe';
 import { useWebPullToRefresh } from './use-web-pull-to-refresh';
 
@@ -34,7 +35,8 @@ export function Screen({ children, compact = false, wide = false, footer, onRefr
   const focused = useIsFocused();
   const { activeClub } = useClub();
   const tab = clubTabPaths.find(path => path === `/${route.name}`);
-  const primaryClubTab = clubTabSwipe && !hasHeader && segments[0] === '(club)' && segments.at(-1) === route.name && Boolean(tab);
+  const mainTabFrame = !hasHeader && segments[0] === '(club)' && Boolean(tab);
+  const primaryClubTab = clubTabSwipe && mainTabFrame && segments.at(-1) === route.name;
   const allowSwipe = primaryClubTab && focused && Boolean(activeClub);
   const canSwipe = useCallback((direction: ClubSwipeDirection) => {
     if (!tab || menuVisible.current) return false;
@@ -53,8 +55,8 @@ export function Screen({ children, compact = false, wide = false, footer, onRefr
   return (
     <ClubSwipeExclusion.Provider value={allowSwipe ? cancelSwipe : null}>
       <SafeAreaView ref={view} {...swipeHandlers} style={styles.safe} edges={hasHeader ? ['left', 'right'] : ['top', 'left', 'right']}>
-        {primaryClubTab ? <SessionIdentity compact={compact} openMenuRef={tab === '/home' ? openClubMenu : undefined} menuVisibleRef={tab ? menuVisible : undefined} /> : null}
-        <ScrollView ref={scroll} scrollEnabled={scrollEnabled} alwaysBounceVertical={onRefresh ? true : undefined} refreshControl={onRefresh && Platform.OS !== 'web' ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} /> : undefined} style={{ flex: 1 }} contentContainerStyle={[styles.content, fill && { flexGrow: 1 }, compact && styles.compactContent, wide && { maxWidth: 1200 }, footer ? { paddingBottom: footerHeight + 24 } : undefined]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustContentInsets={false} contentInsetAdjustmentBehavior="never" automaticallyAdjustKeyboardInsets>
+        {primaryClubTab ? <SessionIdentity openMenuRef={tab === '/home' ? openClubMenu : undefined} menuVisibleRef={tab ? menuVisible : undefined} /> : null}
+        <ScrollView testID={mainTabFrame ? "club-tab-scroll" : undefined} ref={scroll} scrollEnabled={scrollEnabled} alwaysBounceVertical={onRefresh ? true : undefined} refreshControl={onRefresh && Platform.OS !== 'web' ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} /> : undefined} style={{ flex: 1 }} contentContainerStyle={[styles.content, fill && { flexGrow: 1 }, compact && styles.compactContent, wide && { maxWidth: 1200 }, mainTabFrame && clubTabFrame, footer ? { paddingBottom: footerHeight + 24 } : undefined]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustContentInsets={false} contentInsetAdjustmentBehavior="never" automaticallyAdjustKeyboardInsets>
           {Platform.OS === 'web' && webPullToRefresh && refreshing ? <ActivityIndicator color={colors.primary} /> : null}
           {children}
         </ScrollView>
@@ -156,8 +158,8 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
 
 export const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 24, gap: 20, width: '100%', maxWidth: 600, alignSelf: 'center', paddingBottom: 40 },
-  compactContent: { padding: 16, gap: 12, maxWidth: 880 },
+  content: { paddingHorizontal: 24, paddingVertical: 24, gap: 20, width: '100%', maxWidth: 600, alignSelf: 'center', paddingBottom: 40 },
+  compactContent: { paddingHorizontal: 16, paddingVertical: 16, gap: 12, maxWidth: 880 },
   heading: { gap: 12, marginVertical: 12 },
   eyebrow: { color: colors.primary, fontSize: 12, fontWeight: '700', letterSpacing: 2 },
   title: { color: colors.text, fontSize: 32, fontWeight: '800' },
