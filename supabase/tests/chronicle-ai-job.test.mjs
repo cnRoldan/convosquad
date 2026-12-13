@@ -93,6 +93,13 @@ test('from an eligible canonical EA match to a draft only captains can read, wit
     assert.equal(await claim(),null,'before five hours from the start');
     assert.equal(await latest(cap),null,'no Home report before generation');
     await db.query("update public.call_ups set starts_at=now()-interval '5 hours 1 minute', ends_at=now()-interval '2 hours 1 minute' where id=$1",[call]);
+    const prestart=(await add('prestart','5 hours 25 minutes')).id;
+    const matchset=()=>one('select ids from private.chronicle_ai_matchset($1,$2)',[club,call]);
+    assert.deepEqual((await matchset()).ids,[match],'a pre-start EA match neither enters nor blocks generation');
+    // Match timestamps are stored to the second; the boundary itself is inclusive.
+    await db.query('update private.ea_history_matches set played_at=(select starts_at from public.call_ups where id=$1) where id=$2',[call,prestart]);
+    assert.deepEqual(new Set((await matchset()).ids),new Set([match,prestart]),'a match at the start is included');
+    await db.query('update private.ea_history_matches set played_at=(select starts_at from public.call_ups where id=$1)-interval \'1 second\' where id=$2',[call,prestart]);
     const ambiguous=await add('ambiguous','1 hour 40 minutes');
     assert.equal(await claim(),null,'nearby match needs captain review');
     await db.query('delete from private.ea_history_matches where id=$1',[ambiguous.id]);
