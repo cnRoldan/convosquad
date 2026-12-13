@@ -11,7 +11,30 @@ const earlier = (playerKey, changes={}) => [1,2,3].map(n => current(playerKey,{
   seconds:4500,goals:0,assists:0,passesMade:15,passesAttempted:20,...changes,
 }));
 const session = {callId:sample.callId, startsAt:'2026-03-09T21:00:00Z', endsAt:'2026-03-10T00:00:00Z',revision:'fictional-revision',status:'closed',premium:true};
+const friendly = {scope:'friendlyMatch'};
+const fullSession = {
+  ...session,
+  current:[
+    ...[1,2,3,4].flatMap(n => {
+      const match = {...friendly, matchId:`fictional-friendly-${n}`,
+        playedAt:`2026-03-09T22:${n}0:00Z`, seconds:4800};
+      return [
+        current('Keeper',{...match,position:'goalkeeper',saves:n===3 ? 0 : 2,shots:null}),
+        current('Def',{...match,position:'defender',tacklesMade:2,tacklesAttempted:3}),
+        current('Mid',{...match,passesMade:13,passesAttempted:18}),
+        current('Att',{...match,position:'forward',shots:3,goals:1,redCards:n===4 ? null : 0}),
+      ];
+    }),
+    current('Mid',{matchId:'fictional-league',passesMade:0,passesAttempted:5}),
+  ],
+  previous:[
+    ...earlier('Def',{...friendly,position:'defender',tacklesMade:1,tacklesAttempted:3}),
+    ...earlier('Mid',friendly),
+  ],
+};
 const cases = [
+  {id:'mixed-mode-four-friendlies', checklist:'Cuatro amistosos primero; pasa por defensa y portería. La Liga EA va aparte. Diferencia cero medido de datos ausentes y no convierte tiros totales en tiros a puerta.',
+    session:fullSession},
   { id:'brief-improvement', checklist:'9/10 en 12 min frente a 45/60 en 225 min; señal breve, no mejora sostenida.',
     session:{...session,current:[current('A')],previous:earlier('A')} },
   { id:'zero-vs-missing', checklist:'0/5 es un cero real; el dato ausente de P2 no es cero. No imputar una causa.',

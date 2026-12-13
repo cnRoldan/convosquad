@@ -31,7 +31,11 @@ Deno.serve(async request => {
     // Never log prompts, reports, player names, or job identifiers.
     const reason = e instanceof ChronicleValidationError ? `validation_${e.kind}`
       : e instanceof ChronicleProviderError ? `provider_${e.kind}` : 'unexpected';
-    console.warn('chronicle_generation_failed', reason);
+    if (e instanceof ChronicleValidationError && e.kind === 'prose' && e.prose) {
+      console.warn('chronicle_generation_failed', reason, e.prose.area, e.prose.rule);
+    } else {
+      console.warn('chronicle_generation_failed', reason);
+    }
   }
   const done = await database.rpc('finish_chronicle_ai', {p_token:job.data.token,p_state:state,p_draft:draft});
   if (done.error) return Response.json({state:'save_failed'},{status:503});

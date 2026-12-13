@@ -267,3 +267,54 @@ test('model can emit unused optional fields as null; partial or cross-player ref
   ]) await assert.rejects(requestChronicleDraft(twoPlayers,due,async()=>({headline,observations:[{...row,...invalid}]})),
     err=>err.kind===kind);
 });
+
+test('prose diagnostics distinguish fixed rule and area without reporting rejected text', async () => {
+  const row = {scope:'leagueMatch', text:'P1 completó 12 de 17 pases.', evidenceIds:['E1']};
+  const marker = 'INVENTED_TEXT_NEVER_LOG';
+  for (const [area, rule, sample] of [
+    ['headline','mode','P1 en los amistosos'],
+    ['headline','session','P1 en toda la noche'],
+    ['observation','scoring','P1 marcó bien al delantero'],
+    ['observation','scoring','P1 no marcó'],
+    ['observation','shots_on_target','P1 hizo tres tiros a puerta'],
+  ]) {
+    const phrase = sample + ' ' + marker;
+    await assert.rejects(requestChronicleDraft(session,due,async()=>({
+      headline:area==='headline' ? phrase : 'Un pase preciso',
+      observations:[{...row,text:area==='observation' ? phrase : row.text}],
+    })), err => {
+      assert.equal(err.kind,'prose');
+      assert.deepEqual(err.prose,{area,rule});
+      assert.doesNotMatch(JSON.stringify(err)+err.message,new RegExp(marker));
+      return true;
+    });
+  }
+});
+
+test('canonicalizes only a redundant, matching scope label', async () => {
+  const row = {scope:'leagueMatch', text:' Liga EA: P1 completó 12 de 17 pases.', evidenceIds:['E1']};
+  const {draft} = await requestChronicleDraft(twoPlayers,due,async()=>({headline:'El pase sostuvo la posesión',observations:[row]}));
+  assert.equal(draft.observations[0].text,'Liga EA: Dani completó 12 de 17 pases.');
+  for (const text of ['Amistosos: P1 completó 12 de 17 pases.', 'Liga EA: P1 destacó en VPG.']) {
+    await assert.rejects(requestChronicleDraft(twoPlayers,due,async()=>({headline:'El pase', observations:[
+      {...row,text,alternateText:'P1 completó 12 de 17 pases.'},
+    ]})),err=>err.kind==='prose'&&err.prose.rule==='mode');
+  }
+});
+
+test('same response can supply clean wording, but never bypass evidence or attribution', async () => {
+  const row = {scope:'leagueMatch',text:'P1 marcó al delantero.',alternateText:'P1 completó 12 de 17 pases.',evidenceIds:['E1']};
+  const response = {headline:'El juego de toda la noche',alternateHeadline:'Más precisión con balón',observations:[row]};
+  let calls = 0;
+  const {draft} = await requestChronicleDraft(twoPlayers,due,async()=>{calls++;return response});
+  assert.equal(calls,1);
+  assert.equal(draft.headline,'Más precisión con balón');
+  assert.equal(draft.observations[0].text,'Liga EA: Dani completó 12 de 17 pases.');
+  for (const [changes,kind] of [
+    [{alternateText:'P1 hizo tres tiros a puerta.'},'prose'],
+    [{alternateText:'P2 completó 12 de 17 pases.'},'attribution'],
+    [{evidenceIds:['E99']},'evidence'],
+    [{goalEvidenceId:'E99'},'goals'],
+  ]) await assert.rejects(requestChronicleDraft(twoPlayers,due,async()=>({...response,observations:[{...row,...changes}]})),err=>err.kind===kind);
+  await assert.rejects(requestChronicleDraft(twoPlayers,due,async()=>({...response,alternateHeadline:'El juego de P2'})),err=>err.kind==='attribution');
+});
