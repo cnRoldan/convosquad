@@ -8,7 +8,7 @@ import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
 
 let browser, server, origin;
-const root = path.resolve('dist-ui');
+const root = path.resolve(process.env.CONVOSQUAD_UI_ROOT ?? 'dist-ui');
 const userId = '00000000-0000-4000-8000-000000000001';
 const clubId = '00000000-0000-4000-8000-000000000002';
 const callId = '00000000-0000-4000-8000-000000000003';
@@ -90,6 +90,7 @@ async function fixture({ width = 390, role = 'player', empty = false, status = '
     if(endpoint === 'list_player_link_requests') return route.fulfill({json:[]});
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204 });
     if (request.method() !== 'GET') {
+      if (endpoint === 'read_club_premium') return route.fulfill({json:false});
       if (endpoint === 'read_club_ea_link') return route.fulfill({json:null});
       if (endpoint === 'read_club_tournament_record') return route.fulfill({json:{vpgHonours:[]}});
       if (endpoint === 'read_club_dashboard_records') return route.fulfill({json:{leaders:{},goalkeepers:[],callRank:[]}});
@@ -941,4 +942,31 @@ test('el cierre mantiene el cooldown y al finalizar desaparecen los controles de
   await panel.waitFor({state:'hidden'});
   assert.equal(f.data.writes,0);
  }finally{await f.close();}
+});
+test('five main tabs share header and content alignment at desktop and mobile widths', async () => {
+  for (const width of [1280,393]) {
+    const f=await fixture({width, expandPanels:false});
+    try {
+      const tabs=['Inicio','Plantilla','Convocatoria','VPG','Analista'];
+      const measures=[];
+      for (const [index,tab] of tabs.entries()) {
+        const button=f.page.getByRole('tab',{name:tab,exact:true});
+        await button.click();
+        await f.page.waitForURL(new RegExp('/'+['home','roster','call-up','competitions','analyst'][index]+'(?:\\?|$)'));
+        const frame=f.page.getByTestId('club-tab-header').filter({visible:true});
+        const scroll=frame.locator('..').getByTestId('club-tab-scroll');
+        const [header,content]=await Promise.all([
+          frame.evaluate(el=>({width:el.getBoundingClientRect().width,x:el.getBoundingClientRect().x,
+            pad:getComputedStyle(el).paddingInlineStart})),
+          scroll.evaluate(el=>{const box=el.firstElementChild, r=box.getBoundingClientRect();
+            return {width:r.width,x:r.x,pad:getComputedStyle(box).paddingInlineStart};}),
+        ]);
+        measures.push({header,content});
+      }
+      assert.equal(measures[0].header.width,Math.min(width,880));
+      for (const [index,measure] of measures.entries()) {
+        assert.deepEqual(measure,measures[0],`width ${width}, ${tabs[index]}`);
+      }
+    } finally { await f.close(); }
+  }
 });
