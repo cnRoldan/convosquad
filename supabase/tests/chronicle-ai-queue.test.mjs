@@ -72,7 +72,7 @@ test('25 simultaneous clubs reserve at most 25 attempts, never before the five-h
     assert.equal(await claim(db),null);
     assert.equal(await claims(db),0);
     // Cross the threshold in a controlled fixture without sleeping two minutes.
-    await db.exec("update public.call_ups set starts_at=starts_at-interval '2 minutes', ends_at=ends_at-interval '1 second'");
+    await db.exec("update public.call_ups set starts_at=starts_at-interval '2 minutes', ends_at=ends_at-interval '2 minutes'");
     const ids = new Set();
     let modelInvocations = 0;
     for (let i=0;i<25;i++) {

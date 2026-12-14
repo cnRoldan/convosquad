@@ -100,9 +100,12 @@ test('from an eligible canonical EA match to a draft only captains can read, wit
     await db.query('update private.ea_history_matches set played_at=(select starts_at from public.call_ups where id=$1) where id=$2',[call,prestart]);
     assert.deepEqual(new Set((await matchset()).ids),new Set([match,prestart]),'a match at the start is included');
     await db.query('update private.ea_history_matches set played_at=(select starts_at from public.call_ups where id=$1)-interval \'1 second\' where id=$2',[call,prestart]);
-    const ambiguous=await add('ambiguous','1 hour 40 minutes');
-    assert.equal(await claim(),null,'nearby match needs captain review');
-    await db.query('delete from private.ea_history_matches where id=$1',[ambiguous.id]);
+    const late=await add('late-inside-window','21 minutes');
+    const beyond=await add('beyond-window','30 seconds');
+    assert.deepEqual(new Set((await matchset()).ids),new Set([match,late.id]),'includes a match after the first hour but not one past the two-hour boundary');
+    await db.query("update private.ea_history_matches set played_at=(select ends_at from public.call_ups where id=$1)+interval '2 hours' where id=$2",[call,beyond.id]);
+    assert.deepEqual(new Set((await matchset()).ids),new Set([match,late.id,beyond.id]),'two hours after closing is inclusive');
+    await db.query('delete from private.ea_history_matches where id=any($1::uuid[])',[[late.id,beyond.id]]);
     assert.equal(await claim(),null,'an otherwise eligible club is disabled until explicitly enabled');
     await db.query("insert into private.club_chronicle_rollout(club_id,enabled_from) values($1,now())",[club]);
     assert.equal(await claim(),null,'a call-up before the rollout cutoff is not silently backfilled');
