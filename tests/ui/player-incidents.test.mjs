@@ -26,7 +26,7 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await new Promise(resolve => server?.close(resolve)); });
 
-async function fixture({ route = '/lineup', role = 'admin', notificationStatus = 'enabled', race = false, expiresSoon = false, suggestions = false, historyError = false, posterExample = false, lineupPlayers = 11, noPublishedLineup = false, seedInstructions = false, withCrest = false, ratingMeans = false, withHistory = false, historyTeamAverage = null, benchSelection = false, alternateDraft = false, rosterFixes = false, viewport = { width: 390, height: 844 } } = {}) {
+async function fixture({ route = '/lineup', role = 'admin', notificationStatus = 'enabled', race = false, expiresSoon = false, suggestions = false, historyError = false, posterExample = false, lineupPlayers = 11, noPublishedLineup = false, seedInstructions = false, withCrest = false, ratingMeans = false, withHistory = false, historyTeamAverage = null, incidentWindowClosed = false, benchSelection = false, alternateDraft = false, rosterFixes = false, viewport = { width: 390, height: 844 } } = {}) {
   const context = await browser.newContext({ viewport, locale: 'es-ES' });
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
@@ -182,7 +182,7 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
     else if (endpoint === 'list_lineup_drafts') result = draft ? (alternateDraft ? [{...draft,id:uuid(89),title:'Otra propuesta',ordinal:1},draft] : [draft]) : [];
     else if (endpoint === 'set_lineup_position_lock') { positionLocked=body.p_locked; result=positionLocked; }
     else if (endpoint === 'read_lineup_preference') result = { playerColor: '#4C000B', jerseyColor: '#B3FF61', goalkeeperColor: '#F4A83A', positionLocked };
-    else if (endpoint === 'list_rating_call_ups') result = [past];
+    else if (endpoint === 'list_rating_call_ups') result = incidentWindowClosed ? [] : [past];
     else if (endpoint === 'read_rating_lineup') { assert.equal(body.p_call_id,pastId); result={published:!noPublishedLineup,entryIds:noPublishedLineup?[]:entries.slice(0,11).map(entry=>entry.id)}; }
     else if (endpoint === 'set_preferred_language') result = null;
     else if (endpoint === 'list_player_link_requests') result = [];
@@ -203,7 +203,8 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
     else if (endpoint === 'clubs') result = request.headers().accept?.includes('object') ? club : [club];
     else if (endpoint === 'club_members') result = [{ id: uuid(5), club_id: clubId, user_id: userId, role: url.searchParams.get('role') === 'eq.admin' ? 'admin' : role, is_active: true, profiles: { username: 'Capitán' } }];
     else if (endpoint === 'profiles') result = { id: userId, username: 'Capitán' };
-    else if (endpoint === 'players') result = roster;
+    else if (endpoint === 'players') result = request.headers().accept?.includes('object')
+      ? roster.find(player => `eq.${player.id}` === url.searchParams.get('id')) ?? null : roster;
     else if (endpoint === 'call_ups') result = request.headers().accept?.includes('object') ? (url.searchParams.get('id') === `eq.${pastId}` ? past : next) : [next];
     else if (endpoint === 'call_up_players') result = entries;
     else if (['call_up_trials', 'call_up_aids', 'club_trial_notes', 'call_up_contacts', 'call_up_trial_notes', 'player_ratings', 'join_requests', 'player_link_requests', 'notification_preferences', 'club_decision_locks'].includes(endpoint)) result = [];
@@ -1023,5 +1024,50 @@ test('captain benches an unavailable roster player deliberately and keeps the pi
     await page.getByRole('button',{name:/^Jugador_15, dorsal/}).waitFor();
     assert.equal(await manage.count(),0);
     assert.equal(f.publications.length,0);
+  } finally { await f.close(); }
+});
+
+
+test('a captain records an incident from history and sees it immediately', async () => {
+  const f = await fixture({route:'/incident-history'});
+  try {
+    await f.page.getByRole('button',{name:'Registrar incidencia',exact:true}).click();
+    assert.equal(await f.page.getByRole('button',{name:'Guardar incidencia',exact:true}).count(),0);
+    await f.page.getByRole('combobox',{name:'Selecciona un jugador'}).selectOption(uuid(31));
+    await f.page.getByRole('textbox',{name:'Observación',exact:true}).fill('Registro desde el histórico');
+    await f.page.getByRole('button',{name:'Guardar incidencia',exact:true}).click();
+    await f.page.getByText('Registro desde el histórico',{exact:true}).waitFor();
+    assert.deepEqual(f.state.recorded,[{p_call_up_id:pastId,p_entry_id:uuid(31),p_kind:'late',p_note:'Registro desde el histórico'}]);
+  } finally { await f.close(); }
+});
+
+test('a captain records from the player card without changing the player', async () => {
+  const f = await fixture({route:`/players/${uuid(11)}`});
+  try {
+    await f.page.getByRole('button',{name:'Registrar incidencia',exact:true}).click();
+    assert.equal(await f.page.getByRole('combobox',{name:'Selecciona un jugador'}).count(),0);
+    await f.page.getByRole('textbox',{name:'Observación',exact:true}).fill('Registro desde la ficha');
+    await f.page.getByRole('button',{name:'Guardar incidencia',exact:true}).click();
+    await f.page.getByText('Incidencia registrada. La marca estará vigente durante una semana.',{exact:true}).waitFor();
+    assert.deepEqual(f.state.recorded,[{p_call_up_id:pastId,p_entry_id:uuid(31),p_kind:'late',p_note:'Registro desde la ficha'}]);
+  } finally { await f.close(); }
+});
+
+test('new incident shortcut respects the rating window', async () => {
+  const f = await fixture({route:'/incident-history',incidentWindowClosed:true});
+  try {
+    await f.page.getByRole('button',{name:'Registrar incidencia',exact:true}).click();
+    await f.page.getByText('Solo puedes registrar incidencias durante el plazo de valoración de la última convocatoria finalizada.',{exact:true}).waitFor();
+    assert.equal(await f.page.getByRole('button',{name:'Guardar incidencia',exact:true}).count(),0);
+    assert.deepEqual(f.state.recorded,[]);
+  } finally { await f.close(); }
+});
+
+test('regular members do not see the incident shortcut or load the private history', async () => {
+  const f = await fixture({route:'/incident-history',role:'player'});
+  try {
+    await f.page.waitForURL('**/home');
+    assert.equal(await f.page.getByRole('button',{name:'Registrar incidencia',exact:true}).count(),0);
+    assert.equal(f.state.incidentReads,0);
   } finally { await f.close(); }
 });

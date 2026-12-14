@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, ScrollView, View } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -6,6 +6,9 @@ import { IconButton } from '@/components/icon-button';
 import { backendErrorMessage } from '@/lib/backend-result';
 import { Body, Button, Card, Field, Message } from '@/components/ui';
 import { formatMatchDate } from '@/lib/format';
+import { listCallUpPlayers } from '@/features/call-ups/service';
+import { listRatingCalls } from '@/features/ratings/service';
+import { useResource } from '@/hooks/use-resource';
 import { t, useLanguage } from '@/features/i18n/runtime';
 import { colors } from '@/theme';
 import { incidentKinds, incidentLabel, type IncidentKind } from './model';
@@ -75,20 +78,22 @@ export function LineupIncidentsModal({ incidents, close, onDeleted }: { incident
   </IncidentModal>;
 }
 
-export function RecordIncidentModal({ callId, entryId, playerName, close, saved }: { callId: string; entryId: string; playerName: string; close: () => void; saved: (incident: PlayerIncident) => void }) {
+type RecordIncidentProps = { callId: string; entryId: string; playerName: string; saved: (incident: PlayerIncident) => void };
+
+function RecordIncidentForm({ callId, entryId, playerName, saved, busy, onBusyChange }: RecordIncidentProps & { busy: boolean; onBusyChange: (busy: boolean) => void }) {
   useLanguage();
   const [kind, setKind] = useState<IncidentKind>('late');
   const [note, setNote] = useState('');
-  const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
   const [error, setError] = useState('');
   async function record() {
-    if (busy) return;
-    setBusy(true); setError('');
+    if (busy || saving.current) return;
+    saving.current = true; onBusyChange(true); setError('');
     try { saved(await recordPlayerIncident(callId, entryId, kind, note.trim())); }
     catch (failure) { setError(incidentError(failure)); }
-    finally { setBusy(false); }
+    finally { saving.current = false; onBusyChange(false); }
   }
-  return <IncidentModal title="Registrar incidencia" close={close} busy={busy}>
+  return <>
     <Body>{playerName}</Body>
     <Body>{t('La marca durará una semana desde el registro. Después, la incidencia solo aparecerá en el histórico. Solo los capitanes pueden consultarla.')}</Body>
     <Picker accessibilityLabel={t('Motivo de la incidencia')} selectedValue={kind} enabled={!busy} onValueChange={value => setKind(value as IncidentKind)} style={{ color: colors.text, backgroundColor: colors.surface, minHeight: 48 }}>
@@ -97,5 +102,48 @@ export function RecordIncidentModal({ callId, entryId, playerName, close, saved 
     <Field label={t('Observación')} value={note} onChangeText={setNote} editable={!busy} multiline maxLength={500} placeholder={t('Describe lo ocurrido, si es necesario')} />
     {error ? <Message error>{t(error)}</Message> : null}
     <Button label={busy ? 'Guardando…' : 'Guardar incidencia'} disabled={busy || (kind === 'other' && !note.trim())} onPress={() => void record()} />
+  </>;
+}
+
+export function RecordIncidentModal({ close, ...props }: RecordIncidentProps & { close: () => void }) {
+  const [busy, setBusy] = useState(false);
+  return <IncidentModal title="Registrar incidencia" close={close} busy={busy}>
+    <RecordIncidentForm {...props} busy={busy} onBusyChange={setBusy} />
+  </IncidentModal>;
+}
+
+// Both shortcuts reuse the existing rating window and the existing write RPC.
+export function ClubIncidentModal({ clubId, playerId, close, saved }: {
+  clubId: string; playerId?: string; close: () => void; saved: (incident: PlayerIncident) => void;
+}) {
+  useLanguage();
+  const [busy, setBusy] = useState(false);
+  const [selectedId, setSelectedId] = useState('');
+  const load = useCallback(async () => {
+    const [call] = await listRatingCalls(clubId);
+    if (!call) return null;
+    const entries = (await listCallUpPlayers(call.id)).filter(entry =>
+      entry.club_id === clubId && entry.call_up_id === call.id && entry.source_player_id);
+    return { call, entries };
+  }, [clubId]);
+  const result = useResource(`incident-targets:${clubId}`, load);
+  const call = result.data?.call;
+  const entries = result.data?.entries ?? [];
+  const selected = playerId ? entries.find(entry => entry.source_player_id === playerId) : entries.find(entry => entry.id === selectedId);
+  return <IncidentModal title="Registrar incidencia" close={close} busy={busy}>
+    {result.isLoading ? <Body>{t('Cargando…')}</Body> : result.error ? <>
+      <Message error>{t(result.error)}</Message>
+      <Button secondary label={t('Reintentar')} onPress={result.reload} />
+    </> : !call ? <Body>{t('Solo puedes registrar incidencias durante el plazo de valoración de la última convocatoria finalizada.')}</Body> : <>
+      <Body>{t('Convocatoria: {{v0}}', { v0: formatMatchDate(call.starts_at, call.timezone) })}</Body>
+      {!playerId && entries.length ? <Picker accessibilityLabel={t('Selecciona un jugador')} selectedValue={selectedId} enabled={!busy}
+        onValueChange={value => setSelectedId(value)} style={{ color: colors.text, backgroundColor: colors.surface, minHeight: 48 }}>
+        <Picker.Item label={t('Selecciona un jugador')} value="" />
+        {entries.map(entry => <Picker.Item key={entry.id} label={entry.ea_id_snapshot} value={entry.id} />)}
+      </Picker> : null}
+      {(playerId && !selected) || !entries.length ? <Body>{t('No hay jugadores elegibles para registrar la incidencia.')}</Body> : null}
+      {selected ? <RecordIncidentForm key={selected.id} callId={call.id} entryId={selected.id} playerName={selected.ea_id_snapshot}
+        saved={saved} busy={busy} onBusyChange={setBusy} /> : null}
+    </>}
   </IncidentModal>;
 }

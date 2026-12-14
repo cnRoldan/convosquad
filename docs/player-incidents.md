@@ -19,3 +19,7 @@ Los capitanes tienen una papelera en el histórico, en la consulta de incidencia
 La migración `20261105000300_delete_player_incidents.sql`, aplicada en Supabase, añade `delete_player_incident(uuid)`. Las escrituras directas de clientes siguen prohibidas. El RPC exige autenticación y administración del club; usa el mismo bloqueo de club que registro/publicación y permite repetir una eliminación ya realizada sin afectar otras incidencias. El editor actualiza las marcas localmente sin recargar la alineación ni descartar su borrador. La confirmación dentro de la consulta usa el mismo modal, evitando apilar modales nativos.
 
 Validación: 7 pruebas de base de datos de incidencias, 23 de interfaz relacionadas, 203 unitarias, TypeScript, lint y tipos generados correctos. Se cubren permisos, cancelación, retirada de avisos y de la obligación de confirmación al publicar, notas pendientes e incidencias históricas sin convocatoria/jugador original. La operación del servidor está disponible; la papelera nativa necesita una nueva compilación.
+
+## Accesos directos
+
+Los capitanes también pueden abrir «Registrar incidencia» desde Histórico de incidencias (eligiendo jugador) o la ficha de Plantilla (jugador preseleccionado). Ambos accesos mantienen el plazo de la última convocatoria finalizada, el aviso de siete días y la privacidad existentes. No cambian el historial, los votos ni las valoraciones de un jugador al abrir el formulario.

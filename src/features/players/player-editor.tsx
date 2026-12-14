@@ -13,6 +13,7 @@ import { categories, categoryLabels } from './categories';
 import type { RosterCategory } from './categories';
 import { useResource } from '@/hooks/use-resource';
 import { backendErrorMessage } from '@/lib/backend-result';
+import { ClubIncidentModal } from '@/features/incidents/components';
 import { PlayerActivityDialog } from './player-activity-dialog';
 
 export type EditablePlayer = { id: string; eaId: string; nickname: string | null; jerseyNumber: number | null; category: RosterCategory; userId: string | null; accountLinkVersion: string | null; isActive: boolean };
@@ -38,6 +39,7 @@ export function PlayerEditor({ player = null, self = false, firstClubGuide = fal
   const [pendingLink, setPendingLink] = useState<{ userId: string; username: string } | null>(null);
   const [pendingUnlink, setPendingUnlink] = useState<{ userId: string; version: string; username: string | null } | null>(null);
   const [deactivating, setDeactivating] = useState(false);
+  const [addingIncident, setAddingIncident] = useState(false);
   const loadAccounts = useCallback(async () => {
     if (!clubId) return { members: [], players: [] };
     const [members, players] = await Promise.all([listClubAccounts(clubId), listPlayers(clubId, true)]);
@@ -132,6 +134,11 @@ export function PlayerEditor({ player = null, self = false, firstClubGuide = fal
     {message ? <Message>{message}</Message> : null}
     <Button label={busy ? t("Guardando…") : self ? t('Crear mi ficha') : t("Guardar jugador")} disabled={busy || isDemo || !admin || (self && !accountEaId)} onPress={() => { void save(); }} />
     {player && admin ? <>
+      {session && clubId && !isDemo ? <Button secondary label={t('Registrar incidencia')} disabled={busy} onPress={() => setAddingIncident(true)} /> : null}
+      {addingIncident && session && clubId && !isDemo ? <ClubIncidentModal clubId={clubId} playerId={player.id}
+        close={() => setAddingIncident(false)} saved={() => {
+          setAddingIncident(false); setMessage(t('Incidencia registrada. La marca estará vigente durante una semana.'));
+        }} /> : null}
       {dirty ? <Body>{t("Guarda los cambios de ficha antes de quitar o reincorporar al jugador.")}</Body> : null}
       <Button secondary label={player.isActive ? t("Quitar de la plantilla") : t("Reincorporar a la plantilla")} disabled={busy || isDemo || dirty} onPress={() => setDeactivating(true)} />
       {linkedAccount ? <Card title={t('Cuenta vinculada')}>
