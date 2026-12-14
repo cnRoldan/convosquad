@@ -33,7 +33,7 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await new Promise(resolve => server?.close(resolve)); });
 
-async function fixture({ width = 390, role = 'player', empty = false, status = 'open', linked = true, cooldown = false, historical = false, selectedCall = false, expandPanels = true, noCall = false, retained = false, closesAt = null, clockTime = null, endsAt = null, ratingsEnabled = false } = {}) {
+async function fixture({ width = 390, role = 'player', empty = false, status = 'open', linked = true, cooldown = false, historical = false, selectedCall = false, expandPanels = true, noCall = false, retained = false, closesAt = null, clockTime = null, endsAt = null, ratingsEnabled = false, ownAvailability = null } = {}) {
   const context = await browser.newContext({ locale: 'es-ES', viewport: { width, height: 844 } });
   const page = await context.newPage();
   if (clockTime !== null) await page.clock.install({time: clockTime});
@@ -54,6 +54,7 @@ async function fixture({ width = 390, role = 'player', empty = false, status = '
     category_snapshot: categories[Math.floor(index / 4)], sort_order_snapshot: index, availability: statuses[index % 4],
     responded_at: null, created_at: call.created_at, updated_at: call.updated_at, decision_locked: retained && index === 3,
   }));
+  if (ownAvailability && players[3]) players[3].availability = ownAvailability;
   if (cooldown && players[3]) { players[3].availability = 'available'; players[3].responded_at = new Date().toISOString(); }
   const privateContacts = [];
   let decisionLock = retained ? {availability:'available'} : null;
@@ -995,3 +996,28 @@ test('five main tabs share header and content alignment at desktop and mobile wi
     } finally { await f.close(); }
   }
 });
+
+
+for (const [status, label] of [['available','Disponible'],['unavailable','No disponible'],['backup','Backup'],['unanswered','Sin responder']]) {
+  test(`Tu disponibilidad destaca solo el valor de ${status}`, async () => {
+    const f = await fixture({ownAvailability:status});
+    try {
+      const bar = f.page.getByTestId('availability-actions');
+      await bar.getByText(`Tu disponibilidad: ${label}`,{exact:true}).waitFor();
+      const value = bar.getByTestId('own-availability-status');
+      if (status === 'unanswered') {
+        assert.equal(await value.count(),0);
+        return;
+      }
+      assert.equal(await value.innerText(),label);
+      const actual = await value.evaluate(el=>({color:getComputedStyle(el).color,weight:getComputedStyle(el).fontWeight,
+        prefixColor:getComputedStyle(el.parentElement).color,prefixWeight:getComputedStyle(el.parentElement).fontWeight}));
+      const buttonColor = await bar.getByRole('button',{name:`${label} para Jugador_4`,exact:true})
+        .getByText(label,{exact:true}).evaluate(el=>getComputedStyle(el).color);
+      assert.equal(actual.color,buttonColor);
+      assert.equal(actual.weight,'700');
+      assert.notEqual(actual.prefixColor,actual.color);
+      assert.notEqual(actual.prefixWeight,actual.weight);
+    } finally { await f.close(); }
+  });
+}
