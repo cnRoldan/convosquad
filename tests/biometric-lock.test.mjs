@@ -18,22 +18,22 @@ test('signing out never presents a new native lock modal while the security acco
 });
 test('initial restoration and logout keep content hidden without presenting a transient native controller',async()=>{
  const f=setup(false);
- assert.deepEqual(biometricPresentation(f.lock.snapshot(),null,true,false),{ready:false,blocked:true,nativeCover:false});
+ assert.deepEqual(biometricPresentation(f.lock.snapshot(),null,true,false),{ready:false,blocked:true,nativeCover:false,inlineCover:true});
  await f.lock.setUser('a');
- assert.deepEqual(biometricPresentation(f.lock.snapshot(),'a',false,false),{ready:true,blocked:false,nativeCover:false});
- assert.deepEqual(biometricPresentation(f.lock.snapshot(),null,false,false),{ready:false,blocked:true,nativeCover:false});
+ assert.deepEqual(biometricPresentation(f.lock.snapshot(),'a',false,false),{ready:true,blocked:false,nativeCover:false,inlineCover:false});
+ assert.deepEqual(biometricPresentation(f.lock.snapshot(),null,false,false),{ready:false,blocked:true,nativeCover:false,inlineCover:true});
  await f.lock.setUser(null);
- assert.deepEqual(biometricPresentation(f.lock.snapshot(),null,false,false),{ready:true,blocked:false,nativeCover:false});
+ assert.deepEqual(biometricPresentation(f.lock.snapshot(),null,false,false),{ready:true,blocked:false,nativeCover:false,inlineCover:false});
 });
 test('switching to a biometric account protects content until its preference loads, then shows a real lock',async()=>{
  let finish;
  const lock=new BiometricLock({read:()=>new Promise(resolve=>{finish=resolve;}),write:async()=>{},authenticate:async()=>true,now:Date.now});
  const loading=lock.setUser('secure');
- assert.deepEqual(biometricPresentation(lock.snapshot(),'secure',false,false),{ready:false,blocked:true,nativeCover:false});
+ assert.deepEqual(biometricPresentation(lock.snapshot(),'secure',false,false),{ready:false,blocked:true,nativeCover:false,inlineCover:true});
  finish(true);await loading;
- assert.deepEqual(biometricPresentation(lock.snapshot(),'secure',false,false),{ready:true,blocked:true,nativeCover:true});
+ assert.deepEqual(biometricPresentation(lock.snapshot(),'secure',false,false),{ready:true,blocked:true,nativeCover:true,inlineCover:true});
  await lock.unlock();
- assert.deepEqual(biometricPresentation(lock.snapshot(),'secure',false,true),{ready:true,blocked:false,nativeCover:false});
+ assert.deepEqual(biometricPresentation(lock.snapshot(),'secure',false,true),{ready:true,blocked:false,nativeCover:false,inlineCover:false});
 });
 test('cold start is locked; cancellation stays locked and retry unlocks',async()=>{
  const f=setup();await f.lock.setUser('a');assert.equal(f.lock.snapshot().locked,true);
@@ -153,4 +153,47 @@ test('a prolonged inactive interruption after successful authentication still en
  assert.equal(f.lock.snapshot().locked,true);
  f.auth(async()=>true);await f.lock.unlockAutomatically();
  assert.equal(f.calls(),2);assert.equal(f.lock.snapshot().locked,false);
+});
+
+test('short inactive/background/resume does not present or dismiss a native modal', async () => {
+ const f=setup();await f.lock.setUser('a');await f.lock.unlockAutomatically();
+ for (const phase of ['inactive','background']) {
+  f.lock.appState(phase);
+  const hidden=biometricPresentation(f.lock.snapshot(),'a',false,false);
+  assert.equal(hidden.blocked,true);
+  assert.equal(hidden.nativeCover,false);
+  assert.equal(hidden.inlineCover,true);
+ }
+ f.time(1000);f.lock.appState('active');
+ const resumed=biometricPresentation(f.lock.snapshot(),'a',false,false);
+ assert.equal(resumed.blocked,false);assert.equal(resumed.nativeCover,false);assert.equal(resumed.inlineCover,false);
+ await f.lock.unlockAutomatically();assert.equal(f.calls(),1);
+});
+
+test('long absence waits for active to present a lock, and never opens a second native cover while hidden', async () => {
+ const f=setup();await f.lock.setUser('a');await f.lock.unlockAutomatically();
+ f.lock.appState('background');f.time(31000);
+ assert.equal(biometricPresentation(f.lock.snapshot(),'a',false,false).nativeCover,false);
+ f.lock.appState('active');
+ const lock=biometricPresentation(f.lock.snapshot(),'a',false,false);
+ assert.equal(lock.blocked,true);assert.equal(lock.nativeCover,true);assert.equal(lock.inlineCover,true);
+ assert.equal(biometricPresentation(f.lock.snapshot(),'a',false,true).inlineCover,false);
+ f.lock.appState('background');
+ assert.equal(biometricPresentation(f.lock.snapshot(),'a',false,true).nativeCover,true);
+ assert.equal(biometricPresentation(f.lock.snapshot(),'a',false,false).nativeCover,false);
+});
+
+test('checking a locked account while iOS is inactive never presents a new controller', async () => {
+ const f=setup();f.lock.appState('inactive');await f.lock.setUser('a');
+ const hidden=biometricPresentation(f.lock.snapshot(),'a',false,false);
+ assert.equal(hidden.blocked,true);assert.equal(hidden.nativeCover,false);assert.equal(hidden.inlineCover,true);
+ f.lock.appState('active');
+ assert.equal(biometricPresentation(f.lock.snapshot(),'a',false,false).nativeCover,true);
+});
+
+test('Android preserves its native privacy-cover behavior', async () => {
+ const f=setup();await f.lock.setUser('a');await f.lock.unlockAutomatically();
+ f.lock.appState('background');
+ assert.deepEqual(biometricPresentation(f.lock.snapshot(),'a',false,false,false),
+   {ready:true,blocked:true,nativeCover:true,inlineCover:false});
 });

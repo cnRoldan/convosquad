@@ -34,7 +34,7 @@ export function BiometricProvider({ children }: PropsWithChildren) {
     const frame = requestAnimationFrame(() => void lock.unlockAutomatically());
     return () => cancelAnimationFrame(frame);
   }, [lock, coverPresented, state.ready, state.locked, state.hidden, state.busy, state.userId, userId]);
-  const { ready, blocked, nativeCover } = biometricPresentation(state, userId, auth.isLoading, coverPresented);
+  const { ready, blocked, nativeCover, inlineCover } = biometricPresentation(state, userId, auth.isLoading, coverPresented, Platform.OS === 'ios');
   useEffect(() => {
     if (blocked) return;
     const frame = requestAnimationFrame(() => setCoverPresented(false));
@@ -54,7 +54,7 @@ export function BiometricProvider({ children }: PropsWithChildren) {
   return <Context.Provider value={context}>
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1, opacity: blocked ? 0 : 1 }} pointerEvents={blocked ? 'none' : 'auto'} accessibilityElementsHidden={blocked} importantForAccessibility={blocked ? 'no-hide-descendants' : 'auto'}>{children}</View>
-      {!ready ? <View style={styles.transitionCover} accessibilityViewIsModal>
+      {inlineCover ? <View style={styles.transitionCover} accessibilityViewIsModal>
         <ActivityIndicator color={colors.primary} accessibilityLabel={t('Comprobando tu sesión…')} />
       </View> : null}
       <Modal visible={nativeCover} animationType="none" onShow={() => setCoverPresented(true)} onDismiss={() => setCoverPresented(false)} onRequestClose={() => undefined}>
