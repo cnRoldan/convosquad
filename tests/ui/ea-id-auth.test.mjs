@@ -2215,6 +2215,39 @@ test('club drawer keeps captain tools and private request reads out of the membe
   } finally { await f.close(); }
 });
 
+test('EA rankings hide unnamed players before assigning rank numbers', async () => {
+  const f = await fixture({clubRole:'player'});
+  const {page} = f;
+  try {
+    await page.route('**/rest/v1/rpc/read_ea_club_history', route => route.fulfill({json:{
+      eaClubId:'16306',active:true,totalMatches:3,sources:[],matches:[],callUps:[],
+      players:[
+        {player_id:'7',name:'-',matches:1,goals:77,assists:77,passes_completed:77},
+        {player_id:'8',name:' — ',matches:1,goals:88},
+        {player_id:'9',name:'',matches:1,goals:99},
+        {player_id:'1',name:'Nombre-con-guion',matches:1,goals:4,assists:1,minutes_per_goal:null,passes_completed:5},
+      ],
+      goalkeepers:[
+        {player_id:'7',name:'-',keeper_matches:3,saves:77,clean_sheets:3},
+        {player_id:'1',name:'Portero identificado',keeper_matches:2,saves:5,clean_sheets:1},
+      ],
+    }}));
+    await page.goto(origin+'/club-history?view=stats&tab=players');
+    const namedPlayer = page.getByText('Nombre-con-guion',{exact:true}).locator('../..');
+    await namedPlayer.getByText('Minutos por gol: —',{exact:true}).waitFor();
+    assert.equal(await namedPlayer.getByText('1',{exact:true}).count(),1);
+    const table = page.getByRole('table',{name:'Porterías a cero y paradas',exact:true});
+    await table.getByText('Portero identificado',{exact:true}).waitFor();
+    assert.equal(await table.getByRole('row').count(),2);
+    for(const text of ['-','77','88','99']) assert.equal(await page.getByText(text,{exact:true}).count(),0);
+    for (const metric of ['Asistentes','Pases completados']) {
+      await page.getByRole('button',{name:metric,exact:true}).click();
+      await namedPlayer.waitFor();
+      assert.equal(await page.getByText('77',{exact:true}).count(),0);
+    }
+  } finally { await f.close(); }
+});
+
 test('EA player rankings show passing accuracy and tackle totals without inventing missing values', async () => {
   const f = await fixture({ clubRole: 'player' });
   const { page } = f;

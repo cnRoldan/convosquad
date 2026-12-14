@@ -29,6 +29,11 @@ function scoreValue(raw: Score | undefined) {
   return Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
+// EA can supply a placeholder such as "-" instead of a player name.
+function hasEaPlayerName(player: { name: string | null | undefined }) {
+  return typeof player.name === 'string' && !/^[\s\p{Pd}\u2212]*$/u.test(player.name);
+}
+
 function SavedMatchRow({ match }: { match: Match }) {
   const opponent = match.opponents?.[0];
   const home = scoreValue(match.club?.score ?? match.club?.goals);
@@ -120,7 +125,8 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
   const advanced = advancedMetrics.has(metric);
   const contributionMetric = metric === 'goals' || metric === 'assists';
   const positiveOnly = contributionMetric || metric === 'expulsions';
-  const ranked = (data?.players ?? []).filter(player => {
+  const identifiedPlayers = (data?.players ?? []).filter(hasEaPlayerName);
+  const ranked = identifiedPlayers.filter(player => {
     const value = player[metric];
     if (positiveOnly) return typeof value === 'number' && Number.isFinite(value) && value > 0;
     return !advanced || Number.isFinite(value);
@@ -132,7 +138,7 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
   const formatMinutes = (value: number | null | undefined) => value == null ? '—' : numberFormat.format(value);
   const displayAccuracy = (accuracy: Player['pass_accuracy']) =>
     typeof accuracy === 'number' && Number.isFinite(accuracy) ? percentFormat.format(accuracy / 100) : '—';
-  const emptyRanking = metric === 'expulsions' && data?.players.some(player => player.expulsions === 0)
+  const emptyRanking = metric === 'expulsions' && identifiedPlayers.some(player => player.expulsions === 0)
     ? 'No hay expulsiones registradas en los partidos seleccionados.'
     : contributionMetric && data?.players.length ? 'No hay jugadores con registros en esta clasificación para los partidos seleccionados.'
       : advanced ? 'EA no devolvió datos para esta estadística en los partidos seleccionados.'
@@ -170,7 +176,7 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
           </View>
         ))}
       </Card> : null}
-      {stats && section === 'players' ? <GoalkeeperTable keepers={data.goalkeepers ?? []} /> : null}
+      {stats && section === 'players' ? <GoalkeeperTable keepers={(data.goalkeepers ?? []).filter(hasEaPlayerName)} /> : null}
       {!stats ? <Card title={t('Convocados en ConvoSquad')}><Body>{t('Según los once y suplentes de alineaciones publicadas en convocatorias finalizadas. Son registros distintos de los partidos de EA.')}</Body>
         {!data.callUps.length ? <Body>{t('Todavía no hay convocatorias finalizadas con alineación publicada en este período.')}</Body> : null}
         {data.callUps.slice(0, 50).map(player => <View key={player.player_id} style={{ gap: 5, paddingVertical: 8 }}><Text style={{ color: colors.text, fontWeight: '700' }}>{player.name ?? t('Jugador retirado')}</Text><Body>{t('{{calls}} convocatorias · {{starts}} como titular · {{bench}} como suplente', player)}</Body></View>)}
