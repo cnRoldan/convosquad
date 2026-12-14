@@ -190,6 +190,7 @@ export const chronicleEditorBrief = [
   'Devuelve solo el objeto JSON. Haz un titular corto (máximo 140 caracteres) y hasta cinco observaciones breves (máximo 500 caracteres y ocho referencias por observación). El campo scope es exactamente el código de modo de todas sus filas.',
   'Ejemplo de forma, no de contenido: {"headline":"Volumen y precisión","observations":[{"scope":"friendlyMatch","text":"P1 sostuvo un volumen de pase alto.","evidenceIds":["E1"]}]}. Cambia esos valores por los de la muestra. Si no usas una referencia opcional, omítela o escribe null, nunca inventes un ID.',
   'Si una observación necesita una redacción alternativa, añade alternateText: máximo 220 caracteres, con la misma lectura y los mismos jugadores y referencias, sin las expresiones reservadas. Si el titular necesita alternativa, usa alternateHeadline con el mismo enfoque. No inventes datos en las alternativas.',
+  'Evita nombrar jugadores en el titular: describe la lectura del equipo. Si una observación lleva varios alias, confirma uno por uno que su fila aparece en evidenceIds de esa misma observación; una cita en otra observación no cuenta.',
   'Antes de responder, comprueba: ningún alias sin su fila, ningún dato de otro modo, ninguna cifra de anotación en la prosa. Si una comparación no es verificable, no la incluyas. No inventes nombres.',
 ].join('\n');
 
@@ -235,7 +236,7 @@ const scopePrefix = {
   playoffMatch: /^\s*playoffs\s+ea\s*:\s*/iu,
 } as const;
 
-function checkDraft(input: unknown, evidence: Evidence[]): { headline: string; observations: CheckedObservation[] } {
+function checkDraft(input: unknown, evidence: Evidence[]): { headline: string; observations: CheckedObservation[]; attributionRecovered: boolean } {
   if (!input || typeof input !== 'object') throw new ChronicleValidationError('shape');
   const { headline: proposedHeadline, alternateHeadline, observations } = input as Partial<ChronicleDraft>;
   const evidenceById = new Map(evidence.map(x => [x.id, x]));
@@ -259,7 +260,9 @@ function checkDraft(input: unknown, evidence: Evidence[]): { headline: string; o
       return alternative;
     }
   };
-  const headline = proseOrAlternative(proposedHeadline, alternateHeadline, 'headline', 140);
+  let headline = proseOrAlternative(proposedHeadline, alternateHeadline, 'headline', 140);
+  let dropped = 0;
+  let attributionRecovered = false;
   const citedPlayers = new Set<string>();
   const checked: CheckedObservation[] = [];
   for (const row of observations) {
@@ -268,14 +271,13 @@ function checkDraft(input: unknown, evidence: Evidence[]): { headline: string; o
     }
     const primary = row.text.replace(scopePrefix[row.scope], '');
     if (!readable(primary, 500)) throw new ChronicleValidationError('shape');
-    const text = proseOrAlternative(primary, row.alternateText, 'observation', 220);
+    let text = proseOrAlternative(primary, row.alternateText, 'observation', 220);
     const rowPlayers = new Set<string>();
     for (const id of row.evidenceIds) {
       const source = evidenceById.get(id);
       if (!source || source.scope !== row.scope) throw new ChronicleValidationError('evidence');
-      if (!source.historicalOnly) { rowPlayers.add(source.player); citedPlayers.add(source.player); }
+      if (!source.historicalOnly) rowPlayers.add(source.player);
     }
-    if (!mentionsAreCited(text, rowPlayers)) throw new ChronicleValidationError('attribution');
     let comparison: HistoricalComparison | undefined;
     const historicalRefs = [...new Set(row.evidenceIds.filter(id => evidenceById.get(id)?.historicalOnly))];
     if (historicalRefs.length || row.historyRef != null || row.currentRef != null || row.comparisonMetric != null) {
@@ -302,13 +304,36 @@ function checkDraft(input: unknown, evidence: Evidence[]): { headline: string; o
       for (const slice of slices) evidenceIds.add(slice.id);
       goalFact = { player: source.player, total: slices.reduce((sum, x) => sum + x.current.goals.total!, 0) };
     }
+    if (!mentionsAreCited(text, rowPlayers)) {
+      // Never infer or append citations. Prefer a separately validated rephrasing,
+      // otherwise discard the whole observation, not just the uncited name.
+      const alternative = row.alternateText;
+      let safeAlternative = false;
+      if (text === primary && readable(alternative, 220) && mentionsAreCited(alternative, rowPlayers)) {
+        try { checkProse(alternative, 'observation'); safeAlternative = true; }
+        catch (error) { if (!(error instanceof ChronicleValidationError)) throw error; }
+      }
+      if (!safeAlternative || typeof alternative !== 'string') { dropped++; continue; }
+      text = alternative;
+      attributionRecovered = true;
+    }
+    for (const player of rowPlayers) citedPlayers.add(player);
     checked.push({scope:row.scope, text:text.trim(), evidenceIds:[...evidenceIds], goalFact, comparison});
   }
-  if (!mentionsAreCited(headline, citedPlayers)) throw new ChronicleValidationError('attribution');
+  const hasFriendlyEvidence = evidence.some(row => row.scope === 'friendlyMatch' && !row.historicalOnly);
+  const canSalvage = checked.length >= 2 && (!hasFriendlyEvidence || checked.some(row => row.scope === 'friendlyMatch'));
+  if (dropped > 1 || (dropped && !canSalvage)) throw new ChronicleValidationError('attribution');
+  if (dropped) attributionRecovered = true;
+  if (!mentionsAreCited(headline, citedPlayers)) {
+    if (!canSalvage) throw new ChronicleValidationError('attribution');
+    // Replacing a headline with a factual-neutral heading makes no new claims.
+    headline = 'Lectura de la convocatoria';
+    attributionRecovered = true;
+  }
   // A last line of defense: even if the model orders its observations differently,
   // lead with the arranged friendlies. Never merge scopes when rendering.
   checked.sort((a,b) => Number(b.scope === 'friendlyMatch') - Number(a.scope === 'friendlyMatch'));
-  return { headline, observations: checked };
+  return { headline, observations: checked, attributionRecovered };
 }
 
 export async function requestChronicleDraft(session: Session, now: number, writeWithModel: (input: ChronicleRequest) => Promise<unknown>) {
@@ -323,7 +348,7 @@ export async function requestChronicleDraft(session: Session, now: number, write
     const label = metric === 'passing' ? 'pases completados' : 'entradas ganadas';
     return ` Comparación histórica (${label}): ${display(current)}, ${recent.made} de ${recent.attempts} en los partidos revisados; ${display(historical)}, ${prior.made} de ${prior.attempts} en ${prior.measuredSessions} convocatorias anteriores.`;
   };
-  return { state: 'draft', jobKey: prepared.jobKey, draft: {
+  return { state: 'draft', jobKey: prepared.jobKey, ...(draft.attributionRecovered ? { attributionRecovered: true } : {}), draft: {
     headline: names(draft.headline),
     observations: draft.observations.map(({scope, text, evidenceIds, goalFact, comparison}) => ({
       text: `${chronicleScopeLabels[scope]}: ${names(text)}${goalFact

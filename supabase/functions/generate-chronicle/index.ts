@@ -23,9 +23,10 @@ Deno.serve(async request => {
   const write = workersAiChronicle({mode,accountId,token});
   let state: 'draft'|'quota'|'failed' = 'failed';
   let draft: unknown = null;
+  let attributionRecovered = false;
   try {
     const result = await requestChronicleDraft(job.data.session, Date.now(), write);
-    if (result.state === 'draft') { state = 'draft'; draft = result.draft; }
+    if (result.state === 'draft') { state = 'draft'; draft = result.draft; attributionRecovered = result.attributionRecovered === true; }
   } catch (e) {
     if (e instanceof ChronicleProviderError && e.kind === 'quota') state = 'quota';
     // Never log prompts, reports, player names, or job identifiers.
@@ -39,5 +40,6 @@ Deno.serve(async request => {
   }
   const done = await database.rpc('finish_chronicle_ai', {p_token:job.data.token,p_state:state,p_draft:draft});
   if (done.error) return Response.json({state:'save_failed'},{status:503});
+  if (done.data && attributionRecovered) console.info('chronicle_attribution_recovered');
   return Response.json({state:done.data ? state : 'superseded'});
 });

@@ -318,3 +318,46 @@ test('same response can supply clean wording, but never bypass evidence or attri
   ]) await assert.rejects(requestChronicleDraft(twoPlayers,due,async()=>({...response,observations:[{...row,...changes}]})),err=>err.kind===kind);
   await assert.rejects(requestChronicleDraft(twoPlayers,due,async()=>({...response,alternateHeadline:'El juego de P2'})),err=>err.kind==='attribution');
 });
+
+test('one uncited observation does not lose two grounded observations or become a claim', async () => {
+  const valid = {scope:'leagueMatch',text:'P1 completó 12 de 17 pases.',evidenceIds:['E1']};
+  const valid2 = {scope:'leagueMatch',text:'P2 completó 9 de 10 pases.',evidenceIds:['E2']};
+  const invalid = {...valid,text:'P3 dirigió las transiciones.'};
+  let calls = 0;
+  const report = await requestChronicleDraft(twoPlayers,due,async()=>{
+    calls++;
+    return {headline:'El peso de P3',observations:[valid,invalid,valid2]};
+  });
+  assert.equal(calls,1);
+  assert.equal(report.state,'draft');
+  assert.equal(report.attributionRecovered,true);
+  assert.equal(report.draft.headline,'Lectura de la convocatoria');
+  assert.deepEqual(report.draft.observations.map(o=>o.evidenceIds),[['E1'],['E2']]);
+  assert.doesNotMatch(JSON.stringify(report.draft),/P3|transiciones/);
+  for (const rows of [[invalid,valid],[invalid,valid,invalid,valid2]]) {
+    await assert.rejects(requestChronicleDraft(twoPlayers,due,async()=>({headline:'Circulación',observations:rows})),e=>e.kind==='attribution');
+  }
+  await assert.rejects(requestChronicleDraft(twoPlayers,due,async()=>({
+    headline:'Circulación',observations:[valid,{...invalid,goalEvidenceId:'E99'},valid2],
+  })),e=>e.kind==='goals');
+});
+
+test('same-row alternate wording can recover attribution without adding a citation', async () => {
+  const row = {scope:'leagueMatch',text:'P2 sostuvo la circulación.',alternateText:'P1 completó 12 de 17 pases.',evidenceIds:['E1']};
+  const report = await requestChronicleDraft(twoPlayers,due,async()=>({headline:'Circulación',observations:[row]}));
+  assert.equal(report.attributionRecovered,true);
+  assert.deepEqual(report.draft.observations,[{text:'Liga EA: Dani completó 12 de 17 pases.',evidenceIds:['E1']}]);
+  await assert.rejects(requestChronicleDraft(twoPlayers,due,async()=>({
+    headline:'Circulación',observations:[{...row,alternateText:'P1 probó tiros a puerta.'}],
+  })),e=>e.kind==='attribution');
+});
+
+test('dropping an uncited friendly observation cannot replace the main story with Liga EA', async () => {
+  const fixture = {...twoPlayers,current:[...twoPlayers.current,{...current,matchId:'a-friendly',scope:'friendlyMatch'}]};
+  await assert.rejects(requestChronicleDraft(fixture,due,async({evidence})=>({
+    headline:'Circulación',observations:[
+      {scope:'friendlyMatch',text:'P9 sostuvo la circulación.',evidenceIds:[evidence.find(x=>x.scope==='friendlyMatch').id]},
+      ...evidence.filter(x=>x.scope==='leagueMatch').map(x=>({scope:x.scope,text:x.player+' intervino en la circulación.',evidenceIds:[x.id]})),
+    ],
+  })),e=>e.kind==='attribution');
+});
