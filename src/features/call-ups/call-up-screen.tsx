@@ -112,6 +112,16 @@ export function CallUpScreen({ historicalRoute = false }: { historicalRoute?: bo
   const players = useMemo(() => currentPending && (currentPending.saving || currentPending.source === snapshots.data) ? sourcePlayers.map(player => player.id === currentPending.id ? { ...player, availability: currentPending.availability } : player) : sourcePlayers, [sourcePlayers, currentPending, snapshots.data]);
   const { reload: reloadCalls } = calls; const { reload: reloadSnapshots } = snapshots; const { reload: reloadContacts } = contacts;
   const refresh = useCallback(() => { reloadCalls(); reloadSnapshots(); reloadContacts(); setAidsRevision(value => value + 1); }, [reloadCalls, reloadSnapshots, reloadContacts]);
+  const [manualRefresh, setManualRefresh] = useState(false);
+  const isRefreshing = calls.isLoading || snapshots.isLoading || contacts.isLoading;
+  const refreshManually = useCallback(() => {
+    setManualRefresh(true);
+    refresh();
+  }, [refresh]);
+  if (manualRefresh && !isRefreshing) setManualRefresh(false);
+  // Background reads keep the same-scope snapshot mounted. Only show an in-flow
+  // loader when entering a call-up whose data has not arrived yet.
+  const loadingFirstSnapshot = !call && ((calls.isLoading && !calls.data) || (snapshots.isLoading && !snapshots.data));
   function handleDeleted(deletedId: string) {
     setDeletedCallIds(ids => [...ids, deletedId]);
     returnToCurrent();
@@ -175,7 +185,7 @@ export function CallUpScreen({ historicalRoute = false }: { historicalRoute?: bo
     } catch { setNotice('No se pudo abrir Tu 11. Inténtalo de nuevo.'); }
     finally { setOpeningLineup(false); }
   }
-  return <Screen compact fill={!historical && !call && !calls.isLoading && !snapshots.isLoading && !calls.error && !snapshots.error} headerShown={historical} footer={availabilityFooter} onRefresh={enabled ? refresh : undefined} refreshing={calls.isLoading || snapshots.isLoading || contacts.isLoading}>
+  return <Screen compact fill={!historical && !call && !loadingFirstSnapshot && !calls.error && !snapshots.error} headerShown={historical} footer={availabilityFooter} onRefresh={enabled ? refreshManually : undefined} refreshing={manualRefresh && isRefreshing}>
     {confirmVote ? <ConfirmDialog visible title={t("Cambiar voto")} dialogName={t("Cambiar voto")}
       description={t("Si confirmas, tu voto cambiará a «{{v0}}» y ya no podrás marcarte como Disponible en esta convocatoria.", { v0: t(availabilityLabels[confirmVote.to]) })}
       disabled={snapshots.isLoading || remaining > 0}
@@ -193,7 +203,7 @@ export function CallUpScreen({ historicalRoute = false }: { historicalRoute?: bo
         {call ? <IconButton icon="info" label={t("Información de la convocatoria")} onPress={() => setShowInfo(true)} /> : null}
       </View>} />
     {!historical && availableCalls && availableCalls.length > 1 ? <Options value={callId ?? ''} options={availableCalls.map(row => ({ value: row.id, label: `${formatCallUpStart(row.starts_at, row.timezone)} · ${t(callUpStatusLabel(row, clock))}` }))} onChange={value => { setSelection({ scope: selectionScope, id: value }); setResponseMessage(null); setLateVote(null); setNotice(''); }} /> : null}
-    {calls.isLoading || snapshots.isLoading ? <Body>{t("Cargando convocatoria…")}</Body> : null}
+    {loadingFirstSnapshot ? <Body>{t("Cargando convocatoria…")}</Body> : null}
     {calls.error || snapshots.error ? <><Message error>{calls.error ?? snapshots.error}</Message><Button label={t("Reintentar")} onPress={refresh} /></> : null}
     {responseFeedback && !availabilityFooter ? <Message error={responseFeedback.error}>{responseFeedback.text}</Message> : null}
     {notice ? <Message>{notice}</Message> : null}
@@ -217,7 +227,7 @@ export function CallUpScreen({ historicalRoute = false }: { historicalRoute?: bo
         aids={<AidsSection key={responseScope} callUpId={call.id} revision={aidsRevision} editable={!historical && admin && (call.status === 'open' || call.status === 'draft')} />} />}
       {isDemo ? <Body>{t("Convocatoria simulada · los cambios no se guardan.")}</Body> : null}
       <CallUpInfoDialog call={call} creator={snapshots.data?.creator ?? null} visible={showInfo} onClose={() => setShowInfo(false)} />
-    </>  : !calls.isLoading && !snapshots.isLoading && !calls.error && !snapshots.error ? <View style={!historical ? styles.emptyState : undefined}>
+    </>  : !loadingFirstSnapshot && !calls.error && !snapshots.error ? <View style={!historical ? styles.emptyState : undefined}>
       {!historical && admin && availableCalls?.length === 0 ? <Pressable accessibilityRole="button" accessibilityLabel={t("Crear convocatoria")} onPress={() => router.push('/create-call-up')} style={styles.create}>
         <Text style={styles.createLabel}>{t("Crear convocatoria")}</Text>
       </Pressable> : null}

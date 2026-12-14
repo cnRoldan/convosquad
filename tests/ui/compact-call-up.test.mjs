@@ -212,6 +212,10 @@ async function fixture({ width = 390, role = 'player', empty = false, status = '
     else if (endpoint === 'club_trial_contacts') { assert.equal(role, 'admin'); assert.equal(url.searchParams.get('club_id'), `eq.${clubId}`); result = []; }
     else if (endpoint === 'club_trials' || endpoint === 'notification_preferences' || endpoint === 'join_requests') result = [];
     else { unexpected.push(endpoint); return route.abort(); }
+    if (data.holdBackgroundReads && (endpoint === 'call_up_players' || endpoint === 'call_up_aids')) {
+      if (endpoint === 'call_up_players') data.backgroundSnapshotHeld = true;
+      await data.holdBackgroundReads;
+    }
     await route.fulfill({ json: result });
     if (data.snapshotReads >= (status === 'open' ? 3 : 2)) initialReloadComplete();
   });
@@ -313,6 +317,39 @@ test('Realtime actualiza contadores y retira una respuesta del filtro Pendientes
     assert.equal(await f.page.getByRole('button', { name: 'Disponibles: 7. Filtrar convocatoria', exact: true }).count(), 1);
     assert.equal(await f.page.getByRole('button', { name: 'CENTRALES (4)', exact: true }).count(), 0);
   } finally { await f.close(); }
+});
+
+test('a Realtime refresh keeps the current call-up in place while the server is slow', async () => {
+  const f = await fixture();
+  const { page, data } = f;
+  let release;
+  try {
+    const row = page.getByTestId('call-up-player-snapshot-0');
+    await row.waitFor();
+    const aidsPanel = page.getByRole('button', { name: 'AYUDAS (1)', exact: true });
+    if (await aidsPanel.getAttribute('aria-expanded') === 'false') await aidsPanel.click();
+    const aid = page.getByText('1. Ayuda fuera del total', { exact: true });
+    await aid.waitFor();
+    const before = await row.boundingBox();
+    const aidBefore = await aid.boundingBox();
+    assert.ok(before && aidBefore);
+    data.holdBackgroundReads = new Promise(resolve => { release = resolve; });
+    f.emit(7,'available');
+    const end = Date.now()+5000;
+    while (!data.backgroundSnapshotHeld && Date.now()<end) await new Promise(resolve => setTimeout(resolve,25));
+    assert.equal(data.backgroundSnapshotHeld,true,'wait for the actual Realtime-triggered request');
+    await page.getByRole('button', { name: 'Disponible para Jugador_4', exact: true, disabled: true }).waitFor();
+    const during = await row.boundingBox();
+    const aidDuring = await aid.boundingBox();
+    assert.ok(during && aidDuring);
+    assert.ok(Math.abs(during.y - before.y) < 1, `the roster moved from ${before.y}px to ${during.y}px`);
+    assert.ok(Math.abs((aidDuring.y - during.y) - (aidBefore.y - before.y)) < 1, 'expanded aids did not move relative to the roster');
+    assert.equal(await page.getByText('Cargando convocatoria…',{exact:true}).count(),0);
+    assert.equal(await page.getByText('Cargando ayudas…',{exact:true}).count(),0);
+    assert.equal(await page.getByRole('button',{name:'Disponibles: 6. Filtrar convocatoria',exact:true}).count(),1);
+    release();
+    await page.getByRole('button',{name:'Disponibles: 7. Filtrar convocatoria',exact:true}).waitFor();
+  } finally { release?.(); await f.close(); }
 });
 
 test('players have a published-poster link and no captain editor button',async()=>{

@@ -26,9 +26,10 @@ export function AidsSection({ callUpId, editable, revision = 0 }: { callUpId: st
   const result = useResource(`aids:${session?.user.id}:${clubId}:${callUpId}`, load, Boolean(session && clubId) && !isDemo);
   const admin = currentMembership?.role === 'admin';
   const loadContacts = useCallback(() => listCallUpContacts(callUpId), [callUpId]);
-  const contacts = useResource(`aid-contacts:${session?.user.id}:${callUpId}:${revision}`, loadContacts, Boolean(session && clubId && admin && !isDemo));
+  const contacts = useResource(`aid-contacts:${session?.user.id}:${clubId}:${callUpId}`, loadContacts, Boolean(session && clubId && admin && !isDemo));
   const { reload } = result;
-  useEffect(() => { if (revision) reload(); }, [revision, reload]);
+  const { reload: reloadContacts } = contacts;
+  useEffect(() => { if (revision) { reload(); reloadContacts(); } }, [revision, reload, reloadContacts]);
   const [text, setText] = useState(''); const [busy, setBusy] = useState(false); const [message, setMessage] = useState('');
   const [phone, setPhone] = useState('');
   const [expanded, setExpanded] = useState(false);
@@ -53,12 +54,12 @@ export function AidsSection({ callUpId, editable, revision = 0 }: { callUpId: st
     if (ids) void mutate(() => reorderAids(callUpId, ids));
   }
   return <CompactPanel title={t("AYUDAS ({{v0}})", { v0: result.data?.length ?? 0 })} expanded={expanded} onToggle={() => setExpanded(value => !value)} subtle>
-    {result.isLoading ? <Body>{t("Cargando ayudas…")}</Body> : null}
+    {result.isLoading && !result.data ? <Body>{t("Cargando ayudas…")}</Body> : null}
     {result.error ? <><Message error>{result.error}</Message><Button label={t("Reintentar ayudas")} onPress={result.reload} /></> : null}
     {admin && contacts.error ? <Message error>{t("No se pudieron cargar los teléfonos privados. Reintenta antes de editar las ayudas.")}</Message> : null}
     {message ? <Message error>{message}</Message> : null}
     {result.data?.map((aid, index) => <AidRow key={`${aid.id}:${aid.body}:${contacts.data?.find(contact => contact.aid_id === aid.id)?.phone ?? ''}`} aid={aid} phone={contacts.data?.find(contact => contact.aid_id === aid.id)?.phone ?? ''} captain={admin} ordinal={index + 1} editable={editable} disabled={busy || isDemo || result.isLoading || (admin && (contacts.isLoading || Boolean(contacts.error)))} first={index === 0} last={index === (result.data?.length ?? 0) - 1} save={(body, phoneValue) => save(body, phoneValue, aid.id)} remove={() => setDeleting(aid.id)} move={direction => move(aid.id, direction)} />)}
-    {!result.isLoading && !result.error && !result.data?.length ? <Body>{t("Esta convocatoria no tiene ayudas.")}</Body> : null}
+    {!result.error && (result.data?.length === 0 || (!result.isLoading && !result.data)) ? <Body>{t("Esta convocatoria no tiene ayudas.")}</Body> : null}
     {editable ? <View style={{ gap: 12 }}><Field label={t("Nueva ayuda")} value={text} onChangeText={setText} maxLength={500} multiline editable={!busy} /><PrivatePhoneField label={t("Teléfono de la ayuda (solo capitanes, opcional)")} value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={30} editable={!busy} /><Button label={t("Añadir ayuda")} disabled={busy || isDemo || result.isLoading || Boolean(result.error)} onPress={() => save(text, phone)} /></View> : null}
     <ConfirmDialog visible={Boolean(deleting)} title={t("Eliminar anotación")} description={t("Se eliminará únicamente esta ayuda de la convocatoria seleccionada.")} busy={busy} onCancel={() => setDeleting(null)} onConfirm={() => { if (deleting) void mutate(() => deleteAid(deleting, callUpId)); }} />
   </CompactPanel>;
