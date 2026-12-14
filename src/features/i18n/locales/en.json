@@ -1,4 +1,9 @@
 {
+  "Tú": "You",
+  "La alineación cambió en otra sesión. Recarga antes de continuar.": "The lineup changed in another session. Reload before continuing.",
+  "Recargar alineación": "Reload lineup",
+  "Si recargas, se perderán los cambios sin guardar.": "If you reload, your unsaved changes will be lost.",
+  "Descartar y recargar": "Discard and reload",
   "Analista": "Analyst",
   "Chat": "Chat",
   "En desarrollo": "In development",

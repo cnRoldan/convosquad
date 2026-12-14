@@ -1,4 +1,9 @@
 {
+  "Tú": "Du",
+  "La alineación cambió en otra sesión. Recarga antes de continuar.": "Die Aufstellung wurde in einer anderen Sitzung geändert. Lade sie neu, bevor du fortfährst.",
+  "Recargar alineación": "Aufstellung neu laden",
+  "Si recargas, se perderán los cambios sin guardar.": "Beim Neuladen gehen ungespeicherte Änderungen verloren.",
+  "Descartar y recargar": "Verwerfen und neu laden",
   "Analista": "Analyst",
   "Chat": "Chat",
   "En desarrollo": "In Entwicklung",

@@ -54,6 +54,12 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
   const positions = posterExample ? [[.5,.9],[.25,.72],[.5,.72],[.75,.72],[.16,.45],[.5,.56],[.34,.34],[.66,.34],[.84,.45],[.36,.15],[.64,.15]] : [[.5,.9],[.2,.72],[.4,.72],[.6,.72],[.8,.72],[.2,.43],[.4,.43],[.6,.43],[.8,.43],[.36,.15],[.64,.15]];
   let document = { formation: posterExample ? '3-5-2' : '4-4-2', slots: positions.map(([x,y], id) => ({ id, x, y, playerId: id < lineupPlayers ? roster[id].id : null })), bench: [roster[11].id], ...(benchSelection?{excludedIds:[roster[13].id,roster[14].id]}:{}) };
   let draft = null;
+  let previousDraft = null, staleDraftReads = 0, failDraftReads = 0;
+  let draftReads = 0, concurrentWrite = false;
+  function refreshLineup() { return page.evaluate(() => window.dispatchEvent(new Event('focus'))); }
+  function changeDraftFromAnotherCaptain() {
+    draft = { ...draft, title: 'Once de otro capitán', updatedBy: 'Otro capitán', revision: draft.revision + 1 };
+  }
   let publishedInstructions = seedInstructions ? [
     {id:uuid(120),player_id:roster[0].id,player_name:roster[0].ea_id,body:'Indicación privada para Selu',captain_name:'Capitán',published_at:past.ends_at,recipient_linked:true,recipient:userId},
     {id:uuid(121),player_id:roster[1].id,player_name:roster[1].ea_id,body:'Indicación privada para otro jugador',captain_name:'Capitán',published_at:past.ends_at,recipient_linked:true,recipient:uuid(999)},
@@ -165,6 +171,11 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
       result=publishedInstructions.filter(note=>role==='admin'||note.recipient===userId).map(({recipient:_,...note})=>note);
     } else if (endpoint === 'save_lineup_draft' || endpoint === 'save_lineup_draft_with_instructions') {
       if(endpoint==='save_lineup_draft_with_instructions')state.instructionSaves.push(body);
+      if (concurrentWrite) { concurrentWrite = false; changeDraftFromAnotherCaptain(); }
+      if (body.p_draft_id && body.p_revision !== draft?.revision) {
+        return route.fulfill({ status: 409, json: { code: '40001', message: 'Draft changed by another captain' } });
+      }
+      previousDraft = draft;
       document = body.p_document;
       draft = { id: uuid(90), ordinal: 1, title: body.p_title, document, instructions:body.p_instructions??draft?.instructions??{}, revision: (draft?.revision ?? 0) + 1, submittedAt: null, createdBy: 'Capitán', updatedBy: 'Capitán', upVotes: 0, downVotes: 0, published: false };
       result = draft;
@@ -179,7 +190,12 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
       result = { allowed: true, premium: true, activated: true, remaining: 6 };
     }
     else if (endpoint === 'read_lineup') { state.lineupReads++; assert.equal(role,'admin'); result = { document, revision: 0, inherited: false }; }
-    else if (endpoint === 'list_lineup_drafts') result = draft ? (alternateDraft ? [{...draft,id:uuid(89),title:'Otra propuesta',ordinal:1},draft] : [draft]) : [];
+    else if (endpoint === 'list_lineup_drafts') {
+      draftReads++;
+      if (failDraftReads > 0) { failDraftReads--; return route.fulfill({ status: 500, json: { message: 'Temporary read failure' } }); }
+      const row = staleDraftReads > 0 ? (staleDraftReads--, previousDraft) : draft;
+      result = row ? (alternateDraft ? [{...row,id:uuid(89),title:'Otra propuesta',ordinal:1},row] : [row]) : [];
+    }
     else if (endpoint === 'set_lineup_position_lock') { positionLocked=body.p_locked; result=positionLocked; }
     else if (endpoint === 'read_lineup_preference') result = { playerColor: '#4C000B', jerseyColor: '#B3FF61', goalkeeperColor: '#F4A83A', positionLocked };
     else if (endpoint === 'list_rating_call_ups') result = incidentWindowClosed ? [] : [past];
@@ -213,7 +229,7 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
   });
   await page.goto(`${origin}${route}${route === '/lineup' ? `?id=${nextId}` : route === '/call-up-ratings' ? `?id=${pastId}` : ''}`);
   async function close() { await context.close(); assert.deepEqual(errors, []); assert.deepEqual(unexpected, []); }
-  return { page, state, incidents, publications, close, updateAvailability };
+  return { page, state, incidents, publications, close, updateAvailability, refreshLineup, changeDraftFromAnotherCaptain, staleDrafts: n => { staleDraftReads = n; }, failDrafts: n => { failDraftReads = n; }, draftReads: () => draftReads, changeDraftDuringSave: () => { concurrentWrite = true; } };
 }
 
 for (const [label, pathname, heading, role, entry] of [
@@ -1069,5 +1085,87 @@ test('regular members do not see the incident shortcut or load the private histo
     await f.page.waitForURL('**/home');
     assert.equal(await f.page.getByRole('button',{name:'Registrar incidencia',exact:true}).count(),0);
     assert.equal(f.state.incidentReads,0);
+  } finally { await f.close(); }
+});
+
+
+const ownDraftTitle = 'Mi once';
+const collaborationConflict = 'La alineación cambió en otra sesión. Recarga antes de continuar.';
+
+async function saveOwnDraft(page, title) {
+  await page.getByRole('button', { name: 'Guardar borrador', exact: true }).click();
+  if (title) await page.getByRole('textbox', { name: 'Título del borrador', exact: true }).fill(title);
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Título del borrador', exact: true }).waitFor({ state: 'hidden' });
+}
+
+for (const readProblem of ['stale', 'failed']) test(`Forma tu 11 keeps its own saved revision when the follow-up read is ${readProblem}`, async () => {
+  const f = await fixture();
+  const { page } = f;
+  try {
+    await saveOwnDraft(page, ownDraftTitle);
+    await page.getByText('Mi once · revisión 1', { exact: true }).waitFor();
+    await page.getByRole('button', { name: '4-3-3', exact: true }).click();
+    // Let the save RPC succeed, then make its immediate list refresh stale or unavailable.
+    if (readProblem === 'stale') f.staleDrafts(2);
+    else f.failDrafts(1);
+    await saveOwnDraft(page);
+    await page.getByText('Mi once · revisión 2', { exact: true }).waitFor();
+    await page.getByRole('button', { name: '4-2-3-1', exact: true }).click();
+    const reads = f.draftReads();
+    await Promise.all([page.waitForResponse(response => response.url().endsWith('/list_lineup_drafts')), f.refreshLineup()]);
+    assert.ok(f.draftReads() > reads);
+    assert.equal(await page.getByText(collaborationConflict, { exact: true }).count(), 0);
+    await saveOwnDraft(page);
+    await page.getByText('Mi once · revisión 3', { exact: true }).waitFor();
+    assert.deepEqual(f.state.instructionSaves.map(entry => entry.p_revision), [0, 1, 2]);
+    assert.deepEqual(f.state.instructionSaves.map(entry => entry.p_document.formation), ['4-4-2', '4-3-3', '4-2-3-1']);
+  } finally { await f.close(); }
+});
+
+test('Forma tu 11 keeps unsaved edits when another captain really changed the draft', async () => {
+  const f = await fixture();
+  const { page } = f;
+  try {
+    await saveOwnDraft(page, ownDraftTitle);
+    const slot = page.getByTestId('lineup-pitch').getByRole('button', { name: /^Jugador_6, dorsal/ });
+    const slotX = () => slot.evaluate(element => element.parentElement.style.left);
+    const originalX = await slotX();
+    await page.getByRole('button', { name: '4-3-3', exact: true }).click();
+    const localX = await slotX();
+    assert.notEqual(localX, originalX);
+    f.changeDraftFromAnotherCaptain();
+    await f.refreshLineup();
+    await page.getByText(collaborationConflict, { exact: true }).waitFor({ timeout: 4000 });
+    assert.equal(await page.getByRole('button', { name: 'Guardar borrador', exact: true }).isDisabled(), true);
+    assert.equal(await slotX(), localX);
+    assert.equal(f.state.instructionSaves.length, 1);
+    await page.getByRole('button', { name: 'Recargar alineación', exact: true }).click();
+    await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await page.getByText('Tienes cambios sin guardar.', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Recargar alineación', exact: true }).click();
+    await page.getByRole('button', { name: 'Descartar y recargar', exact: true }).click();
+    await page.getByText('Once de otro capitán · revisión 2', { exact: true }).waitFor();
+    assert.equal(await slotX(), originalX);
+    assert.equal(await page.getByText(collaborationConflict, { exact: true }).count(), 0);
+  } finally { await f.close(); }
+});
+
+
+test('Forma tu 11 respects a concurrent write rejected by the server before polling sees it', async () => {
+  const f = await fixture();
+  const { page } = f;
+  try {
+    await saveOwnDraft(page, ownDraftTitle);
+    await page.getByText('Mi once · revisión 1', { exact: true }).waitFor();
+    await page.getByRole('button', { name: '4-3-3', exact: true }).click();
+    f.changeDraftDuringSave();
+    await saveOwnDraft(page);
+    await page.getByText(collaborationConflict, { exact: true }).waitFor();
+    await page.getByText('Tienes cambios sin guardar.', { exact: true }).waitFor();
+    assert.equal(f.state.instructionSaves.at(-1).p_revision, 1);
+    await page.getByRole('button', { name: 'Recargar alineación', exact: true }).click();
+    await page.getByRole('button', { name: 'Descartar y recargar', exact: true }).click();
+    await page.getByText('Once de otro capitán · revisión 2', { exact: true }).waitFor();
   } finally { await f.close(); }
 });

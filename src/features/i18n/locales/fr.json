@@ -1,4 +1,9 @@
 {
+  "Tú": "Toi",
+  "La alineación cambió en otra sesión. Recarga antes de continuar.": "La composition a changé dans une autre session. Recharge-la avant de continuer.",
+  "Recargar alineación": "Recharger la composition",
+  "Si recargas, se perderán los cambios sin guardar.": "Si tu recharges, tes modifications non enregistrées seront perdues.",
+  "Descartar y recargar": "Ignorer et recharger",
   "Analista": "Analyste",
   "Chat": "Chat",
   "En desarrollo": "En développement",

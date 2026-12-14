@@ -1,4 +1,9 @@
 {
+  "Tú": "Tu",
+  "La alineación cambió en otra sesión. Recarga antes de continuar.": "La formazione è cambiata in un’altra sessione. Ricaricala prima di continuare.",
+  "Recargar alineación": "Ricarica la formazione",
+  "Si recargas, se perderán los cambios sin guardar.": "Se ricarichi, perderai le modifiche non salvate.",
+  "Descartar y recargar": "Scarta e ricarica",
   "Analista": "Analista",
   "Chat": "Chat",
   "En desarrollo": "In sviluppo",

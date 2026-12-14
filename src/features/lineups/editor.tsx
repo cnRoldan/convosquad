@@ -14,7 +14,7 @@ import { getPerformance } from '@/features/ratings/service';
 import { useResource } from '@/hooks/use-resource';
 import { suggestPlayers } from './suggestions';
 import { lineupPositionExperience } from './service';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Platform, Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { PlayerToken } from './player-token';
 import { Body, Button, Card, Field, Screen } from '@/components/ui';
@@ -42,6 +42,13 @@ const formationPresets: { id: Preset; label: string }[] = [
   { id: '3-5-2-two-pivots', label: '3-5-2 · 2 pivotes' },
 ];
 const historyLimit = 50;
+type SavedDraft = Awaited<ReturnType<typeof saveLineupDraft>>;
+const conflictMessage = 'La alineación cambió en otra sesión. Recarga antes de continuar.';
+
+function isDraftWriteConflict(error: unknown) {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === '40001'
+    && 'message' in error && error.message === 'Draft changed by another captain';
+}
 
 export function LineupEditor({ clubId, clubName, crestPath, callId, captain, initialDraftId }: { clubId: string; clubName: string; crestPath?: string | null | undefined; callId: string; captain: boolean; initialDraftId?: string }) {
   const { session } = useAuth();
@@ -55,6 +62,7 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
   const leaveGuard = useLeaveGuard();
   const leaving = useSyncExternalStore(leaveGuard.subscribe, leaveGuard.snapshot, leaveGuard.snapshot);
   const baseline = useRef<Lineup | null>(null);
+  const refreshVersion = useRef(0);
   const [document, setDocument] = useState<Lineup | null>(null);
   const [preference, setPreference] = useState<LineupLayout | null>(null);
   const [playerColor, setPlayerColor] = useState('#B4F16C');
@@ -94,6 +102,7 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
   const [positionLocked,setPositionLocked]=useState(false);
   const [dirty,setDirty]=useState(false);
   const [conflict,setConflict]=useState(false);
+  const [confirmReload,setConfirmReload]=useState(false);
   const [sharing,setSharing]=useState(false);
   const [renderingPoster,setRenderingPoster]=useState(false);
   const [posterAssetLoaded,setPosterAssetLoaded]=useState<(asset: PosterAsset) => void>(() => () => undefined);
@@ -105,6 +114,7 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
   const savedSelectionKey = session?.user.id && captain ? `convosquad:lineup-selection:${session.user.id}:${clubId}:${callId}` : null;
   const hydratedSelection = useRef(false);
   const setActiveDraftId = useCallback((id: string | null, remember = false) => {
+    refreshVersion.current++;
     activeDraftIdRef.current = id;
     setActiveDraftIdState(id);
     if (remember && savedSelectionKey) void AsyncStorage.setItem(savedSelectionKey, id ?? 'none').catch(() => undefined);
@@ -112,6 +122,9 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
   const [draftMode,setDraftMode]=useState<'save'|'send'|'suggest'|null>(null);
   const [draftTitle,setDraftTitle]=useState('');
   const [confirmPublish,setConfirmPublish]=useState(false);
+  const showConflict = useCallback(() => {
+    setConflict(true); setDraftMode(null); setConfirmPublish(false); setMessage('');
+  }, [setConfirmPublish]);
   const [confirmDeleteDraft,setConfirmDeleteDraft]=useState(false);
   const [published,setPublished]=useState(false);
   const [captainCount,setCaptainCount]=useState(1);
@@ -144,6 +157,7 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
   }
   function cancelDraft() { if (busy) return; setDraftMode(null); leaveGuard.cancel(); }
   function change(next: Lineup, remember = true) {
+    refreshVersion.current++;
     if (remember && document) setHistory(current => [...current, document].slice(-historyLimit));
     setDocument(next);
     setDirty(true);
@@ -154,6 +168,7 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
   function undo() {
     const previous = history.at(-1);
     if (!previous) return;
+    refreshVersion.current++;
     setDocument(active ? refreshDraftAvailability(previous, candidates) : previous);
     setHistory(current => current.slice(0, -1));
     setDirty(true);
@@ -161,11 +176,14 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
     setLayoutChanged(true);
   }
   const activeDraft = drafts.find(draft => draft.id === activeDraftId) ?? null;
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (confirmedSave?: SavedDraft) => {
+    refreshVersion.current++;
     setBusy(true);
     try {
       const [data, rows] = await Promise.all([loadLineup(clubId, callId, captain), captain ? listLineupDrafts(callId) : Promise.resolve([])]);
       let requested = rows.find(draft => draft.id === activeDraftIdRef.current);
+      // The write receipt is authoritative even when the immediate read is older.
+      if (confirmedSave && (!requested || requested.revision < confirmedSave.revision)) return;
       if (!hydratedSelection.current) {
         hydratedSelection.current = true;
         if (!requested && savedSelectionKey) {
@@ -184,25 +202,27 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
       setDocument(loadedDocument); setHistory([]); setCandidates(data.candidates); setPreference(data.preference); setPlayerColor(data.playerColor); setJerseyColor(data.jerseyColor);setGoalkeeperColor(data.goalkeeperColor); setSelectedPreset(preset); setRevision(data.revision); setMessage('');
       setActive(data.active);setPositionLocked(data.positionLocked);setDirty(false);setLayoutChanged(false);setConflict(false);
       setDrafts(rows); setActiveDraftId(requested?.id ?? null);
-    } catch { setMessage('No se pudo cargar el once.'); }
+    } catch { if (!confirmedSave) setMessage('No se pudo cargar el once.'); }
     finally { setBusy(false); }
   }, [clubId, callId, captain, savedSelectionKey, setActiveDraftId, setDirty, setIncidents]);
   useEffect(() => { const timer=setTimeout(()=>void reload(),0);return ()=>clearTimeout(timer); }, [reload]);
   useEffect(() => { void listClubMembers(clubId).then(rows => setCaptainCount(rows.filter(row => row.role === 'admin' && row.is_active).length)).catch(() => undefined); }, [clubId]);
-  const refreshVersion = useRef(0);
   const refreshInBackground = useCallback(() => {
-    if (!focused || busy || dragging || adding || slot !== null || benchPlayer !== null) return;
+    if (!focused || busy || conflict || !document || dragging || adding || slot !== null || benchPlayer !== null) return;
     const version = ++refreshVersion.current;
     const selectedId = activeDraftIdRef.current;
     void Promise.all([loadLineup(clubId,callId,captain), captain ? listLineupDrafts(callId) : Promise.resolve([])]).then(([data, rows]) => {
       if (version !== refreshVersion.current || selectedId !== activeDraftIdRef.current) return;
       const selected = rows.find(draft => draft.id === selectedId);
-      setDrafts(rows); setIncidents(data.incidents); setActive(data.active); setCandidates(data.candidates);
-      const editedElsewhere = selectedId ? !selected || selected.revision !== activeDraft?.revision : data.revision !== revision;
+      const baseRevision = selectedId ? activeDraft?.revision : revision;
+      const remoteRevision = selectedId ? selected?.revision : data.revision;
+      if (baseRevision === undefined || (remoteRevision !== undefined && remoteRevision < baseRevision)) return;
+      const editedElsewhere = remoteRevision === undefined || remoteRevision > baseRevision;
       if (dirty && editedElsewhere) {
-        setConflict(true); setMessage('Otro capitán ha cambiado el once. Recarga antes de continuar.');
+        showConflict();
         return;
       }
+      setDrafts(rows); setIncidents(data.incidents); setActive(data.active); setCandidates(data.candidates);
       if (dirty || (selected && !editedElsewhere)) {
         if (data.active && (!selected?.published || dirty)) {
           const reconciled = document ? refreshDraftAvailability(document, data.candidates) : null;
@@ -219,24 +239,63 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
       setJerseyColor(data.jerseyColor); setGoalkeeperColor(data.goalkeeperColor); setPositionLocked(data.positionLocked);
       setSelectedPreset(presetFor(next,data.preference)); setLayoutChanged(false);
     }).catch(() => undefined);
-  }, [focused,busy,dragging,adding,slot,benchPlayer,clubId,callId,captain,dirty,revision,activeDraft?.revision,document,autoAdjusted,setActiveDraftId,setIncidents]);
-  useEffect(() => () => { refreshVersion.current++; }, [refreshInBackground]);
+  }, [focused,busy,conflict,dragging,adding,slot,benchPlayer,clubId,callId,captain,dirty,revision,activeDraft?.revision,document,autoAdjusted,setActiveDraftId,setIncidents,showConflict]);
+  useLayoutEffect(() => () => { refreshVersion.current++; }, [refreshInBackground]);
   useCallUpSync(`lineup:${session?.user.id}:${clubId}:${callId}`, clubId, captain && focused && Boolean(document), refreshInBackground);
   useEffect(() => {
     if (!focused) return;
     const timer = setInterval(refreshInBackground, 10000);
     return () => clearInterval(timer);
   }, [focused, refreshInBackground]);
+  function acceptSavedDraft(saved: SavedDraft, previous: LineupDraft | null) {
+    const name = typeof session?.user.user_metadata?.username === 'string' ? session.user.user_metadata.username : t('Tú');
+    const receipt: LineupDraft = {
+      createdBy: previous?.createdBy ?? name,
+      published: previous?.published ?? false,
+      publishedBy: previous?.publishedBy ?? null,
+      updatedBy: name,
+      updatedAt: new Date().toISOString(),
+      upVotes: 0, downVotes: 0, myVote: null,
+      suggestedBy: null, suggestedChanges: 0,
+      ...saved,
+    };
+    setActiveDraftId(receipt.id, true);
+    setDrafts(rows => rows.some(row => row.id === receipt.id)
+      ? rows.map(row => row.id === receipt.id ? receipt : row)
+      : [...rows, receipt]);
+    baseline.current = receipt.document; setDocument(receipt.document);
+    baselineInstructions.current = receipt.instructions ?? {}; setInstructions(baselineInstructions.current);
+    setDirty(false); setAutoAdjusted(false); setHistory([]); setLayoutChanged(false);
+  }
+  function requestReload() {
+    ratingHistory.reload();
+    if (busy) return;
+    if (dirty) setConfirmReload(true);
+    else void reload();
+  }
   function openDraft(mode: 'save' | 'send' | 'suggest') { setMessage(''); setDraftMode(mode); setDraftTitle(mode === 'send' && (!activeDraft || activeDraft.submittedAt) ? `Borrador #${drafts.length + 1}` : activeDraft?.title ?? `Borrador #${drafts.length + 1}`); }
   async function saveDraft() {
-    if (!document || !draftMode || !draftTitle.trim()) return;
+    if (!document || busy || conflict || !draftMode || !draftTitle.trim()) return;
     const mode = draftMode;
     const saveAsNew = leaving && Boolean(activeDraft?.submittedAt);
     const sendsExisting = mode === 'send' && Boolean(activeDraft && !activeDraft.submittedAt);
     if (mode === 'send' && !sendsExisting && drafts.some(draft => draft.title.trim().toLocaleLowerCase() === draftTitle.trim().toLocaleLowerCase())) { setMessage('Ya existe un borrador con ese nombre.'); return; }
+    refreshVersion.current++;
     setBusy(true);
-    try { const saved = await saveLineupDraft(callId, saveAsNew || (mode === 'send' && !sendsExisting) ? null : activeDraft, draftTitle.trim(), document, mode !== 'save', mode === 'suggest' && activeDraft ? countLineupChanges(activeDraft.document, document) : 0, instructions); setActiveDraftId(saved.id, true); setDraftMode(null); setDirty(false); await reload(); setMessage(mode === 'send' ? (sendsExisting ? 'Borrador enviado para valoración.' : 'Nuevo borrador enviado para valoración.') : mode === 'suggest' ? 'Cambios enviados a valoración.' : 'Borrador guardado.'); if (leaving) leaveGuard.proceed(); }
-    catch { setMessage('No se pudo guardar el borrador.'); }
+    try {
+      const previous = saveAsNew || (mode === 'send' && !sendsExisting) ? null : activeDraft;
+      const saved = await saveLineupDraft(callId, previous, draftTitle.trim(), document, mode !== 'save', mode === 'suggest' && activeDraft ? countLineupChanges(activeDraft.document, document) : 0, instructions);
+      acceptSavedDraft(saved, previous);
+      setDraftMode(null);
+      if (leaving) leaveGuard.proceed();
+      else {
+        await reload(saved);
+        setMessage(mode === 'send' ? (sendsExisting ? 'Borrador enviado para valoración.' : 'Nuevo borrador enviado para valoración.') : mode === 'suggest' ? 'Cambios enviados a valoración.' : 'Borrador guardado.');
+      }
+    } catch (error) {
+      if (isDraftWriteConflict(error)) { leaveGuard.cancel(); showConflict(); }
+      else setMessage('No se pudo guardar el borrador.');
+    }
     finally { setBusy(false); }
   }
   async function vote(approved: boolean) { if (!activeDraft) return; setBusy(true); try { await voteLineupDraft(activeDraft.id, approved); await reload(); } catch { setMessage('No se pudo registrar la valoración.'); } finally { setBusy(false); } }
@@ -252,7 +311,9 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
   }
   async function publishDraft() {
     if (!document || busy || conflict || !active || !canPublish(document)) return;
+    refreshVersion.current++;
     setBusy(true); setPublishError('');
+    let saved: SavedDraft | undefined;
     try {
       const latest = await loadLineup(clubId, callId, captain);
       if (!latest.active) { setActive(false); setConfirmPublish(false); return; }
@@ -262,14 +323,19 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
         setConfirmPublish(false); setMessage(t('Han cambiado los votos. Revisa el once antes de publicar.'));
         return;
       }
-      const saved = !activeDraft || dirty || autoAdjusted ? await saveLineupDraft(callId, activeDraft, activeDraft?.title ?? `Borrador #${drafts.length + 1}`, document, false, 0, instructions) : activeDraft;
-      // Preserve the new draft even if publication requires another confirmation.
-      setActiveDraftId(saved.id, true);
-      await publishLineupDraft(saved.id, activeIncidents(publishIncidents, Date.now()).map(incident => incident.id));
-      setPublished(true); setDirty(false); setConfirmPublish(false); await reload(); setMessage('Once publicado.');
+      if (!activeDraft || dirty || autoAdjusted) {
+        saved = await saveLineupDraft(callId, activeDraft, activeDraft?.title ?? `Borrador #${drafts.length + 1}`, document, false, 0, instructions);
+        // Keep the acknowledged draft even if publication needs another confirmation.
+        acceptSavedDraft(saved, activeDraft);
+      }
+      const draftToPublish = saved ?? activeDraft;
+      if (!draftToPublish) return;
+      await publishLineupDraft(draftToPublish.id, activeIncidents(publishIncidents, Date.now()).map(incident => incident.id));
+      setPublished(true); setDirty(false); setConfirmPublish(false); await reload(saved); setMessage('Once publicado.');
     } catch (error) {
-      if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P0052') {
-        await reload();
+      if (isDraftWriteConflict(error)) showConflict();
+      else if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P0052') {
+        await reload(saved);
         try {
           const fresh = await listPlayerIncidents(clubId);
           setIncidents(fresh); setPublishIncidents(lineupIncidents(document, fresh, Date.now()));
@@ -355,8 +421,9 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
     const added = { id, name: input.name, active: true, eligible: false, manual: true };
     setCandidates(current=>[...current,added]);include([...selectedIds,id],added);
   }
-  return <Screen wide scrollEnabled={!dragging} onRefresh={() => { ratingHistory.reload(); void reload(); }} refreshing={busy}>
+  return <Screen wide scrollEnabled={!dragging} onRefresh={requestReload} refreshing={busy}>
     {message ? <Body>{message}</Body> : null}
+    {conflict ? <><Body>{t(conflictMessage)}</Body><Button secondary label={t('Recargar alineación')} disabled={busy} onPress={requestReload} /></> : null}
     {autoAdjusted && activeDraft && !activeDraft.published ? <Body>{t('El borrador se ajustó a los últimos votos. Revísalo antes de publicar.')}</Body> : null}
     {busy ? <Body>Cargando…</Body> : null}
     {document ? <>
@@ -429,6 +496,7 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
           if (!instructionTarget) return;
           const text = instructionText.trim();
           if ((instructions[instructionTarget] ?? '') !== text) {
+            refreshVersion.current++;
             setInstructions(current => { const next = { ...current }; if (text) next[instructionTarget] = text; else delete next[instructionTarget]; return next; });
             setDirty(true);
           }
@@ -464,8 +532,8 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
         <Button secondary label="Cerrar" onPress={() => setColorPicker(false)} />
       </Card></View>
     </Modal>
-    <Modal transparent visible={draftMode !== null} onRequestClose={() => { if (!busy) cancelDraft(); }}><View style={{ flex: 1, justifyContent: 'center', padding: 24, backgroundColor: 'rgba(0,0,0,0.75)' }}><Card title={draftMode === 'send' ? 'Enviar para valoración' : draftMode === 'suggest' ? 'Sugerir cambios' : 'Guardar borrador'}><Body>{draftMode === 'send' ? (activeDraft && !activeDraft.submittedAt ? 'Enviarás este borrador a los capitanes para que puedan valorarlo.' : 'Crearás un borrador nuevo para que lo valoren los capitanes. El título debe ser único.') : draftMode === 'suggest' ? 'Actualizarás este borrador y avisarás a los capitanes de los cambios sugeridos.' : 'Pon un nombre para reconocer este once.'}</Body>{message ? <Body>{message}</Body> : null}<Field label="Título del borrador" value={draftTitle} onChangeText={setDraftTitle} maxLength={80} editable={!busy} /><Button label={draftMode === 'send' ? 'Enviar' : draftMode === 'suggest' ? 'Sugerir cambios' : 'Guardar'} disabled={busy || !draftTitle.trim()} onPress={() => void saveDraft()} /><Button secondary label="Cerrar" onPress={cancelDraft} /></Card></View></Modal>
-    <ConfirmDialog visible={leaving && draftMode === null} title="Tienes cambios sin guardar" description="Guarda los cambios como borrador antes de salir o descártalos." confirmLabel="Guardar borrador y salir" busy={busy} onCancel={() => leaveGuard.cancel()} onConfirm={() => {
+    <Modal transparent visible={draftMode !== null} onRequestClose={() => { if (!busy) cancelDraft(); }}><View style={{ flex: 1, justifyContent: 'center', padding: 24, backgroundColor: 'rgba(0,0,0,0.75)' }}><Card title={draftMode === 'send' ? 'Enviar para valoración' : draftMode === 'suggest' ? 'Sugerir cambios' : 'Guardar borrador'}><Body>{draftMode === 'send' ? (activeDraft && !activeDraft.submittedAt ? 'Enviarás este borrador a los capitanes para que puedan valorarlo.' : 'Crearás un borrador nuevo para que lo valoren los capitanes. El título debe ser único.') : draftMode === 'suggest' ? 'Actualizarás este borrador y avisarás a los capitanes de los cambios sugeridos.' : 'Pon un nombre para reconocer este once.'}</Body>{message ? <Body>{message}</Body> : null}<Field label="Título del borrador" value={draftTitle} onChangeText={setDraftTitle} maxLength={80} editable={!busy} /><Button label={draftMode === 'send' ? 'Enviar' : draftMode === 'suggest' ? 'Sugerir cambios' : 'Guardar'} disabled={busy || conflict || !draftTitle.trim()} onPress={() => void saveDraft()} /><Button secondary label="Cerrar" onPress={cancelDraft} /></Card></View></Modal>
+    <ConfirmDialog visible={leaving && draftMode === null} title="Tienes cambios sin guardar" description="Guarda los cambios como borrador antes de salir o descártalos." confirmLabel="Guardar borrador y salir" busy={busy} disabled={conflict} onCancel={() => leaveGuard.cancel()} onConfirm={() => {
       openDraft('save');
       if (activeDraft?.submittedAt) setDraftTitle(`Borrador #${drafts.length + 1}`);
     }}>
@@ -476,6 +544,7 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
       {currentPublishIncidents.length ? <Button secondary label="Consultar incidencias de jugadores" disabled={busy} onPress={() => setShowIncidents(true)} /> : null}
       {publishError ? <Body>{t(publishError)}</Body> : null}
     </ConfirmDialog>
+    <ConfirmDialog visible={confirmReload} title={t('Recargar alineación')} description={t('Si recargas, se perderán los cambios sin guardar.')} confirmLabel={t('Descartar y recargar')} onCancel={() => setConfirmReload(false)} onConfirm={() => { setConfirmReload(false); void reload(); }} />
     <ConfirmDialog visible={confirmDeleteDraft} title="Eliminar borrador" description={`Se eliminarán ${activeDraft?.title ?? 'este borrador'} y sus valoraciones. El once publicado no cambiará.`} confirmLabel="Eliminar borrador" busy={busy} onCancel={() => setConfirmDeleteDraft(false)} onConfirm={() => void removeDraft()} />
     <Modal transparent visible={published} onRequestClose={() => setPublished(false)}><View style={{ flex: 1, justifyContent: 'center', padding: 24, backgroundColor: 'rgba(0,0,0,0.75)' }}><Card title="🎉 Once publicado"><Body>La alineación ya es oficial para el equipo.</Body><Button label={sharing ? 'Generando imagen…' : 'Generar imagen'} disabled={sharing} onPress={() => void shareImage()} /><Button secondary label="Cerrar" onPress={() => setPublished(false)} /></Card></View></Modal>
   </Screen>;

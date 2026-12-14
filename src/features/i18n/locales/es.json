@@ -1,4 +1,9 @@
 {
+  "Tú": "Tú",
+  "La alineación cambió en otra sesión. Recarga antes de continuar.": "La alineación cambió en otra sesión. Recarga antes de continuar.",
+  "Recargar alineación": "Recargar alineación",
+  "Si recargas, se perderán los cambios sin guardar.": "Si recargas, se perderán los cambios sin guardar.",
+  "Descartar y recargar": "Descartar y recargar",
   "Analista": "Analista",
   "Chat": "Chat",
   "En desarrollo": "En desarrollo",
