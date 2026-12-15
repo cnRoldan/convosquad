@@ -236,7 +236,7 @@ const scopePrefix = {
   playoffMatch: /^\s*playoffs\s+ea\s*:\s*/iu,
 } as const;
 
-function checkDraft(input: unknown, evidence: Evidence[]): { headline: string; observations: CheckedObservation[]; attributionRecovered: boolean } {
+function checkDraft(input: unknown, evidence: Evidence[]): { headline: string; observations: CheckedObservation[]; attributionRecovered: boolean; scoringRecovered: boolean } {
   if (!input || typeof input !== 'object') throw new ChronicleValidationError('shape');
   const { headline: proposedHeadline, alternateHeadline, observations } = input as Partial<ChronicleDraft>;
   const evidenceById = new Map(evidence.map(x => [x.id, x]));
@@ -261,7 +261,9 @@ function checkDraft(input: unknown, evidence: Evidence[]): { headline: string; o
     }
   };
   let headline = proseOrAlternative(proposedHeadline, alternateHeadline, 'headline', 140);
-  let dropped = 0;
+  let attributionDropped = 0;
+  let scoringDropped = 0;
+  let scoringError: ChronicleValidationError | undefined;
   let attributionRecovered = false;
   const citedPlayers = new Set<string>();
   const checked: CheckedObservation[] = [];
@@ -271,7 +273,13 @@ function checkDraft(input: unknown, evidence: Evidence[]): { headline: string; o
     }
     const primary = row.text.replace(scopePrefix[row.scope], '');
     if (!readable(primary, 500)) throw new ChronicleValidationError('shape');
-    let text = proseOrAlternative(primary, row.alternateText, 'observation', 220);
+    let text: string | null = null;
+    try {
+      text = proseOrAlternative(primary, row.alternateText, 'observation', 220);
+    } catch (error) {
+      if (!(error instanceof ChronicleValidationError) || error.prose?.rule !== 'scoring') throw error;
+      scoringError ??= error;
+    }
     const rowPlayers = new Set<string>();
     for (const id of row.evidenceIds) {
       const source = evidenceById.get(id);
@@ -304,6 +312,9 @@ function checkDraft(input: unknown, evidence: Evidence[]): { headline: string; o
       for (const slice of slices) evidenceIds.add(slice.id);
       goalFact = { player: source.player, total: slices.reduce((sum, x) => sum + x.current.goals.total!, 0) };
     }
+    // Do not suppress a bad structured citation, history, or goal reference even
+    // when the observation itself will not be rendered.
+    if (text === null) { scoringDropped++; continue; }
     if (!mentionsAreCited(text, rowPlayers)) {
       // Never infer or append citations. Prefer a separately validated rephrasing,
       // otherwise discard the whole observation, not just the uncited name.
@@ -313,7 +324,7 @@ function checkDraft(input: unknown, evidence: Evidence[]): { headline: string; o
         try { checkProse(alternative, 'observation'); safeAlternative = true; }
         catch (error) { if (!(error instanceof ChronicleValidationError)) throw error; }
       }
-      if (!safeAlternative || typeof alternative !== 'string') { dropped++; continue; }
+      if (!safeAlternative || typeof alternative !== 'string') { attributionDropped++; continue; }
       text = alternative;
       attributionRecovered = true;
     }
@@ -322,8 +333,9 @@ function checkDraft(input: unknown, evidence: Evidence[]): { headline: string; o
   }
   const hasFriendlyEvidence = evidence.some(row => row.scope === 'friendlyMatch' && !row.historicalOnly);
   const canSalvage = checked.length >= 2 && (!hasFriendlyEvidence || checked.some(row => row.scope === 'friendlyMatch'));
-  if (dropped > 1 || (dropped && !canSalvage)) throw new ChronicleValidationError('attribution');
-  if (dropped) attributionRecovered = true;
+  const dropped = attributionDropped + scoringDropped;
+  if (dropped > 1 || (dropped && !canSalvage)) throw scoringError ?? new ChronicleValidationError('attribution');
+  if (attributionDropped) attributionRecovered = true;
   if (!mentionsAreCited(headline, citedPlayers)) {
     if (!canSalvage) throw new ChronicleValidationError('attribution');
     // Replacing a headline with a factual-neutral heading makes no new claims.
@@ -333,7 +345,7 @@ function checkDraft(input: unknown, evidence: Evidence[]): { headline: string; o
   // A last line of defense: even if the model orders its observations differently,
   // lead with the arranged friendlies. Never merge scopes when rendering.
   checked.sort((a,b) => Number(b.scope === 'friendlyMatch') - Number(a.scope === 'friendlyMatch'));
-  return { headline, observations: checked, attributionRecovered };
+  return { headline, observations: checked, attributionRecovered, scoringRecovered: scoringDropped === 1 };
 }
 
 export async function requestChronicleDraft(session: Session, now: number, writeWithModel: (input: ChronicleRequest) => Promise<unknown>) {
@@ -348,7 +360,7 @@ export async function requestChronicleDraft(session: Session, now: number, write
     const label = metric === 'passing' ? 'pases completados' : 'entradas ganadas';
     return ` Comparación histórica (${label}): ${display(current)}, ${recent.made} de ${recent.attempts} en los partidos revisados; ${display(historical)}, ${prior.made} de ${prior.attempts} en ${prior.measuredSessions} convocatorias anteriores.`;
   };
-  return { state: 'draft', jobKey: prepared.jobKey, ...(draft.attributionRecovered ? { attributionRecovered: true } : {}), draft: {
+  return { state: 'draft', jobKey: prepared.jobKey, ...(draft.attributionRecovered ? { attributionRecovered: true } : {}), ...(draft.scoringRecovered ? { scoringRecovered: true } : {}), draft: {
     headline: names(draft.headline),
     observations: draft.observations.map(({scope, text, evidenceIds, goalFact, comparison}) => ({
       text: `${chronicleScopeLabels[scope]}: ${names(text)}${goalFact

@@ -361,3 +361,43 @@ test('dropping an uncited friendly observation cannot replace the main story wit
     ],
   })),e=>e.kind==='attribution');
 });
+
+test('omits one unsafe scoring observation, without a second model call or leaked text', async () => {
+  const valid = {scope:'leagueMatch',text:'P1 sostuvo la salida de balón.',evidenceIds:['E1']};
+  const valid2 = {scope:'leagueMatch',text:'P2 dio continuidad a la posesión.',evidenceIds:['E2']};
+  const blocked = {...valid,text:'P1 marcó 99 goles y dominó.'};
+  let calls = 0;
+  const report = await requestChronicleDraft(twoPlayers,due,async()=>{
+    calls++;
+    return {headline:'El peso de la circulación',observations:[valid,blocked,valid2]};
+  });
+  assert.equal(calls,1);
+  assert.equal(report.state,'draft');
+  assert.equal(report.scoringRecovered,true);
+  assert.deepEqual(report.draft.observations.map(x=>x.evidenceIds),[['E1'],['E2']]);
+  assert.doesNotMatch(JSON.stringify(report.draft),/99|dominó|marcó/);
+  for (const [invalid,kind] of [
+    [{...blocked,evidenceIds:['E99']},'evidence'],
+    [{...blocked,goalEvidenceId:'E99'},'goals'],
+    [{...blocked,historyRef:'E99'},'history'],
+    [{...blocked,text:'P1 hizo tres tiros a puerta.'},'prose'],
+    [{...blocked,text:'Amistosos: P1 marcó.'},'prose'],
+  ]) await assert.rejects(requestChronicleDraft(twoPlayers,due,async()=>({
+    headline:'Circulación',observations:[valid,invalid,valid2],
+  })),err=>err.kind===kind);
+  for (const rows of [[blocked,valid],[blocked,valid,blocked,valid2],[blocked,valid,{...valid,text:'P9 sostuvo la salida.'},valid2]]) {
+    await assert.rejects(requestChronicleDraft(twoPlayers,due,async()=>({
+      headline:'Circulación',observations:rows,
+    })),err=>err.kind==='prose'&&err.prose.rule==='scoring');
+  }
+});
+
+test('scoring recovery cannot discard the only friendly observation', async () => {
+  const fixture = {...twoPlayers,current:[...twoPlayers.current,{...current,matchId:'scoring-friendly',scope:'friendlyMatch'}]};
+  await assert.rejects(requestChronicleDraft(fixture,due,async({evidence})=>({
+    headline:'Circulación',observations:[
+      {scope:'friendlyMatch',text:'P1 marcó al delantero.',evidenceIds:[evidence.find(x=>x.scope==='friendlyMatch').id]},
+      ...evidence.filter(x=>x.scope==='leagueMatch').map(x=>({scope:x.scope,text:x.player+' circuló con criterio.',evidenceIds:[x.id]})),
+    ],
+  })),err=>err.kind==='prose'&&err.prose.rule==='scoring');
+});
