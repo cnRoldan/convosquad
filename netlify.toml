@@ -27,3 +27,9 @@
 
 [context.deploy-preview]
   command = "node scripts/export-netlify-preview.mjs"
+
+[[headers]]
+  for = "/mobile/update-policy.json"
+  [headers.values]
+    Cache-Control = "no-store"
+    X-Content-Type-Options = "nosniff"

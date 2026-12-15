@@ -14,6 +14,7 @@ import { PendingPushProvider } from '@/features/notifications/pending-push-conte
 import { NativePushLifecycle } from '@/features/notifications/native-lifecycle';
 import { RequestsProvider } from '@/features/join-requests/requests-context';
 import { colors } from '@/theme';
+import { StoreUpdateGate } from '@/features/store-update/store-update-gate';
 
 const theme = {
   ...DarkTheme,
@@ -31,6 +32,7 @@ function RootNavigation() {
       <AuthProvider>
       <LanguageProvider>
       <BiometricProvider>
+        <StoreUpdateGate>
         <PendingPushProvider>
         <PendingInviteProvider>
           <ClubProvider>
@@ -57,6 +59,7 @@ function RootNavigation() {
           </ClubProvider>
         </PendingInviteProvider>
         </PendingPushProvider>
+        </StoreUpdateGate>
       </BiometricProvider>
       </LanguageProvider>
       </AuthProvider>
