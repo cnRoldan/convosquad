@@ -25,12 +25,14 @@ Deno.serve(async request => {
   let draft: unknown = null;
   let attributionRecovered = false;
   let scoringRecovered = false;
+  let usedVerifiedFallback = false;
   try {
-    const result = await requestChronicleDraft(job.data.session, Date.now(), write);
+    const result = await requestChronicleDraft(job.data.session, Date.now(), write, {useVerifiedScoringFallback:true});
     if (result.state === 'draft') {
       state = 'draft'; draft = result.draft;
       attributionRecovered = result.attributionRecovered === true;
       scoringRecovered = result.scoringRecovered === true;
+      usedVerifiedFallback = result.usedVerifiedFallback === true;
     }
   } catch (e) {
     if (e instanceof ChronicleProviderError && e.kind === 'quota') state = 'quota';
@@ -47,5 +49,6 @@ Deno.serve(async request => {
   if (done.error) return Response.json({state:'save_failed'},{status:503});
   if (done.data && attributionRecovered) console.info('chronicle_attribution_recovered');
   if (done.data && scoringRecovered) console.info('chronicle_scoring_observation_omitted');
+  if (done.data && usedVerifiedFallback) console.info('chronicle_verified_scoring_fallback_saved');
   return Response.json({state:done.data ? state : 'superseded'});
 });

@@ -225,7 +225,7 @@ export class ChronicleValidationError extends Error {
   constructor(kind: ChronicleValidationError['kind'], prose?: ChronicleValidationError['prose']) {
     super(`Invalid chronicle draft (${kind})`);
     this.kind = kind;
-    this.prose = prose;
+    if (prose) this.prose = prose;
   }
 }
 // Only remove an explicit, redundant same-scope prefix; a conflicting label
@@ -329,7 +329,7 @@ function checkDraft(input: unknown, evidence: Evidence[]): { headline: string; o
       attributionRecovered = true;
     }
     for (const player of rowPlayers) citedPlayers.add(player);
-    checked.push({scope:row.scope, text:text.trim(), evidenceIds:[...evidenceIds], goalFact, comparison});
+    checked.push({scope:row.scope, text:text.trim(), evidenceIds:[...evidenceIds], ...(goalFact ? {goalFact} : {}), ...(comparison ? {comparison} : {})});
   }
   const hasFriendlyEvidence = evidence.some(row => row.scope === 'friendlyMatch' && !row.historicalOnly);
   const canSalvage = checked.length >= 2 && (!hasFriendlyEvidence || checked.some(row => row.scope === 'friendlyMatch'));
@@ -348,10 +348,80 @@ function checkDraft(input: unknown, evidence: Evidence[]): { headline: string; o
   return { headline, observations: checked, attributionRecovered, scoringRecovered: scoringDropped === 1 };
 }
 
-export async function requestChronicleDraft(session: Session, now: number, writeWithModel: (input: ChronicleRequest) => Promise<unknown>) {
+// If the model's scoring prose makes its whole draft unusable, rebuild it
+// without reusing a word of that response. Every fact below comes from current
+// evidence; the usual validator and renderer still run on the replacement.
+function verifiedScoringFallback(evidence: Evidence[]): ChronicleDraft {
+  type Candidate = { row: Evidence; text: string; rank: number; goalEvidenceId?: string };
+  function candidate(row: Evidence): Candidate {
+    const { player, current, position } = row;
+    const appearance = (): Candidate => ({
+      row, text: `${player}: ${current.matches} ${current.matches === 1 ? 'partido registrado' : 'partidos registrados'}.`, rank: 0,
+    });
+    const pass = current.passing;
+    const tackle = current.tackling;
+    const pair = (label: string, rate: NonNullable<typeof pass>): string =>
+      `${player}: ${rate.made} de ${rate.attempts} ${label} en ${rate.observed} ${rate.observed === 1 ? 'partido con datos' : 'partidos con datos'}.`;
+    if (position === 'goalkeeper' && current.saves.total !== null && current.saves.total > 0) {
+      return {row, text: `${player}: ${current.saves.total} ${current.saves.total === 1 ? 'parada registrada' : 'paradas registradas'} en ${current.saves.observed} ${current.saves.observed === 1 ? 'partido con datos' : 'partidos con datos'}.`, rank: current.saves.total };
+    }
+    if (position === 'defender' && tackle && tackle.made > 0) {
+      return {row, text: pair('entradas ganadas', tackle), rank: tackle.made};
+    }
+    if (position === 'midfielder' && pass && pass.made > 0) {
+      return {row, text: pair('pases completados', pass), rank: pass.made};
+    }
+    const slices = evidence.filter(x => !x.historicalOnly && x.player === player && x.scope === row.scope);
+    if (position === 'forward' && current.goals.total && slices.every(x => x.current.goals.total !== null && x.current.goals.observed === x.current.matches)) {
+      return { ...appearance(), goalEvidenceId: row.id, rank: current.goals.total };
+    }
+    if (pass && pass.made > 0) return {row, text: pair('pases completados', pass), rank: pass.made};
+    return appearance();
+  }
+  const current = evidence.filter(row => !row.historicalOnly).map(candidate);
+  const scopes = ['friendlyMatch', 'leagueMatch', 'playoffMatch'] as const;
+  const roles = ['goalkeeper', 'defender', 'midfielder', 'forward'];
+  const selected: Candidate[] = [];
+  for (const scope of scopes) {
+    const rows = current.filter(x => x.row.scope === scope).sort((a,b) => b.rank - a.rank);
+    if (!rows.length) continue;
+    if (selected.length > 0) {
+      selected.push(rows.find(x => x.rank > 0) ?? rows[0]!);
+      continue;
+    }
+    for (const role of roles) {
+      const row = rows.find(x => x.row.position === role && !selected.some(y => y.row.player === x.row.player));
+      if (row) selected.push(row);
+    }
+  }
+  return {
+    headline: 'Datos verificados de la convocatoria',
+    observations: selected.slice(0,5).map(({row,text,goalEvidenceId}) => ({
+      scope:row.scope, text, evidenceIds:[row.id], ...(goalEvidenceId ? {goalEvidenceId} : {}),
+    })),
+  };
+}
+
+export async function requestChronicleDraft(
+  session: Session,
+  now: number,
+  writeWithModel: (input: ChronicleRequest) => Promise<unknown>,
+  options?: { useVerifiedScoringFallback: boolean },
+) {
   const prepared = prepareChronicle(session, now);
   if (prepared.state !== 'ready') return prepared;
-  const draft = checkDraft(await writeWithModel({ editorBrief: chronicleEditorBrief, evidence: prepared.evidence, editorialNotes: typeof session.editorialNotes === 'string' ? session.editorialNotes.replace(/[\p{Cc}\p{Cf}]/gu,' ').trim().slice(0,600) : undefined }), prepared.evidence);
+  const editorialNotes = typeof session.editorialNotes === 'string' ? session.editorialNotes.replace(/[\p{Cc}\p{Cf}]/gu,' ').trim().slice(0,600) : undefined;
+  const response = await writeWithModel({ editorBrief: chronicleEditorBrief, evidence: prepared.evidence, ...(editorialNotes === undefined ? {} : {editorialNotes}) });
+  let draft: ReturnType<typeof checkDraft>;
+  let usedVerifiedFallback = false;
+  try {
+    draft = checkDraft(response, prepared.evidence);
+  } catch (error) {
+    if (!options?.useVerifiedScoringFallback || !(error instanceof ChronicleValidationError) ||
+        error.prose?.area !== 'observation' || error.prose.rule !== 'scoring') throw error;
+    draft = checkDraft(verifiedScoringFallback(prepared.evidence), prepared.evidence);
+    usedVerifiedFallback = true;
+  }
   const names = (text: string) => text.replace(/\bP[1-9]\d*\b/gi, alias => prepared.displayNames.get(alias.toUpperCase()) ?? alias.toUpperCase());
   const display = (row: Evidence) => prepared.displayNames.get(row.player) ?? row.player;
   const renderComparison = ({historical,current,metric}: HistoricalComparison) => {
@@ -360,7 +430,7 @@ export async function requestChronicleDraft(session: Session, now: number, write
     const label = metric === 'passing' ? 'pases completados' : 'entradas ganadas';
     return ` Comparación histórica (${label}): ${display(current)}, ${recent.made} de ${recent.attempts} en los partidos revisados; ${display(historical)}, ${prior.made} de ${prior.attempts} en ${prior.measuredSessions} convocatorias anteriores.`;
   };
-  return { state: 'draft', jobKey: prepared.jobKey, ...(draft.attributionRecovered ? { attributionRecovered: true } : {}), ...(draft.scoringRecovered ? { scoringRecovered: true } : {}), draft: {
+  return { state: 'draft', jobKey: prepared.jobKey, ...(draft.attributionRecovered ? { attributionRecovered: true } : {}), ...(draft.scoringRecovered ? { scoringRecovered: true } : {}), ...(usedVerifiedFallback ? { usedVerifiedFallback: true } : {}), draft: {
     headline: names(draft.headline),
     observations: draft.observations.map(({scope, text, evidenceIds, goalFact, comparison}) => ({
       text: `${chronicleScopeLabels[scope]}: ${names(text)}${goalFact

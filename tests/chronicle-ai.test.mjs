@@ -401,3 +401,65 @@ test('scoring recovery cannot discard the only friendly observation', async () =
     ],
   })),err=>err.kind==='prose'&&err.prose.rule==='scoring');
 });
+
+test('worker creates a verified replacement when several observations fail scoring validation', async () => {
+  const role = (playerKey, displayName, position, changes = {}) => ({
+    ...current, playerKey, displayName, position, scope:'friendlyMatch', ...changes,
+  });
+  const fixtures = {
+    ...session, current: [
+      role('p1','Portero','goalkeeper',{saves:7}),
+      role('p2','Defensa','defender',{tacklesMade:4,tacklesAttempted:7}),
+      role('p3','Medio','midfielder',{passesMade:15,passesAttempted:20}),
+      role('p4','Delantero','forward',{goals:2}),
+      {...current,playerKey:'p5',displayName:'Liga Dani',passesMade:9,passesAttempted:13},
+    ],
+  };
+  let calls = 0;
+  const rejected = async ({evidence}) => {
+    calls++;
+    return {
+      headline:'Una lectura que no llega al informe',
+      observations:evidence.slice(0,2).map(row=>({
+        scope:row.scope, text:row.player+' marcó 999 goles.', evidenceIds:[row.id],
+      })),
+    };
+  };
+  await assert.rejects(requestChronicleDraft(fixtures,due,rejected),e=>e.prose?.rule==='scoring');
+  calls = 0;
+  const report = await requestChronicleDraft(fixtures,due,rejected,{useVerifiedScoringFallback:true});
+  assert.equal(calls,1);
+  assert.equal(report.usedVerifiedFallback,true);
+  assert.equal(report.draft.headline,'Datos verificados de la convocatoria');
+  assert.equal(report.draft.observations.length,5);
+  assert.deepEqual(report.draft.observations.map(o=>o.text.split(':')[0]),[
+    'Amistosos','Amistosos','Amistosos','Amistosos','Liga EA',
+  ]);
+  assert.match(report.draft.observations[0].text,/Portero: 7 paradas registradas/);
+  assert.match(report.draft.observations[1].text,/Defensa: 4 de 7 entradas ganadas/);
+  assert.match(report.draft.observations[2].text,/Medio: 15 de 20 pases/);
+  assert.match(report.draft.observations[3].text,/Delantero: 2 goles registrados/);
+  assert.doesNotMatch(JSON.stringify(report.draft),/999|no llega al informe/);
+
+  await assert.rejects(requestChronicleDraft(fixtures,due,async({evidence})=>({
+    headline:'Lectura',observations:[{
+      scope:evidence[0].scope, text:'P1 marcó 999 goles.', evidenceIds:[evidence[0].id],goalEvidenceId:'E99',
+    }],
+  }),{useVerifiedScoringFallback:true}),e=>e.kind==='goals');
+});
+
+test('worker replacement never invents missing metrics, or retries the provider', async () => {
+  const fixture = {...session,current:[{
+    ...current,displayName:'Dani',goals:null,passesMade:null,passesAttempted:null,
+    shots:null,saves:null,tacklesMade:null,tacklesAttempted:null,
+  }]};
+  const result = await requestChronicleDraft(fixture,due,async()=>({
+    headline:'Pase',observations:[{scope:'leagueMatch',text:'P1 anotó.',evidenceIds:['E1']}],
+  }),{useVerifiedScoringFallback:true});
+  assert.deepEqual(result.draft.observations,[{text:'Liga EA: Dani: 1 partido registrado.',evidenceIds:['E1']}]);
+  await assert.rejects(requestChronicleDraft(fixture,due,async()=>{throw new Error('provider');},
+    {useVerifiedScoringFallback:true}),/provider/);
+  await assert.rejects(requestChronicleDraft(fixture,due,async()=>({
+    headline:'Pase',observations:[{scope:'leagueMatch',text:'P1 hizo tres tiros a puerta.',evidenceIds:['E1']}],
+  }),{useVerifiedScoringFallback:true}),e=>e.prose?.rule==='shots_on_target');
+});
