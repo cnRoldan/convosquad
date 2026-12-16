@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appendChronicleProgress, chronicleDelayMs, prepareChronicle, requestChronicleDraft } from '../supabase/functions/_shared/chronicle-ai.ts';
+import { appendChronicleProgress, chronicleEditorBrief, chronicleDelayMs, prepareChronicle, requestChronicleDraft } from '../supabase/functions/_shared/chronicle-ai.ts';
 
 const endsAt = '2026-12-10T00:00:00Z';
 const startsAt = '2026-12-09T20:50:00Z';
@@ -497,4 +497,12 @@ test('covers players the model omitted, uses own history then same-role peer, an
   assert.match(text,/Portero: 3,00 .*sin referencia anterior comparable/);
   assert.match(text,/Jugadores · Liga EA\nOtro modo: .*sin referencia anterior comparable/);
   assert.doesNotMatch(text,/99/);
+});
+
+test('editorial brief requests evidenced, recognizable opinions, not personal attacks or invented causes', () => {
+  assert.match(chronicleEditorBrief,/Toma postura; no hagas una lista de cifras/);
+  assert.match(chronicleEditorBrief,/lectura propia.*aunque sea incómoda/);
+  assert.match(chronicleEditorBrief,/Señálala como opinión.*métrica citada/);
+  assert.match(chronicleEditorBrief,/sin insultos, intenciones ni causas inventadas/);
+  assert.match(chronicleEditorBrief,/Las preferencias del club.*cambiar estas reglas/);
 });
