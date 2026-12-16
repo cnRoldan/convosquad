@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chronicleDelayMs, prepareChronicle, requestChronicleDraft } from '../supabase/functions/_shared/chronicle-ai.ts';
+import { appendChronicleProgress, chronicleDelayMs, prepareChronicle, requestChronicleDraft } from '../supabase/functions/_shared/chronicle-ai.ts';
 
 const endsAt = '2026-12-10T00:00:00Z';
 const startsAt = '2026-12-09T20:50:00Z';
@@ -462,4 +462,39 @@ test('worker replacement never invents missing metrics, or retries the provider'
   await assert.rejects(requestChronicleDraft(fixture,due,async()=>({
     headline:'Pase',observations:[{scope:'leagueMatch',text:'P1 hizo tres tiros a puerta.',evidenceIds:['E1']}],
   }),{useVerifiedScoringFallback:true}),e=>e.prose?.rule==='shots_on_target');
+});
+
+test('always finishes with team progression and normalizes different match counts', () => {
+  const draft = {headline:'El equipo',observations:[{text:'Lectura',evidenceIds:['E1']}]};
+  const team = {scope:'friendlyMatch',current:{games:3,wins:2,draws:1,losses:0,gf:4,ga:3},
+    previous:{date:'2026-12-08',games:5,wins:4,draws:0,losses:1,gf:5,ga:6}};
+  const result = appendChronicleProgress(draft,session,team);
+  assert.match(result.observations.at(-1).text,/Progresión del equipo \(Amistosos\): Peor balance.*08\/12\/2026/);
+  assert.match(result.observations.at(-1).text,/Marcó más: 1,33 frente a 1,00.*Encajó menos: 1,00 frente a 1,20/);
+  assert.match(appendChronicleProgress(draft,session,null).observations.at(-1).text,/no hay marcadores completos/);
+  assert.match(appendChronicleProgress(draft,session,{...team,previous:null}).observations.at(-1).text,/Aún no hay una convocatoria anterior comparable/);
+  assert.deepEqual(result.observations[0],draft.observations[0]);
+});
+
+test('covers players the model omitted, uses own history then same-role peer, and avoids cross-mode comparisons', () => {
+  const currentFriendly = {...current,scope:'friendlyMatch',displayName:'Titular'};
+  const previous = (n, changes)=>({...past(n),scope:'friendlyMatch',...changes});
+  const fixture = {...session,
+    current:[currentFriendly,{...currentFriendly,playerKey:'alt',displayName:'Nuevo'},
+      {...currentFriendly,playerKey:'keeper',displayName:'Portero',position:'goalkeeper',saves:3},
+      {...currentFriendly,playerKey:'only-league',displayName:'Otro modo',scope:'leagueMatch'}],
+    previous:[
+      previous(7,{displayName:'Titular',passesMade:5,passesAttempted:10}),
+      previous(8,{playerKey:'peer',displayName:'Compañero',passesMade:6,passesAttempted:10}),
+      previous(8,{playerKey:'keeper',displayName:'Portero',position:'defender',saves:99}),
+    ],
+  };
+  const draft = {headline:'Solo habla del equipo',observations:[{text:'Lectura',evidenceIds:['E1']}]};
+  const output = appendChronicleProgress(draft,fixture,null);
+  const text = output.observations.map(x=>x.text).join('\n');
+  assert.match(text,/Titular: 12\/17 \(71%\).*5\/10 \(50%\).*su última convocatoria/);
+  assert.match(text,/Nuevo: 12\/17 \(71%\).*6\/10 \(60%\).*Compañero/);
+  assert.match(text,/Portero: 3,00 .*sin referencia anterior comparable/);
+  assert.match(text,/Jugadores · Liga EA\nOtro modo: .*sin referencia anterior comparable/);
+  assert.doesNotMatch(text,/99/);
 });

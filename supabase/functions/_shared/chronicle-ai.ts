@@ -440,3 +440,148 @@ export async function requestChronicleDraft(
     })),
   } } as const;
 }
+
+type ScoreLine = { date: string | null; games: number; wins: number; draws: number; losses: number; gf: number; ga: number };
+type ProgressDraft = { headline: string; observations: readonly { text: string; evidenceIds: readonly string[] }[] };
+
+function readScoreLine(value: unknown): ScoreLine | null {
+  if (!value || typeof value !== 'object') return null;
+  const x = value as ScoreLine;
+  if (![x.games,x.wins,x.draws,x.losses,x.gf,x.ga].every(whole)
+      || x.games < 1 || x.games > 16 || x.wins+x.draws+x.losses !== x.games
+      || x.gf > 99*x.games || x.ga > 99*x.games) return null;
+  return {...x,date:typeof x.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.date) ? x.date : null};
+}
+
+const perGame = (n: number, games: number) => (n/games).toFixed(2).replace('.',',');
+const teamRecord = (x: ScoreLine) => `${x.wins}V, ${x.draws}E, ${x.losses}D (${x.gf}–${x.ga} en ${x.games} ${x.games === 1 ? 'partido' : 'partidos'})`;
+
+function teamProgressText(value: unknown): string {
+  const title = 'Conclusión · Progresión del equipo';
+  if (!value || typeof value !== 'object') return `${title}: no hay marcadores completos para una comparación fiable.`;
+  const x = value as {scope: keyof typeof chronicleScopeLabels; current: unknown; previous: unknown};
+  const now = readScoreLine(x.current);
+  const old = readScoreLine(x.previous);
+  if (!now || !Object.hasOwn(chronicleScopeLabels,x.scope)) return `${title}: no hay marcadores completos para una comparación fiable.`;
+  const scope = chronicleScopeLabels[x.scope];
+  if (!old) return `${title} (${scope}): ${teamRecord(now)}. Aún no hay una convocatoria anterior comparable en este modo.`;
+  const compareRate = (current: number, previous: number) => Math.sign(current*old.games-previous*now.games);
+  const outcomes = compareRate(3*now.wins+now.draws,3*old.wins+old.draws);
+  const attack = compareRate(now.gf,old.gf);
+  const conceded = compareRate(now.ga,old.ga);
+  const summary = outcomes > 0 ? 'Mejor balance de resultados' : outcomes < 0 ? 'Peor balance de resultados' : 'Balance de resultados igual';
+  const date = old.date ? ` (${old.date.split('-').reverse().join('/')})` : '';
+  return `${title} (${scope}): ${summary} respecto a la última convocatoria comparable${date}. ${teamRecord(now)} frente a ${teamRecord(old)}. `
+    + `${attack > 0 ? 'Marcó más' : attack < 0 ? 'Marcó menos' : 'Mantuvo el ritmo goleador'}: ${perGame(now.gf,now.games)} frente a ${perGame(old.gf,old.games)} goles a favor por partido. `
+    + `${conceded > 0 ? 'Encajó más' : conceded < 0 ? 'Encajó menos' : 'Mantuvo los goles en contra'}: ${perGame(now.ga,now.games)} frente a ${perGame(old.ga,old.games)} por partido.`;
+}
+
+type Summary = ReturnType<typeof summarize>;
+type PlayerMetric = { key: 'passing' | 'tackling' | 'goals' | 'saves'; label: string };
+const passMetric = {key:'passing',label:'pases completados'} as const;
+const tackleMetric = {key:'tackling',label:'entradas ganadas'} as const;
+const goalMetric = {key:'goals',label:'goles por partido'} as const;
+const saveMetric = {key:'saves',label:'paradas por partido'} as const;
+const progressMetrics: Record<Sample['position'],PlayerMetric[]> = {
+  goalkeeper:[saveMetric,passMetric], defender:[tackleMetric,passMetric],
+  midfielder:[passMetric,tackleMetric], forward:[goalMetric,passMetric],
+};
+
+function metricValue(x: Summary, key: PlayerMetric['key']): string | null {
+  if (key === 'passing' || key === 'tackling') {
+    const m = x[key];
+    return m ? `${m.made}/${m.attempts} (${Math.round(100*m.made/m.attempts)}%)` : null;
+  }
+  const m = x[key];
+  return m.total !== null && m.observed > 0 ? `${perGame(m.total,m.observed)} (en ${m.observed} ${m.observed === 1 ? 'partido con datos' : 'partidos con datos'})` : null;
+}
+
+function measuredName(xs: Sample[]): string | null {
+  const label = [...xs].sort((a,b)=>Date.parse(b.playedAt)-Date.parse(a.playedAt))
+    .map(x=>x.displayName?.replace(/[\p{Cc}\p{Cf}]/gu,' ').trim().slice(0,60))
+    .find(x=>x && !/^[-–—]+$/.test(x));
+  return label ?? null;
+}
+
+function groupsOf(rows: Sample[]): Sample[][] {
+  const groups = new Map<string,Sample[]>();
+  for (const x of rows) {
+    const key = JSON.stringify([x.callId, playerIdentity(x),x.scope,x.position]);
+    const g = groups.get(key);
+    if (g) g.push(x);
+    else groups.set(key,[x]);
+  }
+  return [...groups.values()];
+}
+
+// Build comparable, named lines independently of how many players the model
+// can fit into the feature story. One role/mode per player; no cross-role totals.
+function playerProgressLines(session: Session): { scope: Sample['scope']; text: string }[] {
+  const current = unique(session.current.filter(x=>x.callId===session.callId));
+  const historical = groupsOf(unique(session.previous.filter(x=>x.callId!==session.callId && Date.parse(x.playedAt)<Date.parse(session.startsAt))))
+    .map(rows=>({rows, first:rows[0]!, last:Math.max(...rows.map(x=>Date.parse(x.playedAt))), stats:summarize(rows)}))
+    .sort((a,b)=>b.last-a.last);
+  const priority = (x: Sample['scope']) => x==='friendlyMatch' ? 0 : x==='leagueMatch' ? 1 : 2;
+  const roles: Sample['position'][] = ['goalkeeper','defender','midfielder','forward'];
+  const selected = groupsOf(current).sort((a,b)=>priority(a[0]!.scope)-priority(b[0]!.scope)
+    || b.reduce((sum,x)=>sum+x.seconds,0)-a.reduce((sum,x)=>sum+x.seconds,0));
+  const seen = new Set<string>();
+  const lines: {scope:Sample['scope']; role:Sample['position']; text:string}[] = [];
+  for (const rows of selected) {
+    const row = rows[0]!;
+    const name = measuredName(rows);
+    if (!name || seen.has(playerIdentity(row))) continue;
+    seen.add(playerIdentity(row));
+    const stats = summarize(rows);
+    const matches = historical.filter(x=>xComparable(row,x.first));
+    const available = progressMetrics[row.position].flatMap(metric=>{
+      const v = metricValue(stats,metric.key);
+      return v ? [{metric,value:v}] : [];
+    });
+    let text = `${name}: sin una métrica comparable registrada.`;
+    const peerCall = matches[0]?.first.callId;
+    let compared = false;
+    for (const own of [true,false]) {
+      const match = matches.filter(x=>own ? playerIdentity(x.first)===playerIdentity(row)
+        : playerIdentity(x.first)!==playerIdentity(row) && x.first.callId===peerCall)
+        .find(x=>measuredName(x.rows) && available.some(y=>metricValue(x.stats,y.metric.key)!==null));
+      if (!match) continue;
+      const comparison = available.find(y=>metricValue(match.stats,y.metric.key)!==null)!;
+      const baseline = own ? 'su última convocatoria comparable' : `${measuredName(match.rows)} en esa posición en la convocatoria anterior comparable`;
+      text = `${name}: ${comparison.value} ${comparison.metric.label}, frente a ${metricValue(match.stats,comparison.metric.key)} de ${baseline}.`;
+      compared = true;
+      break;
+    }
+    if (!compared && available[0]) {
+      text = `${name}: ${available[0].value} ${available[0].metric.label}; sin referencia anterior comparable.`;
+    }
+    lines.push({scope:row.scope,role:row.position,text});
+  }
+  return lines.sort((a,b)=>priority(a.scope)-priority(b.scope)||roles.indexOf(a.role)-roles.indexOf(b.role));
+}
+
+export function appendChronicleProgress(draft: ProgressDraft, session: Session, team: unknown): ProgressDraft {
+  const observations = [...draft.observations];
+  const conclusion = { text:teamProgressText(team), evidenceIds:[] };
+  const brief = (text: string) => ({text,evidenceIds:[]});
+  // The SQL save rejects drafts above 8192 bytes. Reserve space for the last
+  // paragraph and keep all comparable lines that fit, prioritizing friendlies.
+  const encoder = new TextEncoder();
+  const fits = (lines: typeof observations) =>
+    encoder.encode(JSON.stringify({headline:draft.headline,observations:[...lines,conclusion]})).length<=7200;
+  const omitted: string[] = [];
+  let previousScope: Sample['scope'] | null = null;
+  for (const line of playerProgressLines(session)) {
+    const heading = previousScope===line.scope ? '' : `Jugadores · ${chronicleScopeLabels[line.scope]}\n`;
+    const entry = brief(heading+line.text);
+    if (fits([...observations,entry])) {
+      observations.push(entry);
+      previousScope=line.scope;
+    } else omitted.push(line.text.split(':')[0]!);
+  }
+  if (omitted.length) {
+    const entry = brief(`La comparativa no incluye a ${omitted.length} participantes por espacio.`);
+    if (fits([...observations,entry])) observations.push(entry);
+  }
+  return {headline:draft.headline,observations:[...observations,conclusion]};
+}

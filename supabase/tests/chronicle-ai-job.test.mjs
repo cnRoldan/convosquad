@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestDatabase, asUser } from '../../scripts/database-test-utils.mjs';
-import { requestChronicleDraft } from '../functions/_shared/chronicle-ai.ts';
+import { appendChronicleProgress, requestChronicleDraft } from '../functions/_shared/chronicle-ai.ts';
 import { workersAiChronicle } from '../functions/_shared/chronicle-workers-ai.ts';
 
 // Opt-in: provide the absolute ESM entry for embedded-postgres installed outside the repo.
@@ -118,6 +118,16 @@ test('from an eligible canonical EA match to a draft only captains can read, wit
     assert.equal(job.session.previous.filter(r=>r.playerKey==='8').length,5);
     assert.ok(job.session.previous.filter(r=>r.playerKey==='8').every(r=>r.tacklesAttempted===3));
     assert.equal((await one('select evidence_version from private.chronicle_ai_jobs where token=$1',[job.token])).evidence_version,2);
+    const readProgress = token => one('select public.read_chronicle_team_progress($1) as progress',[token]);
+    const progress = (await readProgress(job.token)).progress;
+    assert.equal(progress.scope,'leagueMatch');
+    assert.deepEqual(progress.current,{date:null,games:1,wins:1,draws:0,losses:0,gf:2,ga:1});
+    assert.equal(progress.previous.games,1);
+    assert.equal(progress.previous.gf,2);
+    assert.equal((await readProgress('00000000-0000-0000-0000-000000000000')).progress,null);
+    for (const role of ['anon','authenticated']) {
+      await assert.rejects(asUser(db,cap,tx=>tx.query('select public.read_chronicle_team_progress($1)',[job.token]),role),{code:'42501'});
+    }
     assert.equal(await claim(),null,'already claimed');
     const exhausted=await one("select public.finish_chronicle_ai($1,'quota') as done",[job.token]);
     assert.equal(exhausted.done,true);
@@ -146,7 +156,11 @@ test('from an eligible canonical EA match to a draft only captains can read, wit
     assert.equal(await finish('draft',output.draft),false,'a correction during inference rejects the stale draft');
     assert.equal(await claim(),null,'a provider correction is not a second paid attempt');
     await correct(match,'8');
-    assert.equal(await finish('draft',output.draft),true);
+    const draftWithProgress = appendChronicleProgress(output.draft,job.session,progress);
+    assert.match(draftWithProgress.observations.at(-1).text,/Conclusión.*Balance de resultados igual/);
+    assert.equal(await finish('draft',draftWithProgress),true);
+    assert.equal((await readProgress(job.token)).progress,null,'completed token cannot read team data');
+
     assert.equal(await finish('draft',output.draft),false);
     const read=async user=>asUser(db,user,async tx=>(await tx.query('select public.read_call_up_ea_review($1,$2) as review',[club,call])).rows[0].review);
     const displayed=(await read(cap)).aiDraft;
@@ -166,12 +180,12 @@ test('from an eligible canonical EA match to a draft only captains can read, wit
     await assert.rejects(latest(null,club,'anon'),{code:'42501'});
     await assert.rejects(latest(cap,'bb000000-0000-4000-8000-000000000003'),{code:'42501'});
     assert.match(displayed.evidenceKey,/^[a-f0-9]{32}$/);
-    assert.deepEqual(displayed,{ ...output.draft,evidenceKey:displayed.evidenceKey });
+    assert.deepEqual(displayed,{ ...draftWithProgress,evidenceKey:displayed.evidenceKey });
     const v1Hash=(await one(`select e.evidence_hash from public.call_ups c
       cross join lateral private.chronicle_ai_matchset(c.club_id,c.id) m
       cross join lateral private.chronicle_ai_evidence(c.club_id,c.id,c.starts_at,m.ids) e where c.id=$1`,[call])).evidence_hash;
     await db.query('update private.chronicle_ai_jobs set evidence_version=1,evidence_hash=$2 where token=$1',[job.token,v1Hash]);
-    assert.deepEqual((await read(cap)).aiDraft,{...output.draft,evidenceKey:v1Hash},'already saved v1 drafts still read');
+    assert.deepEqual((await read(cap)).aiDraft,{...draftWithProgress,evidenceKey:v1Hash},'already saved v1 drafts still read');
     await db.query('update private.chronicle_ai_jobs set evidence_version=2,evidence_hash=$2 where token=$1',[job.token,displayed.evidenceKey]);
     await db.exec("set timezone='Pacific/Honolulu'");
     assert.deepEqual((await read(cap)).aiDraft,displayed,'connection timezone does not change the evidence fingerprint');
@@ -270,7 +284,7 @@ test('from an eligible canonical EA match to a draft only captains can read, wit
     assert.equal(automatic.session.editorialNotes,notes);
     assert.equal((await one("select public.finish_chronicle_ai($1,'draft',$2) as done",[automatic.token,output.draft])).done,true);
     const automaticRow=await one('select body,published_by from private.club_chronicle_publications where call_id=$1',[historical[0].call]);
-    assert.deepEqual(automaticRow,{body:publicText,published_by:null},'explicit auto opt-in publishes the exact stored text');
+    assert.deepEqual(automaticRow,{body:[output.draft.headline,...output.draft.observations.map(o=>o.text)].join('\n\n'),published_by:null},'explicit auto opt-in publishes the exact stored text');
     const changedDuring=await reviewOld(1);
     assert.equal(changedDuring.session.callId,historical[1].call);
     await setPref(otherCap,'manual','',auto.version);

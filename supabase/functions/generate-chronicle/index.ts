@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { ChronicleValidationError, requestChronicleDraft } from '../_shared/chronicle-ai.ts';
+import { appendChronicleProgress, ChronicleValidationError, requestChronicleDraft } from '../_shared/chronicle-ai.ts';
 import { ChronicleProviderError, workersAiChronicle } from '../_shared/chronicle-workers-ai.ts';
 import { authorizedWorker } from '../_shared/push-event.ts';
 
@@ -29,7 +29,16 @@ Deno.serve(async request => {
   try {
     const result = await requestChronicleDraft(job.data.session, Date.now(), write, {useVerifiedScoringFallback:true});
     if (result.state === 'draft') {
-      state = 'draft'; draft = result.draft;
+      let team: unknown = null;
+      try {
+        const progress = await database.rpc('read_chronicle_team_progress', {p_token:job.data.token})
+          .abortSignal(AbortSignal.timeout(6_000));
+        if (progress.error) console.warn('chronicle_team_progress_unavailable');
+        else team = progress.data;
+      } catch {
+        console.warn('chronicle_team_progress_unavailable');
+      }
+      state = 'draft'; draft = appendChronicleProgress(result.draft,job.data.session,team);
       attributionRecovered = result.attributionRecovered === true;
       scoringRecovered = result.scoringRecovered === true;
       usedVerifiedFallback = result.usedVerifiedFallback === true;
