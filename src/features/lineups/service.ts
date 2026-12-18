@@ -28,35 +28,47 @@ export async function activateLineupAccess(callId: string): Promise<LineupAccess
   return unwrap(await requireSupabase().rpc('activate_lineup_access', { p_call_id: callId })) as unknown as LineupAccess;
 }
 
-export type SharedLineup = { draft: LineupDraft | null; publishedDocument: Lineup | null; publishedInstructions: Record<string, string>; publicationRevision: number; readOnly?: true };
-export async function readSharedLineup(callId: string): Promise<SharedLineup> {
+export type WorkspaceDraft = LineupDraft & { editorName?: string | null };
+export type LineupWorkspace = { drafts: WorkspaceDraft[]; publishedDocument: Lineup | null; publishedInstructions: Record<string, string>;
+  publishedDraftId: string | null; publicationRevision: number; readOnly?: true };
+export type EditLease = { id: string; token: string };
+export async function readLineupWorkspace(callId: string): Promise<LineupWorkspace> {
   const client=requireSupabase();
-  const response=await client.rpc('read_shared_lineup', {p_call_id:callId});
-  if (response.error?.code !== 'PGRST202') return unwrap(response) as unknown as SharedLineup;
-  // A web preview can land before the database upgrade. Render the unified
-  // editor, but never fall back to writes that lack the shared revision check.
-  const [legacy, published]=await Promise.all([
+  const response=await client.rpc('read_lineup_workspace',{p_call_id:callId});
+  if (response.error?.code!=='PGRST202') return unwrap(response) as unknown as LineupWorkspace;
+  const [drafts,published]=await Promise.all([
     client.rpc('list_lineup_drafts',{p_call_id:callId}).then(unwrap) as unknown as Promise<LineupDraft[]>,
     readPublishedLineup(callId),
   ]);
-  const draft=[...legacy].sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt) || b.ordinal-a.ordinal)[0] ?? null;
-  return {draft,publishedDocument:published.snapshot?.lineup ?? null,publishedInstructions:{},publicationRevision:0,readOnly:true};
+  return {drafts,publishedDocument:published.snapshot?.lineup ?? null,publishedInstructions:{},
+    publishedDraftId:drafts.find(d=>d.published)?.id ?? null,publicationRevision:0,readOnly:true};
 }
 
-export async function saveSharedLineup(callId: string, draft: LineupDraft | null, document: Lineup, instructions: Record<string, string>, requestReview = false): Promise<SharedLineup> {
-  const currentDocument = {...document, availabilityOverrideIds:document.availabilityOverrideIds ?? []};
-  return unwrap(await requireSupabase().rpc('save_shared_lineup', {p_call_id:callId,
-    p_draft_id:(draft?.id ?? null) as unknown as string, p_revision:draft?.revision ?? 0,
-    p_document:currentDocument as unknown as Json, p_instructions:instructions, p_request_review:requestReview,
-  })) as unknown as SharedLineup;
+export async function editLineupWorkspace(callId: string, id: string | null, lease?: EditLease, seed?: Lineup) {
+  return unwrap(await requireSupabase().rpc('edit_lineup_workspace',{p_call_id:callId,p_draft_id:id as string,
+    ...(lease ? {p_token:lease.token} : {}),...(seed ? {p_seed_document:seed as unknown as Json} : {}),
+  })) as unknown as EditLease & {workspace:LineupWorkspace};
 }
 
-export async function voteSharedLineup(callId: string, draft: LineupDraft, approved: boolean): Promise<SharedLineup> {
-  return unwrap(await requireSupabase().rpc('vote_shared_lineup',{p_call_id:callId,p_draft_id:draft.id,p_revision:draft.revision,p_approved:approved})) as unknown as SharedLineup;
+export async function releaseLineupWorkspace(lease: EditLease) {
+  return unwrap(await requireSupabase().rpc('release_lineup_workspace',{p_draft_id:lease.id,p_token:lease.token}));
 }
 
-export async function publishSharedLineup(callId: string, draft: LineupDraft, acknowledgedIncidents: string[] = []): Promise<SharedLineup> {
-  return unwrap(await requireSupabase().rpc('publish_shared_lineup',{p_call_id:callId,p_draft_id:draft.id,p_revision:draft.revision,p_acknowledged_incidents:acknowledgedIncidents})) as unknown as SharedLineup;
+export async function autosaveLineupWorkspace(callId: string, lease: EditLease, revision: number, document: Lineup, instructions: Record<string,string>) {
+  const current={...document,availabilityOverrideIds:document.availabilityOverrideIds ?? []};
+  return unwrap(await requireSupabase().rpc('autosave_lineup_workspace',{p_call_id:callId,p_draft_id:lease.id,p_token:lease.token,
+    p_revision:revision,p_document:current as unknown as Json,p_instructions:instructions,
+  })) as unknown as LineupWorkspace;
+}
+
+export async function voteLineupWorkspace(callId: string, id: string, approved: boolean) {
+  return unwrap(await requireSupabase().rpc('vote_lineup_workspace',{p_call_id:callId,p_draft_id:id,p_approved:approved})) as unknown as LineupWorkspace;
+}
+
+export async function publishLineupWorkspace(callId: string, lease: EditLease, revision: number, acknowledged: string[]) {
+  return unwrap(await requireSupabase().rpc('publish_lineup_workspace',{p_call_id:callId,p_draft_id:lease.id,p_token:lease.token,
+    p_revision:revision,p_acknowledged_incidents:acknowledged,
+  })) as unknown as LineupWorkspace;
 }
 
 export async function loadLineup(clubId: string, callId: string, captain: boolean) {

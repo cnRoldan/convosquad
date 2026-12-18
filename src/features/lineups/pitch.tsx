@@ -1,5 +1,5 @@
 import { goalkeeperNumberColor } from './kit-colors';
-import { forwardRef, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, forwardRef, useLayoutEffect, useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { lineupHistoricalRating } from './historical-rating';
@@ -9,7 +9,7 @@ import { IconButton } from '@/components/icon-button';
 import type { Candidate, Lineup, Slot } from './model';
 import { moveSlot } from './model';
 
-type Props = { lineup: Lineup; candidates: Candidate[]; incidentPlayerIds?: ReadonlySet<string>; historicalRatings?: ReadonlyMap<string, number | null> | undefined; editable: boolean; playerColor: string; goalkeeperColor?: string; jerseyColor: string; positionLocked: boolean; onTogglePositionLock?: (() => void) | undefined; onChange: (lineup: Lineup) => void; onSelect: (slot: Slot) => void; onDragStart?: (() => void) | undefined; onDragging?: (dragging: boolean) => void };
+type Props = { lineup: Lineup; candidates: Candidate[]; incidentPlayerIds?: ReadonlySet<string>; historicalRatings?: ReadonlyMap<string, number | null> | undefined; editable: boolean; playerColor: string; goalkeeperColor?: string; jerseyColor: string; positionLocked: boolean; reviewControls?: ReactNode; showPositionLock?: boolean; onTogglePositionLock?: (() => void) | undefined; onChange: (lineup: Lineup) => void; onSelect: (slot: Slot) => void; onDragStart?: (() => void) | undefined; onDragging?: (dragging: boolean) => void };
 
 export const LineupPitch = forwardRef<View, Props>(function LineupPitch(props, imageRef) {
   useLanguage();
@@ -22,7 +22,11 @@ export const LineupPitch = forwardRef<View, Props>(function LineupPitch(props, i
     {props.historicalRatings ? <View pointerEvents="none" style={styles.average}>
       <Text accessibilityLabel={t('Valoración media del once: {{v0}} sobre 100', { v0: average ?? '—' })} style={styles.averageText}>{t('VAL MED: {{v0}}', { v0: average ?? '—' })}</Text>
     </View> : null}
-    {props.onTogglePositionLock ? <View style={styles.lock}><IconButton icon={props.positionLocked ? 'lock' : 'unlock'} label={props.positionLocked ? 'Desbloquear posiciones' : 'Bloquear posiciones'} onPress={props.onTogglePositionLock} /></View> : null}
+    {props.showPositionLock || props.onTogglePositionLock || props.reviewControls ? <View style={[styles.lock,{flexDirection:'row',alignItems:'center',backgroundColor:'rgba(11,18,16,0.65)',borderRadius:12}]}>
+      {props.reviewControls}
+      <IconButton icon={props.positionLocked ? 'lock' : 'unlock'} label={props.positionLocked ? 'Desbloquear posiciones' : 'Bloquear posiciones'}
+        disabled={!props.onTogglePositionLock} onPress={()=>props.onTogglePositionLock?.()} />
+    </View> : null}
   </View>;
 });
 

@@ -14,7 +14,7 @@ import { useResource } from '@/hooks/use-resource';
 import { suggestPlayers } from './suggestions';
 import { lineupPositionExperience } from './service';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Platform, Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { AppState, Platform, Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { PlayerToken } from './player-token';
 import { Body, Button, Card, Field, Screen } from '@/components/ui';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -24,16 +24,16 @@ import ColorPicker, { HueSlider, Panel1, Preview } from 'reanimated-color-picker
 import { LineupShareCard } from './share-card';
 import { createPosterReadiness, type PosterAsset } from './poster-readiness';
 import { getClubCrestUrl } from '@/features/clubs/crest';
-import { getClubSettings, listClubMembers } from '@/features/clubs/service';
+import { getClubSettings } from '@/features/clubs/service';
 import { LineupPitch } from './pitch';
 import { AddLineupPlayer, type GuestInput } from './add-player';
 import { shareLineupImage } from './share-image';
 import { requireSupabase } from '@/lib/supabase';
 import { unwrap } from '@/lib/backend-result';
-import { deleteLineupPreference, loadLineup, publishSharedLineup, readSharedLineup, saveSharedLineup, saveLineupPreference, setLineupPlayerColors, setLineupPositionLock, voteSharedLineup, type SharedLineup } from './service';
+import { autosaveLineupWorkspace, deleteLineupPreference, editLineupWorkspace, loadLineup, publishLineupWorkspace, readLineupWorkspace, releaseLineupWorkspace, saveLineupPreference, setLineupPlayerColors, setLineupPositionLock, voteLineupWorkspace, type EditLease, type LineupWorkspace } from './service';
 import { addToBench, manualBenchCandidates, applyLayout, applyPreset, assignPlayer, canPublish, layoutFromLineup, preset, refreshDraftAvailability, removeFromBench, sendToBench, type Candidate, type Preset, type Lineup, type LineupLayout } from './model';
 
-import { mergeSharedWork, samePublishedWork, sameWorkValue } from './shared-state';
+import { samePublishedWork, sameWorkValue } from './shared-state';
 
 type SelectedPreset = Preset | 'custom' | null;
 const formationPresets: { id: Preset; label: string }[] = [
@@ -44,12 +44,11 @@ const formationPresets: { id: Preset; label: string }[] = [
 ];
 const historyLimit = 50;
 
-function isDraftWriteConflict(error: unknown) {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === '40001'
-    && 'message' in error && error.message === 'Draft changed by another captain';
+function codeOf(error: unknown) {
+  return typeof error === 'object' && error !== null && 'code' in error ? error.code : null;
 }
 
-export function LineupEditor({ clubId, clubName, crestPath, callId, captain }: { clubId: string; clubName: string; crestPath?: string | null | undefined; callId: string; captain: boolean }) {
+export function LineupEditor({ clubId, clubName, crestPath, callId, captain, initialDraftId }: { clubId: string; clubName: string; crestPath?: string | null | undefined; callId: string; captain: boolean; initialDraftId?: string }) {
   const { session } = useAuth();
   const [showRatings, setShowRatings] = useState(true);
   const loadRatings = useCallback(() => getPerformance(clubId, '3m'), [clubId]);
@@ -100,30 +99,35 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain }: {
   const [layoutChanged,setLayoutChanged]=useState(false);
   const [positionLocked,setPositionLocked]=useState(false);
   const [dirty,setDirty]=useState(false);
-  const [conflict,setConflict]=useState(false);
   const [confirmReload,setConfirmReload]=useState(false);
   const [sharing,setSharing]=useState(false);
   const [renderingPoster,setRenderingPoster]=useState(false);
   const [posterAssetLoaded,setPosterAssetLoaded]=useState<(asset: PosterAsset) => void>(() => () => undefined);
   const posterReadiness=useRef<ReturnType<typeof createPosterReadiness> | null>(null);
   useEffect(() => () => posterReadiness.current?.cancel(), []);
-  const [shared,setShared]=useState<SharedLineup | null>(null);
+  const [shared,setShared]=useState<LineupWorkspace | null>(null);
+  const remoteRef=useRef<LineupWorkspace | null>(null);
+  const [draftId,setDraftId]=useState<string | null>(initialDraftId ?? null);
+  const selectedRef=useRef<string | null>(initialDraftId ?? null);
+  const [lease,setLease]=useState<EditLease | null>(null);
+  const leaseRef=useRef<EditLease | null>(null);
+  const [locked,setLocked]=useState(false);
+  const [saving,setSaving]=useState(false);
+  const [saveError,setSaveError]=useState(false);
+  const pendingWrite=useRef<Promise<boolean> | null>(null);
+  const working=useRef(false);
+  const renewing=useRef(false);
+  const lastEdit=useRef(0);
+  const mounted=useRef(true);
   const [confirmPublish,setConfirmPublish]=useState(false);
-  const [confirmKeepMine,setConfirmKeepMine]=useState(false);
-  const [confirmReview,setConfirmReview]=useState(false);
-  const writing = useRef(false);
-  const showConflict = useCallback(() => {
-    setConflict(true); setConfirmPublish(false); setConfirmReview(false); setMessage('');
-  }, []);
   const [published,setPublished]=useState(false);
-  const [captainCount,setCaptainCount]=useState(1);
   const [colorPicker,setColorPicker]=useState(false);
   const [editingColor,setEditingColor]=useState<'shirt' | 'jersey' | 'goalkeeper'>('shirt');
   const [customColor,setCustomColor]=useState('#B4F16C');
   const [customJerseyColor,setCustomJerseyColor]=useState('#0B1210');
   const shareImageRef = useRef<View>(null);
   const [shareCrestUrl, setShareCrestUrl] = useState<string | null>(null);
-  const editable=captain && active && !shared?.readOnly && !busy && !sharing && !conflict;
+  const editable=captain && active && !shared?.readOnly && !busy && !sharing && !locked && lease?.id===draftId;
   useFocusEffect(useCallback(() => {
     leaveGuard.setHandler(() => captain && dirty);
     const beforeUnload = (event: BeforeUnloadEvent) => { if (dirty) { event.preventDefault(); event.returnValue = ''; } };
@@ -135,16 +139,14 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain }: {
   }, [leaveGuard, captain, dirty]));
   useFocusEffect(useCallback(() => {
     setFocused(true);
-    return () => setFocused(false);
+    return () => {
+      setFocused(false);
+      const current=leaseRef.current;
+      if(current && !pendingWrite.current) {leaseRef.current=null;setLease(null);void releaseLineupWorkspace(current).catch(()=>undefined);}
+    };
   }, []));
-  function discardAndLeave() {
-    setDocument(baseline.current);
-    setInstructions(baselineInstructions.current);
-    setHistory([]); setDirty(false); setLayoutChanged(false);
-    setSelectedPreset(presetFor(baseline.current, preference));
-    leaveGuard.proceed();
-  }
   function change(next: Lineup, remember = true) {
+    lastEdit.current=Date.now();
     refreshVersion.current++;
     if (remember && document) setHistory(current => [...current, document].slice(-historyLimit));
     setDocument(next);
@@ -156,6 +158,7 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain }: {
   function undo() {
     const previous = history.at(-1);
     if (!previous) return;
+    lastEdit.current=Date.now();
     refreshVersion.current++;
     setDocument(active ? refreshDraftAvailability(previous, candidates) : previous);
     setHistory(current => current.slice(0, -1));
@@ -163,166 +166,270 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain }: {
     setSelectedPreset(null);
     setLayoutChanged(true);
   }
-  const activeDraft = shared?.draft ?? null;
-  const hasPublished = Boolean(shared?.publishedDocument);
-  const pendingPublication = Boolean(document && shared?.publishedDocument &&
+  const activeDraft=shared?.drafts.find(row=>row.id===draftId) ?? null;
+  const hasPublished=Boolean(shared?.publishedDocument);
+  const pendingPublication=Boolean(document && shared?.publishedDocument &&
     !samePublishedWork({document,instructions}, {document:shared.publishedDocument,instructions:shared.publishedInstructions}));
-  const canSend = Boolean(editable && document && (dirty || autoAdjusted || pendingPublication || !hasPublished));
-  const readWorkspace = useCallback(() => Promise.all([loadLineup(clubId,callId,captain),readSharedLineup(callId)]),[clubId,callId,captain]);
-  const reload = useCallback(async () => {
+  const local=useRef({document,instructions,dirty});
+  useLayoutEffect(()=>{local.current={document,instructions,dirty};},[document,instructions,dirty]);
+
+  const applyRemote=useCallback((remote:LineupWorkspace)=>{
+    const current=remoteRef.current;
+    const drafts=remote.drafts.map(row=>{
+      const previous=current?.drafts.find(old=>old.id===row.id);
+      return previous && previous.revision>row.revision ? previous : row;
+    });
+    const merged=current && remote.publicationRevision<current.publicationRevision
+      ? {...current,drafts} : {...remote,drafts};
+    remoteRef.current=merged;
+    setShared(merged);
+  },[]);
+  const setEditing=useCallback((next:EditLease|null)=>{
+    leaseRef.current=next;
+    setLease(next);
+  },[]);
+  const applyDocument=useCallback((raw:Lineup|null, notes:Record<string,string>, data:Awaited<ReturnType<typeof loadLineup>>, savedDraft:boolean)=>{
+    const next=raw && data.active ? refreshDraftAvailability(raw,data.candidates) : raw;
+    baseline.current=next; baselineInstructions.current=notes;
+    setDocument(next); setInstructions(notes); setDirty(false); setAutoAdjusted(Boolean(savedDraft && next!==raw));
+    setHistory([]); setLayoutChanged(false); setSelectedPreset(presetFor(next,data.preference));
+  },[]);
+  const readWorkspace=useCallback(()=>Promise.all([loadLineup(clubId,callId,captain),readLineupWorkspace(callId)]),[clubId,callId,captain]);
+  const syncData=useCallback((data:Awaited<ReturnType<typeof loadLineup>>)=>{
+    setActive(data.active); setCandidates(data.candidates); setIncidents(data.incidents); setPreference(data.preference);
+    setPlayerColor(data.playerColor); setJerseyColor(data.jerseyColor); setGoalkeeperColor(data.goalkeeperColor); setPositionLocked(data.positionLocked);
+  },[]);
+
+  const reload=useCallback(async()=>{
     refreshVersion.current++;
-    const version = ++reloadVersion.current;
+    const version=++reloadVersion.current;
     setBusy(true);
     try {
-      const [data, remote] = await readWorkspace();
-      if (version !== reloadVersion.current) return;
-      const raw = remote.draft?.document ?? remote.publishedDocument ?? data.document;
-      const loaded = raw && data.active ? refreshDraftAvailability(raw,data.candidates) : raw;
-      const notes = remote.draft?.instructions ?? remote.publishedInstructions;
-      baseline.current = loaded; baselineInstructions.current = notes;
-      setAutoAdjusted(Boolean(remote.draft && loaded !== raw)); setInstructions(notes);
-      setIncidents(data.incidents); setDocument(loaded); setHistory([]); setCandidates(data.candidates); setPreference(data.preference);
-      setPlayerColor(data.playerColor); setJerseyColor(data.jerseyColor); setGoalkeeperColor(data.goalkeeperColor);
-      setSelectedPreset(presetFor(loaded,data.preference)); setMessage(''); setActive(data.active); setPositionLocked(data.positionLocked);
-      setDirty(false); setLayoutChanged(false); setConflict(false); setShared(remote);
-    } catch (error) {
-      if (version === reloadVersion.current) setMessage(typeof error === 'object' && error && 'code' in error && error.code === 'PGRST202'
-        ? t('El editor compartido todavía no está disponible en este servidor.') : t('No se pudo cargar el once.'));
-    } finally { if (version === reloadVersion.current) setBusy(false); }
-  }, [readWorkspace]);
-  useEffect(() => { const timer=setTimeout(()=>void reload(),0);return ()=>clearTimeout(timer); }, [reload]);
-  useEffect(() => { void listClubMembers(clubId).then(rows => setCaptainCount(rows.filter(row => row.role === 'admin' && row.is_active).length)).catch(() => undefined); }, [clubId]);
-  const refreshInBackground = useCallback(() => {
-    if (!focused || busy || conflict || confirmPublish || confirmReview || writing.current || !document || !shared || dragging || adding || slot !== null || benchPlayer !== null) return;
-    const version = ++refreshVersion.current;
-    void readWorkspace().then(([data, remote]) => {
-      if (version !== refreshVersion.current) return;
-      const latest = remote.draft;
-      if (remote.publicationRevision < shared.publicationRevision || (activeDraft && (!latest || (latest.id === activeDraft.id && latest.revision < activeDraft.revision)))) return;
-      const editedElsewhere = latest?.id !== activeDraft?.id || latest?.revision !== activeDraft?.revision
-        || (!latest && remote.publicationRevision !== shared.publicationRevision);
-      const raw = latest?.document ?? remote.publishedDocument ?? data.document;
-      const next = raw && data.active ? refreshDraftAvailability(raw,data.candidates) : raw;
-      const notes = latest?.instructions ?? remote.publishedInstructions;
-      if (dirty && editedElsewhere) {
-        const merged = baseline.current && next ? mergeSharedWork(
-          {document:baseline.current,instructions:baselineInstructions.current},{document,instructions},{document:next,instructions:notes},
-        ) : null;
-        if (!merged) { showConflict(); return; }
-        baseline.current=next; baselineInstructions.current=notes;
-        setDocument(merged.document); setInstructions(merged.instructions); setHistory([]);
-        setSelectedPreset(presetFor(merged.document,data.preference)); setMessage(t('Se incorporaron los cambios del otro capitán.'));
-      } else if (dirty) {
-        const reconciled = data.active ? refreshDraftAvailability(document,data.candidates) : document;
-        if (reconciled !== document) { setDocument(reconciled); setAutoAdjusted(Boolean(latest)); }
-      } else if (editedElsewhere || !sameWorkValue(document,next)) {
-        baseline.current=next; baselineInstructions.current=notes; setInstructions(notes); setDocument(next); setHistory([]);
-        setAutoAdjusted(Boolean(latest && next !== raw)); setLayoutChanged(false);
-        setSelectedPreset(presetFor(next,data.preference));
+      const [data,remote]=await readWorkspace();
+      if (version!==reloadVersion.current) return;
+      const chosen=remote.drafts.find(row=>row.id===selectedRef.current)
+        ?? remote.drafts.find(row=>row.id===remote.publishedDraftId) ?? remote.drafts[0] ?? null;
+      selectedRef.current=chosen?.id ?? null; setDraftId(selectedRef.current);
+      syncData(data); applyRemote(remote);
+      applyDocument(chosen?.document ?? remote.publishedDocument ?? data.document,
+        chosen?.instructions ?? remote.publishedInstructions,data,Boolean(chosen));
+      setMessage(''); setSaveError(false); setLocked(false);
+    } catch { if(version===reloadVersion.current) setMessage(t('No se pudo cargar el once.')); }
+    finally { if(version===reloadVersion.current) setBusy(false); }
+  },[readWorkspace,syncData,applyRemote,applyDocument]);
+  useEffect(()=>{const timer=setTimeout(()=>void reload(),0);return()=>clearTimeout(timer);},[reload]);
+
+  const refreshInBackground=useCallback(()=>{
+    if (!focused || busy || saving || working.current || !document || !shared || dragging || confirmPublish) return;
+    const version=++refreshVersion.current, id=selectedRef.current;
+    void readWorkspace().then(([data,remote])=>{
+      if(version!==refreshVersion.current || id!==selectedRef.current || working.current) return;
+      const current=remoteRef.current, before=current?.drafts.find(row=>row.id===id), next=remote.drafts.find(row=>row.id===id);
+      if (remote.publicationRevision < (current?.publicationRevision ?? 0)
+          || (before && next && next.revision<before.revision)) return;
+      applyRemote(remote); syncData(data);
+      if(!data.active && leaseRef.current){const old=leaseRef.current;setEditing(null);void releaseLineupWorkspace(old).catch(()=>undefined);}
+      if(adding || slot!==null || benchPlayer!==null) return;
+      if(local.current.dirty || leaseRef.current) {
+        if(data.active && document && !local.current.dirty) {
+          const adjusted=refreshDraftAvailability(document,data.candidates);
+          if(adjusted!==document){setDocument(adjusted);setAutoAdjusted(true);setDirty(true);}
+        }
+        return;
       }
-      setShared(remote); setIncidents(data.incidents); setActive(data.active); setCandidates(data.candidates);
-      setPreference(data.preference); setPlayerColor(data.playerColor); setJerseyColor(data.jerseyColor);
-      setGoalkeeperColor(data.goalkeeperColor); setPositionLocked(data.positionLocked);
-    }).catch(() => undefined);
-  }, [focused,busy,conflict,confirmPublish,confirmReview,dragging,adding,slot,benchPlayer,dirty,activeDraft,shared,document,instructions,readWorkspace,showConflict]);
-  useLayoutEffect(() => () => { refreshVersion.current++; }, [refreshInBackground]);
-  useCallUpSync(`lineup:${session?.user.id}:${clubId}:${callId}`, clubId, captain && focused && Boolean(document), refreshInBackground);
-  useEffect(() => {
-    if (!focused) return;
-    const timer=setInterval(refreshInBackground,10000);
-    return () => clearInterval(timer);
-  }, [focused,refreshInBackground]);
-  function acceptSavedDraft(remote: SharedLineup) {
-    refreshVersion.current++;
-    setShared(remote);
-    if (!remote.draft) return;
-    baseline.current=remote.draft.document; setDocument(remote.draft.document);
-    baselineInstructions.current=remote.draft.instructions ?? {}; setInstructions(baselineInstructions.current);
-    setDirty(false); setAutoAdjusted(false); setHistory([]); setLayoutChanged(false);
+      const chosen=next ?? (id===null ? remote.drafts[0] : undefined);
+      if(chosen && chosen.id!==id){selectedRef.current=chosen.id;setDraftId(chosen.id);}
+      const raw=chosen?.document ?? remote.publishedDocument ?? data.document;
+      const adjusted=raw && data.active ? refreshDraftAvailability(raw,data.candidates) : raw;
+      if(!sameWorkValue(document,adjusted) || !sameWorkValue(instructions,chosen?.instructions ?? remote.publishedInstructions)) {
+        applyDocument(raw,chosen?.instructions ?? remote.publishedInstructions,data,Boolean(chosen));
+      }
+      if(!chosen?.editorName) setLocked(false);
+    }).catch(()=>undefined);
+  },[focused,busy,saving,dragging,adding,slot,benchPlayer,confirmPublish,document,shared,instructions,readWorkspace,applyRemote,applyDocument,syncData,setEditing]);
+  useLayoutEffect(()=>()=>{refreshVersion.current++;},[refreshInBackground]);
+  useCallUpSync(`lineup:${session?.user.id}:${clubId}:${callId}`,clubId,captain && focused && Boolean(document),refreshInBackground);
+  useEffect(()=>{
+    if(!focused) return;
+    const timer=setInterval(refreshInBackground,5000);
+    return()=>clearInterval(timer);
+  },[focused,refreshInBackground]);
+
+  const loseLease=useCallback(()=>{
+    setEditing(null); setLocked(true); setConfirmPublish(false); setInstructionTarget(null); setSlot(null); setAdding(false); setBenchPlayer(null);
+  },[setEditing]);
+  useEffect(()=>{
+    if(!focused || !lease) return;
+    const timer=setInterval(()=>{
+      if(working.current || renewing.current || pendingWrite.current || AppState.currentState!=='active' ||
+        (Platform.OS==='web' && globalThis.document?.visibilityState==='hidden')) return;
+      const current=leaseRef.current;
+      if(!current) return;
+      if (!local.current.dirty && Date.now()-lastEdit.current>=120000) {
+        setEditing(null);
+        void releaseLineupWorkspace(current).catch(()=>undefined);
+        return;
+      }
+      renewing.current=true;
+      void editLineupWorkspace(callId,current.id,current).then(result=>{
+        if(!mounted.current || leaseRef.current?.token!==current.token) {
+          if(result.token!==current.token) void releaseLineupWorkspace(result).catch(()=>undefined);
+          return;
+        }
+        if(result.token!==current.token) setEditing({id:result.id,token:result.token});
+      }).catch(e=>{if(leaseRef.current?.token===current.token && (codeOf(e)==='P0066'||codeOf(e)==='42501')) loseLease();})
+      .finally(()=>{renewing.current=false;});
+    },18000);
+    return()=>clearInterval(timer);
+  },[callId,focused,lease,loseLease,setEditing]);
+  useEffect(()=>{
+    mounted.current=true;
+    return()=>{
+      mounted.current=false;
+      const current=leaseRef.current;leaseRef.current=null;
+      if(current) void (pendingWrite.current ?? Promise.resolve()).finally(()=>releaseLineupWorkspace(current)).catch(()=>undefined);
+    };
+  },[]);
+
+  const persist=useCallback(()=>{
+    if(pendingWrite.current) return pendingWrite.current;
+    const current=leaseRef.current, draft=remoteRef.current?.drafts.find(row=>row.id===current?.id);
+    const snapshot=local.current;
+    if(!snapshot.dirty) return Promise.resolve(true);
+    if(!draft || !current || !snapshot.document) return Promise.resolve(false);
+    refreshVersion.current++;setSaving(true);setSaveError(false);
+    const op=autosaveLineupWorkspace(callId,current,draft.revision,snapshot.document,snapshot.instructions).then(remote=>{
+      if(!mounted.current || leaseRef.current?.token!==current.token) return false;
+      const saved=remote.drafts.find(row=>row.id===current.id);
+      if(!saved) throw Error('Missing autosave receipt');
+      applyRemote(remote);
+      baseline.current=saved.document; baselineInstructions.current=saved.instructions ?? {};
+      if(local.current.document===snapshot.document && local.current.instructions===snapshot.instructions) {
+        local.current={document:saved.document,instructions:baselineInstructions.current,dirty:false};
+        setDirty(false); setDocument(saved.document); setInstructions(baselineInstructions.current); setAutoAdjusted(false);
+      }
+      return true;
+    }).catch(e=>{
+      if(!mounted.current) return false;
+      if(codeOf(e)==='P0066' || codeOf(e)==='40001') loseLease();
+      setSaveError(true);
+      return false;
+    }).finally(()=>{pendingWrite.current=null;if(mounted.current)setSaving(false);});
+    pendingWrite.current=op;
+    return op;
+  },[callId,applyRemote,loseLease]);
+  useEffect(()=>{
+    if(!dirty || !lease || saveError || saving || dragging || busy) return;
+    const timer=setTimeout(()=>void persist(),220);
+    return()=>clearTimeout(timer);
+  },[dirty,document,instructions,lease,saveError,saving,dragging,busy,persist]);
+  useEffect(()=>{
+    if(leaving && !dirty && !saving) leaveGuard.proceed();
+  },[leaving,dirty,saving,leaveGuard]);
+  async function flush() {
+    // Defer switching until the acknowledged snapshot includes every local edit.
+    while(local.current.dirty || pendingWrite.current) {
+      if(!await persist()) return false;
+    }
+    return true;
+  }
+  async function endEditing() {
+    const current=leaseRef.current;
+    if(!current) return;
+    setEditing(null);
+    await releaseLineupWorkspace(current).catch(()=>undefined);
+  }
+  async function selectDraft(id:string) {
+    if(id===selectedRef.current || working.current || busy) return;
+    working.current=true;setBusy(true);
+    try {
+      if(local.current.dirty && !await flush()) return;
+      await endEditing();
+      selectedRef.current=id;setDraftId(id);
+      await reload();
+    } finally {working.current=false;setBusy(false);}
+  }
+  async function startEditing(fork=false) {
+    if(!document || !active || shared?.readOnly || working.current || busy) return;
+    working.current=true;setBusy(true);
+    try {
+      const pending=local.current;
+      const recoverLocal=Boolean(fork && pending.dirty && !leaseRef.current);
+      if(pending.dirty && !recoverLocal && !await flush()) return;
+      if(fork) await endEditing();
+      const seed=fork || !draftId ? (pending.document ?? document) : undefined;
+      const result=await editLineupWorkspace(callId,fork ? null : draftId,undefined,seed);
+      if(!mounted.current){await releaseLineupWorkspace(result);return;}
+      refreshVersion.current++;
+      lastEdit.current=Date.now(); selectedRef.current=result.id; setDraftId(result.id); setEditing({id:result.id,token:result.token});
+      applyRemote(result.workspace);setLocked(false);setSaveError(false);setMessage('');
+      const row=result.workspace.drafts.find(item=>item.id===result.id);
+      if(row) {
+        const notes=fork ? pending.instructions : row.instructions ?? {};
+        const adjusted=refreshDraftAvailability(row.document,candidates);
+        setDocument(adjusted);setInstructions(notes);baseline.current=row.document;baselineInstructions.current=row.instructions ?? {};
+        setHistory([]);setLayoutChanged(false);setSelectedPreset(presetFor(adjusted,preference));
+        setAutoAdjusted(adjusted!==row.document);
+        setDirty(adjusted!==row.document || !sameWorkValue(notes,row.instructions ?? {}));
+      }
+    } catch(e) {
+      if(codeOf(e)==='P0066') {setLocked(true);void readLineupWorkspace(callId).then(applyRemote).catch(()=>undefined);}
+      else setMessage(t('No se pudo abrir la edición del borrador.'));
+    } finally {working.current=false;setBusy(false);}
+  }
+  async function finishEditing() {
+    if(working.current || busy) return;
+    working.current=true;setBusy(true);
+    try {if(await flush()) {await endEditing();await reload();}}
+    finally {working.current=false;setBusy(false);}
   }
   function requestReload() {
     ratingHistory.reload();
-    if (busy) return;
-    if (dirty) setConfirmReload(true);
+    if(busy || saving || working.current) return;
+    if(local.current.dirty) setConfirmReload(true);
     else void reload();
   }
-  async function keepMine() {
-    if (writing.current) return;
-    writing.current=true; setBusy(true);
-    try {
-      const [data, remote]=await readWorkspace();
-      if (!data.active) { setActive(false); setConfirmKeepMine(false); return; }
-      baseline.current=remote.draft?.document ?? remote.publishedDocument ?? data.document;
-      baselineInstructions.current=remote.draft?.instructions ?? remote.publishedInstructions;
-      setShared(remote); setCandidates(data.candidates); setHistory([]); setDirty(true);
-      setConflict(false); setConfirmKeepMine(false);
-      setMessage(t('Tus cambios siguen sin guardar. Revísalos antes de reemplazar el borrador.'));
-    } catch { setConfirmKeepMine(false); setMessage(t('No se pudo cargar el once.')); }
-    finally { writing.current=false; setBusy(false); }
-  }
-  async function saveDraft(requestReview = false) {
-    if (!document || !active || shared?.readOnly || busy || writing.current || conflict) return;
-    writing.current=true; refreshVersion.current++; setBusy(true);
-    try {
-      acceptSavedDraft(await saveSharedLineup(callId,activeDraft,document,instructions,requestReview));
-      setConfirmReview(false);
-      setMessage(t(requestReview ? 'Revisión solicitada.' : 'Borrador guardado.'));
-      if (leaving) leaveGuard.proceed();
-    } catch (error) {
-      if (isDraftWriteConflict(error)) { leaveGuard.cancel(); showConflict(); }
-      else { setConfirmReview(false); setMessage(t('No se pudo guardar el borrador.')); }
-    } finally { writing.current=false; setBusy(false); }
-  }
-  async function vote(approved: boolean) {
-    if (!activeDraft || busy || dirty || conflict || writing.current) return;
-    writing.current=true; setBusy(true);
-    try { setShared(await voteSharedLineup(callId,activeDraft,approved)); }
-    catch (error) {
-      if (isDraftWriteConflict(error)) showConflict();
-      else setMessage(t('No se pudo registrar la valoración.'));
-    } finally { writing.current=false; setBusy(false); }
+  async function vote(approved:boolean) {
+    if(!draftId || !active || shared?.readOnly || working.current) return;
+    working.current=true; refreshVersion.current++;
+    try { applyRemote(await voteLineupWorkspace(callId,draftId,approved)); }
+    catch { setMessage(t('No se pudo registrar la valoración.')); }
+    finally {working.current=false;}
   }
   async function requestPublish() {
-    if (busy || writing.current || conflict || !active || shared?.readOnly || !document || !canPublish(document)) return;
-    setBusy(true); setPublishError('');
+    if(!editable || !document || !canPublish(document) || working.current) return;
+    setBusy(true);setPublishError('');
     try {
-      const fresh = await listPlayerIncidents(clubId);
-      setIncidents(fresh); setPublishIncidents(lineupIncidents(document, fresh, Date.now())); setConfirmPublish(true);
-    } catch { setMessage('No se pudieron comprobar las incidencias. Reintenta antes de publicar.'); }
-    finally { setBusy(false); }
+      const fresh=await listPlayerIncidents(clubId);
+      setIncidents(fresh);setPublishIncidents(lineupIncidents(document,fresh,Date.now()));setConfirmPublish(true);
+    } catch {setMessage('No se pudieron comprobar las incidencias. Reintenta antes de publicar.');}
+    finally {setBusy(false);}
   }
   async function publishDraft() {
-    if (!document || busy || writing.current || conflict || !active || shared?.readOnly || !canPublish(document)) return;
-    writing.current=true; refreshVersion.current++;
-    setBusy(true); setPublishError('');
+    if(!editable || !document || !canPublish(document) || working.current) return;
+    working.current=true; setBusy(true);setPublishError('');
     try {
-      const latest = await loadLineup(clubId, callId, captain);
-      if (!latest.active) { setActive(false); setConfirmPublish(false); return; }
-      const updated = refreshDraftAvailability(document, latest.candidates);
-      if (updated !== document) {
-        setCandidates(latest.candidates); setDocument(updated); setAutoAdjusted(true);
-        setConfirmPublish(false); setMessage(t('Han cambiado los votos. Revisa el once antes de publicar.'));
-        return;
+      const latest=await loadLineup(clubId,callId,captain);
+      if(!latest.active){setActive(false);setConfirmPublish(false);return;}
+      const updated=refreshDraftAvailability(document,latest.candidates);
+      if(updated!==document){
+        setCandidates(latest.candidates);setDocument(updated);setDirty(true);setConfirmPublish(false);
+        setMessage(t('Han cambiado los votos. Revisa el once antes de publicar.'));return;
       }
-      let draftToPublish=activeDraft;
-      if (!activeDraft || dirty || autoAdjusted) {
-        const saved=await saveSharedLineup(callId,activeDraft,document,instructions);
-        acceptSavedDraft(saved);
-        draftToPublish=saved.draft;
-      }
-      if (!draftToPublish) return;
-      acceptSavedDraft(await publishSharedLineup(callId,draftToPublish,activeIncidents(publishIncidents, Date.now()).map(incident => incident.id)));
-      setPublished(true); setConfirmPublish(false); setMessage(t('Once publicado.'));
-    } catch (error) {
-      if (isDraftWriteConflict(error)) showConflict();
-      else if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P0052') {
+      if(!await flush()){setConfirmPublish(false);return;}
+      const current=leaseRef.current, draft=remoteRef.current?.drafts.find(row=>row.id===current?.id);
+      if(!current || !draft) return;
+      applyRemote(await publishLineupWorkspace(callId,current,draft.revision,activeIncidents(publishIncidents,Date.now()).map(i=>i.id)));
+      setEditing(null);setPublished(true);setConfirmPublish(false);setMessage(t('Once publicado.'));
+    } catch(e) {
+      if(codeOf(e)==='P0066'||codeOf(e)==='40001') loseLease();
+      else if(codeOf(e)==='P0052') {
         try {
-          const fresh = await listPlayerIncidents(clubId);
-          setIncidents(fresh); setPublishIncidents(lineupIncidents(document, fresh, Date.now()));
+          const fresh=await listPlayerIncidents(clubId);setIncidents(fresh);setPublishIncidents(lineupIncidents(document,fresh,Date.now()));
           setPublishError('Las incidencias han cambiado. Revísalas y confirma de nuevo la publicación.');
-        } catch { setPublishError('No se pudieron comprobar las incidencias. Cierra este aviso y vuelve a intentarlo.'); }
+        } catch {setPublishError('No se pudieron comprobar las incidencias. Cierra este aviso y vuelve a intentarlo.');}
       } else setPublishError('No se pudo publicar el once. Vuelve a intentarlo.');
-    } finally { writing.current=false; setBusy(false); }
+    } finally {working.current=false;setBusy(false);}
   }
   async function saveCustomLayout() {
     if (!document) return;
@@ -404,20 +511,33 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain }: {
   return <Screen wide scrollEnabled={!dragging} onRefresh={requestReload} refreshing={busy}>
     {message ? <Body>{message}</Body> : null}
     {shared?.readOnly ? <Body>{t('El editor compartido todavía no está disponible en este servidor.')}</Body> : null}
-    {conflict ? <><Body>{t('Otro capitán guardó cambios. Tus cambios siguen aquí.')}</Body>
-      <Button secondary label={t('Recargar alineación')} disabled={busy} onPress={requestReload} />
-      {dirty ? <Button secondary label={t('Conservar mis cambios')} disabled={busy} onPress={() => setConfirmKeepMine(true)} /> : null}
+    {shared && document ? <>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8,paddingVertical:4}}>
+        {shared.drafts.map((draft,index)=><PresetChip key={draft.id} label={t('Borrador {{v0}}',{v0:index+1})}
+          selected={draftId===draft.id} disabled={busy || saving} onPress={()=>void selectDraft(draft.id)} />)}
+        {active && !shared.readOnly ? <Pressable accessibilityRole="button" accessibilityLabel={t('Crear otro borrador')} disabled={busy || saving}
+          onPress={()=>void startEditing(true)} style={{justifyContent:'center',alignItems:'center',paddingHorizontal:16,minHeight:44,borderRadius:12,borderWidth:1,borderColor:colors.border}}>
+          <Text style={{color:colors.primary,fontSize:23,fontWeight:'700'}}>+</Text>
+        </Pressable> : null}
+      </ScrollView>
+      <Card title={t(hasPublished ? (pendingPublication ? 'Cambios sin publicar' : 'Alineación publicada') : 'Borrador')}>
+        {activeDraft?.updatedBy ? <Body>{t('Guardado por {{v0}}',{v0:activeDraft.updatedBy})}</Body> : null}
+        {saving || (dirty && !saveError && lease) ? <Body>{t('Guardando cambios…')}</Body> : null}
+        {hasPublished && pendingPublication ? <Body>{t('Los jugadores siguen viendo el último once publicado.')}</Body> : null}
+        {active && !shared.readOnly && !lease && (activeDraft?.editorName || locked) ? <>
+          <Body>{activeDraft?.editorName ? t('{{v0}} está editando este borrador.',{v0:activeDraft.editorName}) : t('Otra sesión está editando este borrador.')}</Body>
+          <Body>{t('Puedes esperar a que termine o crear otro borrador con +.')}</Body>
+          <Button secondary label={t('Esperar al otro capitán')} disabled={busy} onPress={refreshInBackground} />
+        </> : null}
+        {active && !shared.readOnly && !lease && !activeDraft?.editorName && !locked ? <Button secondary label={t('Editar borrador')} disabled={busy || dirty} onPress={()=>void startEditing()} /> : null}
+        {editable ? <Button secondary label={t('Terminar edición')} disabled={saving} onPress={()=>void finishEditing()} /> : null}
+      </Card>
+    </> : null}
+    {saveError ? <>
+      <Body>{t('Hay cambios sin guardar en el servidor.')}</Body>
+      {lease ? <Button secondary label={t('Reintentar')} disabled={saving} onPress={()=>void persist()} /> : <Body>{t('Puedes conservar estos cambios en otro borrador con +.')}</Body>}
     </> : null}
     {autoAdjusted && activeDraft ? <Body>{t('El borrador se ajustó a los últimos votos. Revísalo antes de publicar.')}</Body> : null}
-    {captain && shared && document ? <Card title={t(hasPublished ? (pendingPublication ? 'Cambios sin publicar' : 'Alineación publicada') : 'Borrador')}>
-      {activeDraft?.updatedBy ? <Body>{t('Guardado por {{v0}}', {v0:activeDraft.updatedBy})}</Body> : null}
-      {hasPublished && pendingPublication ? <Body>{t('Los jugadores siguen viendo el último once publicado.')}</Body> : null}
-      {activeDraft?.submittedAt && (!hasPublished || pendingPublication) ? <><Body>{t('Revisión solicitada.')}</Body>
-        <View style={{flexDirection:'row',gap:8}}>
-          <Button secondary={activeDraft.myVote !== true} label={`👍 ${activeDraft.upVotes}`} disabled={!editable || dirty} onPress={() => void vote(true)} />
-          <Button secondary={activeDraft.myVote !== false} label={`👎 ${activeDraft.downVotes}`} disabled={!editable || dirty} onPress={() => void vote(false)} />
-        </View></> : null}
-    </Card> : null}
     {busy ? <Body>Cargando…</Body> : null}
     {document ? <>
       {captain ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
@@ -432,7 +552,13 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain }: {
       </View> : null}
       <View testID="lineup-workspace" style={{ flexDirection: tablet ? 'row' : 'column', alignItems: 'stretch', gap: 20 }}>
       <View ref={shareImageRef} collapsable={false} style={[tablet ? { flex: 1, minWidth: 0 } : undefined, renderingPoster ? { backgroundColor: '#0B1210', alignSelf: 'flex-start', ...(tablet ? {} : { width: '100%' }) } : undefined]}>
-        {renderingPoster ? <LineupShareCard onAssetLoad={posterAssetLoaded} clubName={clubName} crestUrl={shareCrestUrl} lineup={document} candidates={candidates} shirtColor={playerColor} numberColor={jerseyColor} goalkeeperColor={goalkeeperColor} /> : <LineupPitch historicalRatings={historicalRatings} incidentPlayerIds={incidentPlayerIds} goalkeeperColor={goalkeeperColor} playerColor={playerColor} jerseyColor={jerseyColor} positionLocked={positionLocked} onTogglePositionLock={editable ? () => void togglePositionLock() : undefined} lineup={document} candidates={candidates} editable={editable} onDragStart={beginDrag} onChange={next => { change(next, false); setSelectedPreset(null); setLayoutChanged(true); }} onDragging={setDragging} onSelect={s => setSlot(s.id)} />}
+        {renderingPoster ? <LineupShareCard onAssetLoad={posterAssetLoaded} clubName={clubName} crestUrl={shareCrestUrl} lineup={document} candidates={candidates} shirtColor={playerColor} numberColor={jerseyColor} goalkeeperColor={goalkeeperColor} /> : <LineupPitch historicalRatings={historicalRatings} incidentPlayerIds={incidentPlayerIds} goalkeeperColor={goalkeeperColor} playerColor={playerColor} jerseyColor={jerseyColor} positionLocked={positionLocked} onTogglePositionLock={editable ? () => void togglePositionLock() : undefined} showPositionLock={captain}
+          reviewControls={activeDraft && active && !shared?.readOnly ? <><Pressable accessibilityRole="button" accessibilityLabel={t('Votar a favor')} aria-pressed={activeDraft.myVote===true} accessibilityState={{selected:activeDraft.myVote===true}}
+            onPress={()=>void vote(true)} style={{minHeight:44,justifyContent:'center',paddingHorizontal:7,opacity:activeDraft.myVote===true ? 1 : .85}}>
+              <Text style={{color:'#FFFFFF',fontWeight:'700'}}>👍 {activeDraft.upVotes}</Text></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('Votar en contra')} aria-pressed={activeDraft.myVote===false} accessibilityState={{selected:activeDraft.myVote===false}}
+              onPress={()=>void vote(false)} style={{minHeight:44,justifyContent:'center',paddingHorizontal:7,opacity:activeDraft.myVote===false ? 1 : .85}}>
+              <Text style={{color:'#FFFFFF',fontWeight:'700'}}>👎 {activeDraft.downVotes}</Text></Pressable></> : null} lineup={document} candidates={candidates} editable={editable} onDragStart={beginDrag} onChange={next => { change(next, false); setSelectedPreset(null); setLayoutChanged(true); }} onDragging={setDragging} onSelect={s => {lastEdit.current=Date.now();setSlot(s.id);}} />}
       </View>
       <View testID="lineup-controls" style={{ gap: 20, ...(tablet ? { width: 280 } : {}) }}>
       <LineupInstructionsButton callId={callId} captain={captain} />
@@ -444,12 +570,11 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain }: {
           {captain ? <Pressable accessibilityRole="button" accessibilityLabel="Añadir al banquillo" disabled={!editable} onPress={()=>setAdding(true)} style={{opacity:editable?1:0.45}}><PlayerToken compact /></Pressable> : null}
         </ScrollView>
       </Card>
-      {captain ? <><Button label={t('Guardar borrador')} disabled={!editable || Boolean(activeDraft && !dirty && !autoAdjusted) || Boolean(hasPublished && !pendingPublication && !dirty)} onPress={() => void saveDraft()} />
-        {captainCount > 1 ? <Button secondary label={t('Pedir revisión')} disabled={!canSend || Boolean(activeDraft?.submittedAt && !dirty && !autoAdjusted)} onPress={() => setConfirmReview(true)} /> : null}
-        <Button label={t('Publicar alineación')} disabled={!editable || !canPublish(document) || Boolean(hasPublished && !pendingPublication)} onPress={() => void requestPublish()} />
-        {!published ? <Button secondary label={sharing ? 'Generando imagen…' : 'Generar imagen'} disabled={sharing || busy} onPress={() => void shareImage()} /> : null}
+      {captain ? <>
+        <Button label={t('Publicar alineación')} disabled={!editable || !canPublish(document) || Boolean(hasPublished && !pendingPublication)} onPress={()=>void requestPublish()} />
+        {!published ? <Button secondary label={sharing ? 'Generando imagen…' : 'Generar imagen'} disabled={sharing || busy} onPress={()=>void shareImage()} /> : null}
         {!canPublish(document) ? <Body>{t('Completa las once posiciones para publicar.')}</Body> : null}
-        {dirty ? <Body>{t('Tienes cambios sin guardar.')}</Body> : null}</> : null}
+      </> : null}
       </View>
       </View>
     </> : !busy ? <Body>El capitán todavía está preparando el 11.</Body> : null}
@@ -485,9 +610,9 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain }: {
       <View style={{ flex: 1, justifyContent: 'center', padding: 24, backgroundColor: 'rgba(0,0,0,0.75)' }}><ScrollView style={{ maxHeight: '80%' }}><Card title={t('Indicaciones para {{v0}}', { v0: candidates.find(player => player.id === instructionTarget)?.name ?? '' })}>
         <Body>{t('El jugador recibirá estas indicaciones al publicar el once. Solo él y los capitanes podrán consultarlas.')}</Body>
         <Body>{t('El aviso solo se enviará si el jugador tiene una cuenta vinculada al club y las notificaciones activadas.')}</Body>
-        <Field label={t('Indicaciones')} multiline maxLength={1000} style={{ minHeight: 140 }} value={instructionText} onChangeText={setInstructionText} />
+        <Field label={t('Indicaciones')} multiline maxLength={1000} style={{ minHeight: 140 }} value={instructionText} onChangeText={value=>{lastEdit.current=Date.now();setInstructionText(value);}} />
         <Body>{t('Deja el texto vacío para quitar la indicación del borrador.')}</Body>
-        <Button label={t('Guardar indicaciones')} disabled={!editable} onPress={() => {
+        <Button label={t('Aplicar indicaciones')} disabled={!editable} onPress={() => {
           if (!instructionTarget) return;
           const text = instructionText.trim();
           if ((instructions[instructionTarget] ?? '') !== text) {
@@ -527,21 +652,16 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain }: {
         <Button secondary label="Cerrar" onPress={() => setColorPicker(false)} />
       </Card></View>
     </Modal>
-    <ConfirmDialog visible={confirmReview} title={t('¿Pedir revisión?')} dialogName={t('¿Pedir revisión?')}
-      description={t('Se guardará el borrador compartido y se avisará a los demás capitanes. Los jugadores no recibirán un aviso.')}
-      confirmLabel={t('Pedir revisión')} busy={busy} onCancel={() => setConfirmReview(false)} onConfirm={() => { void saveDraft(true); }} />
-    <ConfirmDialog visible={leaving} title={t('Tienes cambios sin guardar')} description={t('Guarda los cambios como borrador antes de salir o descártalos.')}
-      confirmLabel={t('Guardar borrador y salir')} busy={busy} disabled={conflict} onCancel={() => leaveGuard.cancel()} onConfirm={() => { void saveDraft(); }}>
-      <Button secondary label={t('Salir sin guardar')} disabled={busy} onPress={discardAndLeave} />
+    <ConfirmDialog visible={leaving} title={t('Cambios pendientes')} description={t('Espera a que se guarden los cambios o sal sin ellos.')}
+      confirmLabel={t('Seguir editando')} onCancel={()=>leaveGuard.cancel()} onConfirm={()=>leaveGuard.cancel()}>
+      <Button secondary label={t('Salir sin guardar')} disabled={saving} onPress={()=>{setDirty(false);leaveGuard.proceed();}} />
     </ConfirmDialog>
     {captain && showIncidents ? <LineupIncidentsModal incidents={selectedIncidents} onDeleted={id => { setIncidents(current => current.filter(incident => incident.id !== id)); setPublishIncidents(current => current.filter(incident => incident.id !== id)); }} close={() => setShowIncidents(false)} /> : null}
-    <ConfirmDialog visible={confirmPublish && !showIncidents} title={t('Publicar alineación')} description={currentPublishIncidents.length ? t('Vas a publicar una alineación con jugadores que tienen incidencias.') : t(hasPublished ? 'Los jugadores verán este once en lugar del anterior.' : 'Los jugadores verán esta alineación como el once oficial.')} confirmLabel={t('Publicar alineación')} busy={busy} disabled={!document || !canPublish(document) || conflict || !active} onCancel={() => setConfirmPublish(false)} onConfirm={() => void publishDraft()}>
+    <ConfirmDialog visible={confirmPublish && !showIncidents} title={t('Publicar alineación')} description={currentPublishIncidents.length ? t('Vas a publicar una alineación con jugadores que tienen incidencias.') : t(hasPublished ? 'Los jugadores verán este once en lugar del anterior.' : 'Los jugadores verán esta alineación como el once oficial.')} confirmLabel={t('Publicar alineación')} busy={busy} disabled={!document || !canPublish(document) || !active} onCancel={() => setConfirmPublish(false)} onConfirm={() => void publishDraft()}>
       {currentPublishIncidents.length ? <Button secondary label="Consultar incidencias de jugadores" disabled={busy} onPress={() => setShowIncidents(true)} /> : null}
       {publishError ? <Body>{t(publishError)}</Body> : null}
     </ConfirmDialog>
     <ConfirmDialog visible={confirmReload} title={t('Recargar alineación')} description={t('Si recargas, se perderán los cambios sin guardar.')} confirmLabel={t('Descartar y recargar')} onCancel={() => setConfirmReload(false)} onConfirm={() => { setConfirmReload(false); void reload(); }} />
-    <ConfirmDialog visible={confirmKeepMine} title={t('¿Conservar tus cambios?')} description={t('Si vuelves a guardar tu versión, reemplazarás el borrador que guardó el otro capitán. El once publicado no cambiará.')}
-      confirmLabel={t('Conservar mis cambios')} busy={busy} onCancel={() => setConfirmKeepMine(false)} onConfirm={() => { void keepMine(); }} />
     <Modal transparent visible={published} onRequestClose={() => setPublished(false)}><View style={{ flex: 1, justifyContent: 'center', padding: 24, backgroundColor: 'rgba(0,0,0,0.75)' }}><Card title="🎉 Once publicado"><Body>La alineación ya es oficial para el equipo.</Body><Button label={sharing ? 'Generando imagen…' : 'Generar imagen'} disabled={sharing} onPress={() => void shareImage()} /><Button secondary label="Cerrar" onPress={() => setPublished(false)} /></Card></View></Modal>
   </Screen>;
 }
@@ -552,7 +672,7 @@ function normalizeHex(value: string) {
 }
 
 function PresetChip({ label, selected, disabled, onPress }: { label: string; selected: boolean; disabled: boolean; onPress: () => void }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected, disabled }} disabled={disabled} onPress={onPress} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: selected ? colors.primary : colors.border, backgroundColor: selected ? colors.primary : colors.surface, opacity: disabled ? 0.45 : 1 }}>
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} aria-pressed={selected} accessibilityState={{ selected, disabled }} disabled={disabled} onPress={onPress} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: selected ? colors.primary : colors.border, backgroundColor: selected ? colors.primary : colors.surface, opacity: disabled ? 0.45 : 1 }}>
     <Text style={{ color: selected ? colors.background : colors.text, fontWeight: '700' }}>{label}</Text>
   </Pressable>;
 }

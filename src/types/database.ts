@@ -1541,6 +1541,17 @@ export type Database = {
         };
         Returns: Json;
       };
+      autosave_lineup_workspace: {
+        Args: {
+          p_call_id: string;
+          p_draft_id: string;
+          p_token: string;
+          p_revision: number;
+          p_document: Json;
+          p_instructions: Json;
+        };
+        Returns: Json;
+      };
       begin_club_purchase: {
         Args: {
           p_club_id: string;
@@ -1736,6 +1747,15 @@ export type Database = {
           p_trial_id: string;
         };
         Returns: undefined;
+      };
+      edit_lineup_workspace: {
+        Args: {
+          p_call_id: string;
+          p_draft_id: string;
+          p_token?: string;
+          p_seed_document?: Json;
+        };
+        Returns: Json;
       };
       finish_chronicle_ai: {
         Args: {
@@ -1954,10 +1974,11 @@ export type Database = {
         };
         Returns: undefined;
       };
-      publish_shared_lineup: {
+      publish_lineup_workspace: {
         Args: {
           p_call_id: string;
           p_draft_id: string;
+          p_token: string;
           p_revision: number;
           p_acknowledged_incidents?: string[];
         };
@@ -2088,6 +2109,12 @@ export type Database = {
         };
         Returns: Json;
       };
+      read_lineup_workspace: {
+        Args: {
+          p_call_id: string;
+        };
+        Returns: Json;
+      };
       read_my_player_ratings: {
         Args: {
           p_call_up_id: string;
@@ -2109,12 +2136,6 @@ export type Database = {
         Returns: Json;
       };
       read_rating_lineup: {
-        Args: {
-          p_call_id: string;
-        };
-        Returns: Json;
-      };
-      read_shared_lineup: {
         Args: {
           p_call_id: string;
         };
@@ -2183,6 +2204,13 @@ export type Database = {
           p_platform: string;
         };
         Returns: undefined;
+      };
+      release_lineup_workspace: {
+        Args: {
+          p_draft_id: string;
+          p_token: string;
+        };
+        Returns: boolean;
       };
       remove_call_up_trial: {
         Args: {
@@ -2403,17 +2431,6 @@ export type Database = {
         };
         Returns: Database['public']['Tables']['club_trials']['Row'][];
       };
-      save_shared_lineup: {
-        Args: {
-          p_call_id: string;
-          p_draft_id: string;
-          p_revision: number;
-          p_document: Json;
-          p_instructions: Json;
-          p_request_review?: boolean;
-        };
-        Returns: Json;
-      };
       search_clubs: {
         Args: {
           p_query: string;
@@ -2580,11 +2597,10 @@ export type Database = {
         };
         Returns: undefined;
       };
-      vote_shared_lineup: {
+      vote_lineup_workspace: {
         Args: {
           p_call_id: string;
           p_draft_id: string;
-          p_revision: number;
           p_approved: boolean;
         };
         Returns: Json;
