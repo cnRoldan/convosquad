@@ -2142,6 +2142,17 @@ export type Database = {
         };
         Returns: Json;
       };
+      read_team_video_analytics: {
+        Args: {
+          p_club_id: string;
+          p_stage: string;
+          p_match_type: string;
+          p_from: string;
+          p_until: string;
+          p_limit?: number;
+        };
+        Returns: Json;
+      };
       read_trial_history: {
         Args: {
           p_club_id: string;
@@ -2172,6 +2183,17 @@ export type Database = {
           p_note?: string;
         };
         Returns: Json;
+      };
+      record_reviewed_team_video_evidence: {
+        Args: {
+          p_club_id: string;
+          p_match_row_id: string;
+          p_stage: string;
+          p_source_id: string;
+          p_club_side: string;
+          p_metrics: Json;
+        };
+        Returns: boolean;
       };
       record_transferplay_relay_sync: {
         Args: {
