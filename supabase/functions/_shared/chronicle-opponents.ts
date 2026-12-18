@@ -5,7 +5,7 @@ const clean = (v: unknown, max = 72) => typeof v === 'string' ? v.normalize('NFK
 const date = (v: unknown) => typeof v === 'string' ? Date.parse(v) : NaN;
 const dayMs = 86_400_000;
 const maxMatches = 6;
-type Division = { name: string; community: string; season: number; level: number };
+type Division = { name: string; community: string; season: number; level: number | null };
 type Match = { name: string; eaId: string; playedAt: string; gf: number; ga: number; elo: { value: number; date: string; ours: number | null } | null };
 type MatchContext = Match & { division: Division | null };
 type Data = Record<string, unknown>;
@@ -23,6 +23,17 @@ function divisionLevel(name: string) {
   if (numeric) return Number(numeric[1]);
   const english = /\bleague (one|two|three|four|five|six|seven|eight)\b/.exec(x);
   return english ? ['one','two','three','four','five','six','seven','eight'].indexOf(english[1]!)+1 : null;
+}
+
+// Official VPG España league identities; the feed does not certify their ordinal tier.
+const spanishSuperliga = new Map([
+  ['superliga-spain-a', { id: '1283', name: 'superliga espana impact game a' }],
+  ['superliga-spain-b', { id: '2502', name: 'superliga espana impact game b' }],
+]);
+function isSpanishSuperliga(row: Data, name: string) {
+  const league = typeof row.league_slug === 'string' ? spanishSuperliga.get(row.league_slug) : undefined;
+  return !!league && row.community_slug === 'VPG-espana-ps5' &&
+    String(row.league_id) === league.id && comparableText(name) === league.name;
 }
 
 function readMatch(raw: unknown): Match | null {
@@ -57,9 +68,9 @@ function atMatch(feed: Data[], playedAt: string): Division | null {
   const leagues = new Map<string, Division>();
   for (const x of feed) {
     const played = date(x.datetime);
-    if (!(played <= at && played >= at-28*dayMs) || x.status !== 'complete' || x.tournament_name || !slug(x.league_slug)) continue;
+    if (!(played <= at && played >= at-28*dayMs) || x.status !== 'complete' || x.tournament_name || x.tournament_id || x.tournament_slug || !slug(x.league_slug)) continue;
     const name=clean(x.league_name,52), community=clean(x.community_name,32), season=Number(x.season), level=divisionLevel(name);
-    if (!level || !community || /\bzero\b/i.test(community) || !Number.isInteger(season) || season < 1 || season > 999) continue;
+    if ((level === null && !isSpanishSuperliga(x,name)) || !community || /\bzero\b/i.test(community) || !Number.isInteger(season) || season < 1 || season > 999) continue;
     leagues.set(`${x.league_slug}:${season}`,{name,community,season,level});
   }
   // League or season switches within the window are ambiguous, not a reason to guess.
@@ -81,13 +92,14 @@ export async function collectChronicleOpponents(raw: unknown, fetcher: typeof fe
 }
 export function chronicleOpponentEvidence(matches: MatchContext[]) {
   // No third-party free text, external IDs or names in the model prompt.
-  const verified = matches.filter(x=>x.division || x.elo);
+  const ranked = (d: Division | null): d is Division & {level: number} => !!d && d.level !== null;
+  const verified = matches.filter(x=>ranked(x.division) || x.elo);
   if (!verified.length) return undefined;
-  const communities = [...new Set(verified.flatMap(x=>x.division ? [x.division.community] : []))];
+  const communities = [...new Set(verified.flatMap(x=>ranked(x.division) ? [x.division.community] : []))];
   return { covered:verified.length, reviewed:matches.length, games:verified.map(x=>({
     result:x.gf>x.ga ? 'win' : x.gf<x.ga ? 'loss' : 'draw',
     margin:x.gf-x.ga,
-    ...(x.division ? { tier:x.division.level, competitionGroup:communities.indexOf(x.division.community)+1, season:x.division.season } : {}),
+    ...(ranked(x.division) ? { tier:x.division.level, competitionGroup:communities.indexOf(x.division.community)+1, season:x.division.season } : {}),
     ...(x.elo?.ours ? { trackerEloGap:x.elo.value-x.elo.ours } : {}),
   })) };
 }

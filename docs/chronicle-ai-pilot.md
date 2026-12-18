@@ -138,7 +138,10 @@ segundos y no requiere otra llamada al modelo.
   exige un partido de liga oficial completado del equipo en los 28 días
   anteriores al amistoso, con temporada y comunidad. Si aparecen dos ligas o
   temporadas elegibles, o solo torneos/Zero, se omite la división. No se dice que
-  un equipo sin ficha tenga un nivel bajo.
+  un equipo sin ficha tenga un nivel bajo. Los dos grupos oficiales de
+  Superliga España Impact Game se muestran por su nombre cuando coinciden
+  sus identificadores de liga y comunidad. No se les asigna un escalón
+  numérico ni se usan para ordenar niveles sin confirmación del organizador.
 - El cronista puede usar el nivel para matizar el marcador, pero no para
   atribuir causas ni equiparar divisiones de distintas ligas. Los nombres,
   divisiones, temporadas y cifras comprobadas los añade el servidor, fuera de

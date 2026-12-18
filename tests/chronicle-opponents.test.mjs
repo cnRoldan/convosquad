@@ -79,3 +79,29 @@ test('the draft uses the context without inserting rival names in the prompt; ke
   }),{useVerifiedScoringFallback:true,opponentContext:ctx});
   assert.equal(fallback.usedVerifiedFallback,true);
 });
+test('prints both official Spanish Superliga groups without inventing a tier', async ()=>{
+  for (const [letter,id] of [['a',1283],['b',2502]]) {
+    const league_name = `SUPERLIGA ESPAÑA IMPACT GAME ${letter.toUpperCase()}`;
+    const superliga = {...fixture,league_name,league_slug:`superliga-spain-${letter}`,league_id:id,community_slug:'VPG-espana-ps5'};
+    const known=await collectChronicleOpponents([row],feed([superliga]).fetcher);
+    assert.deepEqual(known[0].division,{name:league_name,community:'VPG España',season:12,level:null});
+    assert.ok(chronicleOpponentText(known).includes(league_name));
+    assert.equal(chronicleOpponentEvidence(known),undefined);
+    for(const fixtures of [
+      [{...superliga,tournament_name:'Copa Superliga'}],
+      [{...superliga,tournament_id:299}],
+      [{...superliga,community_slug:'another-spain-community'}],
+      [{...superliga,league_id:9999}],
+      [{...superliga,league_name:`${league_name} COPA`}],
+      [fixture,superliga],
+      [superliga,{...superliga,season:11}],
+    ]) {
+      const unknown=await collectChronicleOpponents([row],feed(fixtures).fetcher);
+      assert.equal(chronicleOpponentText(unknown),'');
+    }
+  }
+  const segunda=await collectChronicleOpponents([row],feed([
+    {...fixture,league_slug:'segunda-division-a-spain',league_name:'SEGUNDA DIVISION A'},
+  ]).fetcher);
+  assert.equal(chronicleOpponentEvidence(segunda).games[0].tier,2);
+});
