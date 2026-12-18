@@ -27,17 +27,19 @@ Deno.serve(async request => {
   let scoringRecovered = false;
   let usedVerifiedFallback = false;
   try {
-    const result = await requestChronicleDraft(job.data.session, Date.now(), write, {useVerifiedScoringFallback:true});
+    let team: unknown = null;
+    try {
+      const progress = await database.rpc('read_chronicle_team_progress', {p_token:job.data.token})
+        .abortSignal(AbortSignal.timeout(6_000));
+      if (progress.error) console.warn('chronicle_team_progress_unavailable');
+      else team = progress.data;
+    } catch {
+      console.warn('chronicle_team_progress_unavailable');
+    }
+    const result = await requestChronicleDraft(job.data.session, Date.now(), write, {
+      useVerifiedScoringFallback:true, teamProgress:team,
+    });
     if (result.state === 'draft') {
-      let team: unknown = null;
-      try {
-        const progress = await database.rpc('read_chronicle_team_progress', {p_token:job.data.token})
-          .abortSignal(AbortSignal.timeout(6_000));
-        if (progress.error) console.warn('chronicle_team_progress_unavailable');
-        else team = progress.data;
-      } catch {
-        console.warn('chronicle_team_progress_unavailable');
-      }
       state = 'draft'; draft = appendChronicleProgress(result.draft,job.data.session,team);
       attributionRecovered = result.attributionRecovered === true;
       scoringRecovered = result.scoringRecovered === true;

@@ -39,10 +39,10 @@ const schema = {
   properties: {
     headline: { type: 'string', minLength: 1, maxLength: 140 },
     alternateHeadline: { type: ['string','null'], minLength: 1, maxLength: 140 },
-    observations: { type: 'array', minItems: 1, maxItems: 5, items: { type: 'object', additionalProperties: false,
+    observations: { type: 'array', minItems: 1, maxItems: 8, items: { type: 'object', additionalProperties: false,
       properties: {
         scope: { type: 'string', enum: Object.keys(chronicleScopeLabels) },
-        text: { type: 'string', minLength: 1, maxLength: 500 },
+        text: { type: 'string', minLength: 1, maxLength: 650 },
         alternateText: { type: ['string','null'], minLength: 1, maxLength: 220 },
         evidenceIds: { type: 'array', minItems: 1, maxItems: 8, items: { type: 'string', pattern: '^E[1-9][0-9]*$' } },
         goalEvidenceId: { type: ['string','null'], pattern: '^E[1-9][0-9]*$' },
@@ -59,7 +59,7 @@ export function workersAiChronicle(
   config: { accountId?: string; token?: string; mode?: string },
   fetcher: typeof fetch = fetch,
 ): Writer {
-  return async ({editorBrief, evidence, editorialNotes}) => {
+  return async ({editorBrief, evidence, editorialNotes, teamProgress}) => {
     const {accountId, token, mode} = config;
     // Explicit opt-in; the deployment must use a dedicated Workers Free account.
     // The string is a local switch, not verification of the account's plan.
@@ -71,10 +71,10 @@ export function workersAiChronicle(
       model: chronicleModel,
       messages: [
         { role: 'system', content: editorBrief },
-        { role: 'user', content: JSON.stringify({ ...data, ...notes }) },
+        { role: 'user', content: JSON.stringify({ ...data, ...notes, ...(teamProgress ? {teamProgress} : {}) }) },
       ],
       response_format: { type: 'json_schema', json_schema: { name: 'chronicle', schema } },
-      temperature: 0.3, max_completion_tokens: 850, stream: false, store: false,
+      temperature: 0.3, max_completion_tokens: 1600, stream: false, store: false,
       options: { rejectIfBusy: true },
     });
     const size = (body: string) => new TextEncoder().encode(body).length;

@@ -14,7 +14,7 @@ test('only the pinned model is called, with a bounded JSON request and no identi
     const request = JSON.parse(opts.body);
     assert.equal(request.model,chronicleModel);
     assert.equal(request.store,false);
-    assert.equal(request.max_completion_tokens,850);
+    assert.equal(request.max_completion_tokens,1600);
     assert.equal(request.response_format.type,'json_schema');
     const observation = request.response_format.json_schema.schema.properties.observations.items;
     assert.ok(observation.required.includes('scope'));

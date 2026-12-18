@@ -169,8 +169,8 @@ export function prepareChronicle(session: Session, now: number) {
 }
 
 export const chronicleEditorBrief = [
-  'Eres el cronista de un club de EA FC. Escribe una lectura breve y natural para los capitanes.',
-  'Cuenta lo que hizo distinta la sesión. Da espacio a tantos jugadores distintos como tengan una aportación respaldada por cifras. Agrupa por jugadas o roles, no encadenes nombres sin explicar su aporte. No repitas cifras por rellenar.',
+  'Escribe un artículo deportivo para capitanes: titular con noticia, entradilla y párrafos temáticos. Abre con el hecho mejor respaldado. Si hay teamProgress, úsalo para interpretar el cambio sin repetir el cierre de marcadores que añade el servidor.',
+  'Cuenta lo que hizo distinta la sesión. Incluye a tantos jugadores como puedas justificar, por jugadas o roles. No inventes récords ni bajas ni repitas cifras para rellenar.',
   'Si hay datos medidos útiles en amistosos de clubes (friendlyMatch), ordénalos primero. La Liga EA (leagueMatch) queda como contexto secundario; selecciona leagueMatch y deja que el servidor añada la etiqueta Liga EA. El modo, por sí solo, no prueba que jugaran exactamente once por lado.',
   'Cada observación tiene un scope (friendlyMatch, leagueMatch o playoffMatch) y solo puede citar filas de ese modo. El servidor añade su etiqueta. No pongas etiquetas de modo en el titular ni en el texto, ni hagas afirmaciones sobre toda la noche, todos los partidos o la convocatoria completa. Mantén un titular interpretativo, sin afirmaciones de goles.',
   'Si los goles de un jugador son relevantes, envía goalEvidenceId con el ID de una de sus filas citadas. El servidor añade la cifra verificada para ese jugador y modo. Evita las palabras gol, goles, marcó, anotó y doblete en texto libre. Si hablas de defensa, usa métricas observadas como entradas ganadas, no «marcó» con sentido defensivo. Interpreta sin repetir la cifra.',
@@ -179,22 +179,21 @@ export const chronicleEditorBrief = [
   'Toma postura; no hagas una lista de cifras. Con respaldo suficiente, incluye al menos una lectura propia y concreta, aunque sea incómoda: a quién destacarías, qué se quedó corto o qué priorizarías. Señálala como opinión («Mi lectura», «A mi juicio») y apóyala con la métrica citada.',
   'Distingue hecho, opinión y recomendación. Critica el rendimiento medido, no a la persona: sin insultos, intenciones ni causas inventadas. Si los datos admiten otra lectura, reconoce el límite. Sustenta cada idea con referencias válidas.',
   'Para comparar un indicador exige que se haya medido en ambas muestras y explica la diferencia en minutos, posición o cobertura cuando cambie la lectura.',
-  'No infieras una acción táctica, lesión, debut, prueba o ayuda solo del marcador, la alineación prevista o la falta de historial. No atribuyas el resultado a un jugador por coincidencia.',
+  'No infieras táctica, debut, lesiones, intenciones ni causas por coincidencia, marcador o ausencia de datos.',
   'Si la muestra es breve, da aciertos sobre intentos o minutos en vez de un porcentaje aislado, y di qué conviene comprobar en un próximo partido comparable sin presentarlo como tendencia.',
-  'No digas «primer partido» ni «debut»: el conjunto actual no representa la carrera del jugador. No inventes química, táctica ni causas.',
   'No califiques un cambio de una sola convocatoria como significativo, tendencia o mejora consolidada. Distingue minutos jugados de número de convocatorias y no llames partidos a las convocatorias.',
   'No infieras una posición más específica que la indicada. En una comparación de goles, da el tiempo medido de ambas muestras si mencionas los totales.',
   'Si no hay una base comparable, omite esa comparación. No confundas datos ausentes con ceros ni sugieras causas que no estén medidas.',
   'Para cada jugador que menciones en una observación, cita al menos una fila de ese jugador. En el titular solo puedes mencionar jugadores respaldados por las referencias de las observaciones.',
   'Una fila historicalOnly es de un jugador que no aparece en los partidos revisados del día, no una prueba de quién estuvo convocado. No escribas su alias en texto libre ni en el titular. Puedes solicitar una comparación adicional indicando historyRef (fila historicalOnly citada), currentRef (fila actual citada del mismo rol y modo) y comparisonMetric (passing o tackling). El servidor añade los nombres, la cifra y la etiqueta histórica. Usa la comparación solo si ambas muestras miden ese indicador.',
-  'Devuelve solo el objeto JSON. Haz un titular corto (máximo 140 caracteres) y hasta cinco observaciones breves (máximo 500 caracteres y ocho referencias por observación). El campo scope es exactamente el código de modo de todas sus filas.',
+  'Devuelve solo el objeto JSON. Haz un titular corto (máximo 140 caracteres) y hasta ocho párrafos (máximo 650 caracteres y ocho referencias por observación). El campo scope es exactamente el código de modo de todas sus filas.',
   'Ejemplo de forma, no de contenido: {"headline":"Volumen y precisión","observations":[{"scope":"friendlyMatch","text":"P1 sostuvo un volumen de pase alto.","evidenceIds":["E1"]}]}. Cambia esos valores por los de la muestra. Si no usas una referencia opcional, omítela o escribe null, nunca inventes un ID.',
   'Si una observación necesita una redacción alternativa, añade alternateText: máximo 220 caracteres, con la misma lectura y los mismos jugadores y referencias, sin las expresiones reservadas. Si el titular necesita alternativa, usa alternateHeadline con el mismo enfoque. No inventes datos en las alternativas.',
   'Evita nombrar jugadores en el titular: describe la lectura del equipo. Si una observación lleva varios alias, confirma uno por uno que su fila aparece en evidenceIds de esa misma observación; una cita en otra observación no cuenta.',
   'Antes de responder, comprueba: ningún alias sin su fila, ningún dato de otro modo, ninguna cifra de anotación en la prosa. Si una comparación no es verificable, no la incluyas. No inventes nombres.',
 ].join('\n');
 
-type ChronicleRequest = { editorBrief: string; evidence: Evidence[]; editorialNotes?: string };
+type ChronicleRequest = { editorBrief: string; evidence: Evidence[]; editorialNotes?: string; teamProgress?: {scope: Sample['scope']; current: ScoreLine; previous: ScoreLine | null} };
 type Metric = 'passing' | 'tackling';
 type Observation = { scope: Evidence['scope']; text: string; alternateText?: string | null; evidenceIds: string[]; goalEvidenceId?: string | null;
   historyRef?: string | null; currentRef?: string | null; comparisonMetric?: Metric | null };
@@ -244,7 +243,7 @@ function checkDraft(input: unknown, evidence: Evidence[]): { headline: string; o
     [...text.matchAll(/\bP[1-9]\d*\b/gi)].every(([alias]) => players.has(alias.toUpperCase()));
   const readable = (x: unknown, max: number): x is string =>
     typeof x === 'string' && x.trim().length > 0 && x.length <= max;
-  if (!readable(proposedHeadline, 140) || !Array.isArray(observations) || observations.length < 1 || observations.length > 5) {
+  if (!readable(proposedHeadline, 140) || !Array.isArray(observations) || observations.length < 1 || observations.length > 8) {
     throw new ChronicleValidationError('shape');
   }
   const proseOrAlternative = (primary: string, alternative: unknown, area: ProseArea, max: number) => {
@@ -268,11 +267,11 @@ function checkDraft(input: unknown, evidence: Evidence[]): { headline: string; o
   const citedPlayers = new Set<string>();
   const checked: CheckedObservation[] = [];
   for (const row of observations) {
-    if (!row || !Object.hasOwn(chronicleScopeLabels, row.scope) || !readable(row.text, 500) || !Array.isArray(row.evidenceIds) || !row.evidenceIds.length || row.evidenceIds.length > 8) {
+    if (!row || !Object.hasOwn(chronicleScopeLabels, row.scope) || !readable(row.text, 650) || !Array.isArray(row.evidenceIds) || !row.evidenceIds.length || row.evidenceIds.length > 8) {
       throw new ChronicleValidationError('shape');
     }
     const primary = row.text.replace(scopePrefix[row.scope], '');
-    if (!readable(primary, 500)) throw new ChronicleValidationError('shape');
+    if (!readable(primary, 650)) throw new ChronicleValidationError('shape');
     let text: string | null = null;
     try {
       text = proseOrAlternative(primary, row.alternateText, 'observation', 220);
@@ -406,12 +405,13 @@ export async function requestChronicleDraft(
   session: Session,
   now: number,
   writeWithModel: (input: ChronicleRequest) => Promise<unknown>,
-  options?: { useVerifiedScoringFallback: boolean },
+  options?: { useVerifiedScoringFallback: boolean; teamProgress?: unknown },
 ) {
   const prepared = prepareChronicle(session, now);
   if (prepared.state !== 'ready') return prepared;
   const editorialNotes = typeof session.editorialNotes === 'string' ? session.editorialNotes.replace(/[\p{Cc}\p{Cf}]/gu,' ').trim().slice(0,600) : undefined;
-  const response = await writeWithModel({ editorBrief: chronicleEditorBrief, evidence: prepared.evidence, ...(editorialNotes === undefined ? {} : {editorialNotes}) });
+  const teamProgress = readTeamProgress(options?.teamProgress);
+  const response = await writeWithModel({ ...(teamProgress ? { teamProgress } : {}), editorBrief: chronicleEditorBrief, evidence: prepared.evidence, ...(editorialNotes === undefined ? {} : {editorialNotes}) });
   let draft: ReturnType<typeof checkDraft>;
   let usedVerifiedFallback = false;
   try {
@@ -450,7 +450,14 @@ function readScoreLine(value: unknown): ScoreLine | null {
   if (![x.games,x.wins,x.draws,x.losses,x.gf,x.ga].every(whole)
       || x.games < 1 || x.games > 16 || x.wins+x.draws+x.losses !== x.games
       || x.gf > 99*x.games || x.ga > 99*x.games) return null;
-  return {...x,date:typeof x.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.date) ? x.date : null};
+  return {games:x.games,wins:x.wins,draws:x.draws,losses:x.losses,gf:x.gf,ga:x.ga,date:typeof x.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.date) ? x.date : null};
+}
+
+function readTeamProgress(value: unknown): NonNullable<ChronicleRequest['teamProgress']> | null {
+  if (!value || typeof value !== 'object') return null;
+  const x = value as {scope: Sample['scope']; current: unknown; previous: unknown};
+  const current = readScoreLine(x.current);
+  return current && Object.hasOwn(chronicleScopeLabels,x.scope) ? {scope:x.scope,current,previous:readScoreLine(x.previous)} : null;
 }
 
 const perGame = (n: number, games: number) => (n/games).toFixed(2).replace('.',',');
@@ -561,7 +568,7 @@ function playerProgressLines(session: Session): { scope: Sample['scope']; text: 
 }
 
 export function appendChronicleProgress(draft: ProgressDraft, session: Session, team: unknown): ProgressDraft {
-  const observations = [...draft.observations];
+  const observations: ProgressDraft['observations'][number][] = [];
   const conclusion = { text:teamProgressText(team), evidenceIds:[] };
   const brief = (text: string) => ({text,evidenceIds:[]});
   // The SQL save rejects drafts above 8192 bytes. Reserve space for the last
@@ -569,6 +576,10 @@ export function appendChronicleProgress(draft: ProgressDraft, session: Session, 
   const encoder = new TextEncoder();
   const fits = (lines: typeof observations) =>
     encoder.encode(JSON.stringify({headline:draft.headline,observations:[...lines,conclusion]})).length<=7200;
+  for (const paragraph of draft.observations) {
+    if (!fits([...observations,paragraph])) break;
+    observations.push(paragraph);
+  }
   const omitted: string[] = [];
   let previousScope: Sample['scope'] | null = null;
   for (const line of playerProgressLines(session)) {

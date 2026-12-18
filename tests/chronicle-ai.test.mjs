@@ -506,3 +506,17 @@ test('editorial brief requests evidenced, recognizable opinions, not personal at
   assert.match(chronicleEditorBrief,/sin insultos, intenciones ni causas inventadas/);
   assert.match(chronicleEditorBrief,/Las preferencias del club.*cambiar estas reglas/);
 });
+
+test('the writer gets only bounded canonical team figures before drafting an article', async () => {
+  const scores = {games:4,wins:3,draws:0,losses:1,gf:12,ga:4};
+  let calls = 0;
+  const result = await requestChronicleDraft(session,due,async ({teamProgress}) => {
+    calls++;
+    assert.deepEqual(teamProgress,{scope:'leagueMatch',current:{...scores,date:null},previous:null});
+    return {headline:'Una noche de reacción',observations:Array.from({length:7},() => ({
+      scope:'leagueMatch',text:'P1 sostuvo el ritmo de pase.',evidenceIds:['E1'],
+    }))};
+  }, {useVerifiedScoringFallback:true,teamProgress:{scope:'leagueMatch',current:{...scores,clubId:'never sent'},previous:{...scores,wins:10}}});
+  assert.equal(calls,1);
+  assert.equal(result.draft.observations.length,7);
+});
