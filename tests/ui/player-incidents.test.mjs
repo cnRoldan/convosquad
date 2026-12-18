@@ -1144,7 +1144,7 @@ test('autosaving after publication continues to show the last published XI to pl
  try {
   const {page}=f;
   await page.getByRole('button',{name:'Publicar alineación',exact:true}).click();
-  await page.getByRole('button',{name:'Publicar alineación',exact:true}).last().click();
+  await page.getByRole('dialog',{name:'Publicar alineación',exact:true}).getByRole('button',{name:'Publicar alineación',exact:true}).click();
   await page.getByText('🎉 Once publicado',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Cerrar',exact:true}).click();
   await page.getByRole('button',{name:'Editar borrador',exact:true}).click();
