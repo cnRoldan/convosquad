@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createTestDatabase, asUser } from '../../scripts/database-test-utils.mjs';
+import { preset } from '../../src/features/lineups/model.ts';
+
+test('two captains use one draft, review explicitly and publish only the revision they saw',async()=>{
+ const db=await createTestDatabase();
+ const uid=n=>`d5200000-0000-4000-8000-${String(n).padStart(12,'0')}`;
+ const [a,b,player]=[uid(1),uid(2),uid(3)];
+ const rpc=async (user,sql,args=[]) => (await asUser(db,user,tx=>tx.query(sql,args))).rows[0]?.value;
+ const get=async (sql,args=[]) => (await db.query(sql,args)).rows;
+ try {
+  for(const [index,user] of [a,b,player].entries()) await db.query('insert into auth.users(id,raw_user_meta_data) values($1,$2)',[user,{username:`SharedCaptain${index}`}]);
+  const club=await rpc(a,"select id value from public.create_club('Shared dressing room')");
+  await db.query("insert into public.club_members(club_id,user_id,role)values($1,$2,'admin'),($1,$3,'player')",[club,b,player]);
+  const players=[];
+  for(let i=0;i<12;i++) players.push(await rpc(a,"select id value from public.add_or_restore_player($1,$2,'midfielders')",[club,`SharedPlayer${i}`]));
+  const call=await rpc(a,"select id value from public.create_call_up($1,'2035-09-01T20:00:00Z','open')",[club]);
+  const next=await rpc(a,"select id value from public.create_call_up($1,'2035-09-02T20:00:00Z','open')",[club]);
+  for(const id of [call,next]) await rpc(a,"select public.activate_lineup_access($1) value",[id]);
+  for(const [index,user] of [a,b,player].entries()) await rpc(user,"select public.register_push_device($1,$2,'ios') value",[uid(100+index),`ExpoPushToken[Shared${index}]`]);
+  const doc={formation:'4-3-3',slots:preset('4-3-3').map(s=>({...s,playerId:players[s.id]})),bench:[players[11]],availabilityOverrideIds:[]};
+  const moved={...doc,slots:doc.slots.map((s,i)=>i===1?{...s,x:0.31}:s)};
+  const read=(user,id=call)=>rpc(user,'select public.read_shared_lineup($1) value',[id]);
+  const readPublic=()=>rpc(player,'select public.read_published_lineup($1) value',[call]);
+  const save=(user,draft,document=doc,review=false,id=call)=>rpc(user,'select public.save_shared_lineup($1,$2,$3,$4,$5,$6) value',[id,draft?.id??null,draft?.revision??0,document,{},review]);
+  const publish=(user,draft,id=call)=>rpc(user,'select public.publish_shared_lineup($1,$2,$3) value',[id,draft.id,draft.revision]);
+  const reviewEvents=()=>get("select * from public.push_events where call_up_id=$1 and kind in ('lineup_review','lineup_suggestion')",[call]);
+  assert.equal((await read(b)).draft,null);
+  await assert.rejects(read(player),{code:'42501'});
+  await assert.rejects(save(player,null),{code:'42501'});
+  const both=await Promise.allSettled([save(a,null),save(b,null)]);
+  assert.equal(both[0].status,'fulfilled');assert.equal(both[1].reason.code,'40001');
+  let draft=both[0].value.draft;
+  assert.equal((await read(b)).draft.id,draft.id);
+  assert.equal((await readPublic()).snapshot,null);
+  assert.deepEqual(await reviewEvents(),[]);
+  const reviewed=await save(a,draft,doc,true);
+  assert.equal(reviewed.draft.id,draft.id);
+  const event=(await reviewEvents())[0];
+  assert.equal(event.lineup_draft_id,draft.id);
+  assert.deepEqual((await get('select user_id from public.push_deliveries where event_id=$1',[event.id])).map(row=>row.user_id),[b]);
+  const rated=await rpc(b,'select public.vote_shared_lineup($1,$2,$3,true) value',[call,draft.id,reviewed.draft.revision]);
+  assert.equal(rated.draft.upVotes,1);
+  await assert.rejects(publish(a,draft),{code:'40001'});
+  await publish(a,reviewed.draft);
+  assert.deepEqual((await readPublic()).snapshot.lineup,doc);
+  draft=(await save(b,reviewed.draft,moved)).draft;
+  assert.equal(draft.id,reviewed.draft.id);
+  assert.equal(draft.submittedAt,null);
+  assert.deepEqual((await readPublic()).snapshot.lineup,doc,'ordinary save never changes the player snapshot');
+  assert.equal((await reviewEvents()).length,1);
+  assert.equal((await get('select state from public.push_deliveries where event_id=$1',[event.id]))[0].state,'skipped');
+  await assert.rejects(rpc(a,"select public.save_lineup_draft($1,null,0,'Otra alineación',$2) value",[call,doc]),{code:'P0066'});
+  await assert.rejects(rpc(a,'select public.publish_lineup_draft($1) value',[draft.id]),{code:'P0066'});
+  await assert.rejects(rpc(a,'select public.save_lineup($1,1,$2,true) value',[call,doc]),{code:'P0066'});
+  await publish(b,draft);
+  assert.deepEqual((await readPublic()).snapshot.lineup,moved);
+
+  await rpc(a,"select public.save_lineup_draft($1,null,0,'Primera',$2) value",[next,doc]);
+  const latest=await rpc(b,"select public.save_lineup_draft($1,null,0,'Última',$2) value",[next,moved]);
+  assert.equal((await read(a,next)).draft.id,latest.id);
+  assert.equal((await save(a,latest,doc,false,next)).draft.id,latest.id);
+  assert.equal((await get('select count(*)::int as n from public.call_up_lineup_drafts where call_up_id=$1',[next]))[0].n,2,'legacy alternatives are not deleted');
+  await db.query('delete from public.call_ups where id=$1',[next]);
+ } finally {await db.close();}
+});

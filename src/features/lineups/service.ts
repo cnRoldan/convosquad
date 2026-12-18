@@ -28,27 +28,35 @@ export async function activateLineupAccess(callId: string): Promise<LineupAccess
   return unwrap(await requireSupabase().rpc('activate_lineup_access', { p_call_id: callId })) as unknown as LineupAccess;
 }
 
-export async function listLineupDrafts(callId: string): Promise<LineupDraft[]> {
-  return unwrap(await requireSupabase().rpc('list_lineup_drafts', { p_call_id: callId })) as unknown as LineupDraft[];
+export type SharedLineup = { draft: LineupDraft | null; publishedDocument: Lineup | null; publishedInstructions: Record<string, string>; publicationRevision: number; readOnly?: true };
+export async function readSharedLineup(callId: string): Promise<SharedLineup> {
+  const client=requireSupabase();
+  const response=await client.rpc('read_shared_lineup', {p_call_id:callId});
+  if (response.error?.code !== 'PGRST202') return unwrap(response) as unknown as SharedLineup;
+  // A web preview can land before the database upgrade. Render the unified
+  // editor, but never fall back to writes that lack the shared revision check.
+  const [legacy, published]=await Promise.all([
+    client.rpc('list_lineup_drafts',{p_call_id:callId}).then(unwrap) as unknown as Promise<LineupDraft[]>,
+    readPublishedLineup(callId),
+  ]);
+  const draft=[...legacy].sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt) || b.ordinal-a.ordinal)[0] ?? null;
+  return {draft,publishedDocument:published.snapshot?.lineup ?? null,publishedInstructions:{},publicationRevision:0,readOnly:true};
 }
 
-export async function saveLineupDraft(callId: string, draft: LineupDraft | null, title: string, document: Lineup, submit = false, suggestedChanges = 0, instructions: Record<string, string> = {}) {
-  // A present array says this editor understands deliberate availability picks.
-  // Empty means the last pick was removed or no longer needs an override.
-  const currentDocument = { ...document, availabilityOverrideIds: document.availabilityOverrideIds ?? [] };
-  return unwrap(await requireSupabase().rpc('save_lineup_draft_with_instructions', { p_call_id: callId, p_draft_id: (draft?.id ?? null) as unknown as string, p_revision: draft?.revision ?? 0, p_title: title, p_document: currentDocument as unknown as Json, p_submit: submit, p_suggested_changes: suggestedChanges, p_instructions: instructions })) as unknown as Pick<LineupDraft, 'id' | 'ordinal' | 'title' | 'document' | 'revision' | 'submittedAt' | 'instructions'>;
+export async function saveSharedLineup(callId: string, draft: LineupDraft | null, document: Lineup, instructions: Record<string, string>, requestReview = false): Promise<SharedLineup> {
+  const currentDocument = {...document, availabilityOverrideIds:document.availabilityOverrideIds ?? []};
+  return unwrap(await requireSupabase().rpc('save_shared_lineup', {p_call_id:callId,
+    p_draft_id:(draft?.id ?? null) as unknown as string, p_revision:draft?.revision ?? 0,
+    p_document:currentDocument as unknown as Json, p_instructions:instructions, p_request_review:requestReview,
+  })) as unknown as SharedLineup;
 }
 
-export async function voteLineupDraft(draftId: string, approved: boolean) {
-  const { error } = await requireSupabase().rpc('vote_lineup_draft', { p_draft_id: draftId, p_approved: approved }); if (error) throw error;
+export async function voteSharedLineup(callId: string, draft: LineupDraft, approved: boolean): Promise<SharedLineup> {
+  return unwrap(await requireSupabase().rpc('vote_shared_lineup',{p_call_id:callId,p_draft_id:draft.id,p_revision:draft.revision,p_approved:approved})) as unknown as SharedLineup;
 }
 
-export async function publishLineupDraft(draftId: string, acknowledgedIncidents: string[] = []) {
-  const { error } = await requireSupabase().rpc('publish_lineup_draft', { p_draft_id: draftId, p_acknowledged_incidents: acknowledgedIncidents }); if (error) throw error;
-}
-
-export async function deleteLineupDraft(draftId: string) {
-  const { error } = await requireSupabase().rpc('delete_lineup_draft', { p_draft_id: draftId }); if (error) throw error;
+export async function publishSharedLineup(callId: string, draft: LineupDraft, acknowledgedIncidents: string[] = []): Promise<SharedLineup> {
+  return unwrap(await requireSupabase().rpc('publish_shared_lineup',{p_call_id:callId,p_draft_id:draft.id,p_revision:draft.revision,p_acknowledged_incidents:acknowledgedIncidents})) as unknown as SharedLineup;
 }
 
 export async function loadLineup(clubId: string, callId: string, captain: boolean) {

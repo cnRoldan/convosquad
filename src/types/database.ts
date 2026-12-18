@@ -1954,6 +1954,15 @@ export type Database = {
         };
         Returns: undefined;
       };
+      publish_shared_lineup: {
+        Args: {
+          p_call_id: string;
+          p_draft_id: string;
+          p_revision: number;
+          p_acknowledged_incidents?: string[];
+        };
+        Returns: Json;
+      };
       read_call_up_ea_review: {
         Args: {
           p_club_id: string;
@@ -1966,6 +1975,18 @@ export type Database = {
           p_call_up_id: string;
         };
         Returns: { call_up_player_id: string; average_score: number; rating_count: number }[];
+      };
+      read_chronicle_opponents: {
+        Args: {
+          p_token: string;
+        };
+        Returns: Json;
+      };
+      read_chronicle_team_progress: {
+        Args: {
+          p_token: string;
+        };
+        Returns: Json;
       };
       read_club_activation: {
         Args: {
@@ -2088,6 +2109,12 @@ export type Database = {
         Returns: Json;
       };
       read_rating_lineup: {
+        Args: {
+          p_call_id: string;
+        };
+        Returns: Json;
+      };
+      read_shared_lineup: {
         Args: {
           p_call_id: string;
         };
@@ -2376,6 +2403,17 @@ export type Database = {
         };
         Returns: Database['public']['Tables']['club_trials']['Row'][];
       };
+      save_shared_lineup: {
+        Args: {
+          p_call_id: string;
+          p_draft_id: string;
+          p_revision: number;
+          p_document: Json;
+          p_instructions: Json;
+          p_request_review?: boolean;
+        };
+        Returns: Json;
+      };
       search_clubs: {
         Args: {
           p_query: string;
@@ -2541,6 +2579,15 @@ export type Database = {
           p_approved: boolean;
         };
         Returns: undefined;
+      };
+      vote_shared_lineup: {
+        Args: {
+          p_call_id: string;
+          p_draft_id: string;
+          p_revision: number;
+          p_approved: boolean;
+        };
+        Returns: Json;
       };
       withdraw_trial: {
         Args: {
