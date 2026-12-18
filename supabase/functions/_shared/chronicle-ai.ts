@@ -1,3 +1,5 @@
+import type { chronicleOpponentEvidence } from './chronicle-opponents.ts';
+
 // Inputs are assembled on the server from the canonical EA archive and a saved
 // review. Do not populate them from the client, the planned XI, or RSVP votes.
 export const chronicleDelayMs = 5 * 60 * 60 * 1000;
@@ -193,7 +195,9 @@ export const chronicleEditorBrief = [
   'Antes de responder, comprueba: ningún alias sin su fila, ningún dato de otro modo, ninguna cifra de anotación en la prosa. Si una comparación no es verificable, no la incluyas. No inventes nombres.',
 ].join('\n');
 
-type ChronicleRequest = { editorBrief: string; evidence: Evidence[]; editorialNotes?: string; teamProgress?: {scope: Sample['scope']; current: ScoreLine; previous: ScoreLine | null} };
+const rivalBrief = '\nSi existe opponentContext, interpreta la dificultad solo en los amistosos cubiertos. Una división inferior tiene un número mayor; solo compares escalones de la misma competición y temporada. Un ELO del tracker es otro indicador, no una probabilidad ni una causa. No escribas nombres, divisiones, marcadores ni cifras de ELO en prosa; el servidor añade esos hechos. Sin cobertura suficiente no generalices.';
+
+type ChronicleRequest = { opponentContext?: ReturnType<typeof chronicleOpponentEvidence>; editorBrief: string; evidence: Evidence[]; editorialNotes?: string; teamProgress?: {scope: Sample['scope']; current: ScoreLine; previous: ScoreLine | null} };
 type Metric = 'passing' | 'tackling';
 type Observation = { scope: Evidence['scope']; text: string; alternateText?: string | null; evidenceIds: string[]; goalEvidenceId?: string | null;
   historyRef?: string | null; currentRef?: string | null; comparisonMetric?: Metric | null };
@@ -405,20 +409,23 @@ export async function requestChronicleDraft(
   session: Session,
   now: number,
   writeWithModel: (input: ChronicleRequest) => Promise<unknown>,
-  options?: { useVerifiedScoringFallback: boolean; teamProgress?: unknown },
+  options?: { useVerifiedScoringFallback: boolean; teamProgress?: unknown; opponentContext?: ReturnType<typeof chronicleOpponentEvidence> },
 ) {
   const prepared = prepareChronicle(session, now);
   if (prepared.state !== 'ready') return prepared;
   const editorialNotes = typeof session.editorialNotes === 'string' ? session.editorialNotes.replace(/[\p{Cc}\p{Cf}]/gu,' ').trim().slice(0,600) : undefined;
   const teamProgress = readTeamProgress(options?.teamProgress);
-  const response = await writeWithModel({ ...(teamProgress ? { teamProgress } : {}), editorBrief: chronicleEditorBrief, evidence: prepared.evidence, ...(editorialNotes === undefined ? {} : {editorialNotes}) });
+  const response = await writeWithModel({ ...(teamProgress ? { teamProgress } : {}), editorBrief: chronicleEditorBrief + (options?.opponentContext ? rivalBrief : ''), ...(options?.opponentContext ? {opponentContext:options.opponentContext} : {}), evidence: prepared.evidence, ...(editorialNotes === undefined ? {} : {editorialNotes}) });
   let draft: ReturnType<typeof checkDraft>;
   let usedVerifiedFallback = false;
   try {
     draft = checkDraft(response, prepared.evidence);
   } catch (error) {
-    if (!options?.useVerifiedScoringFallback || !(error instanceof ChronicleValidationError) ||
-        error.prose?.area !== 'observation' || error.prose.rule !== 'scoring') throw error;
+    const recoverableScoring = error instanceof ChronicleValidationError &&
+      error.prose?.area === 'observation' && error.prose.rule === 'scoring';
+    const recoverableContext = !!options?.opponentContext && error instanceof ChronicleValidationError &&
+      error.prose?.rule === 'mode';
+    if (!options?.useVerifiedScoringFallback || (!recoverableScoring && !recoverableContext)) throw error;
     draft = checkDraft(verifiedScoringFallback(prepared.evidence), prepared.evidence);
     usedVerifiedFallback = true;
   }
@@ -578,7 +585,7 @@ function playerProgressLines(session: Session): { scope: Sample['scope']; text: 
   return lines.sort((a,b)=>priority(a.scope)-priority(b.scope)||roles.indexOf(a.role)-roles.indexOf(b.role));
 }
 
-export function appendChronicleProgress(draft: ProgressDraft, session: Session, team: unknown): ProgressDraft {
+export function appendChronicleProgress(draft: ProgressDraft, session: Session, team: unknown, opponentText = ''): ProgressDraft {
   const observations: ProgressDraft['observations'][number][] = [];
   const conclusion = { text:teamProgressText(team), evidenceIds:[] };
   const brief = (text: string) => ({text,evidenceIds:[]});
@@ -587,10 +594,12 @@ export function appendChronicleProgress(draft: ProgressDraft, session: Session, 
   const encoder = new TextEncoder();
   const fits = (lines: typeof observations) =>
     encoder.encode(JSON.stringify({headline:draft.headline,observations:[...lines,conclusion]})).length<=7200;
+  const rivals = opponentText && fits([brief(opponentText)]) ? [brief(opponentText)] : [];
   for (const paragraph of draft.observations) {
-    if (!fits([...observations,paragraph])) break;
+    if (!fits([...observations,paragraph,...rivals])) break;
     observations.push(paragraph);
   }
+  observations.push(...rivals);
   const omitted: string[] = [];
   let previousScope: Sample['scope'] | null = null;
   for (const line of playerProgressLines(session)) {

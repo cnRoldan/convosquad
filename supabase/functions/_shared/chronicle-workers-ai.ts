@@ -59,7 +59,7 @@ export function workersAiChronicle(
   config: { accountId?: string; token?: string; mode?: string },
   fetcher: typeof fetch = fetch,
 ): Writer {
-  return async ({editorBrief, evidence, editorialNotes, teamProgress}) => {
+  return async ({editorBrief, evidence, editorialNotes, teamProgress, opponentContext}) => {
     const {accountId, token, mode} = config;
     // Explicit opt-in; the deployment must use a dedicated Workers Free account.
     // The string is a local switch, not verification of the account's plan.
@@ -67,11 +67,11 @@ export function workersAiChronicle(
       throw new ChronicleProviderError('paused');
     }
     const notes = editorialNotes ? { editorialPreferences: editorialNotes } : {};
-    const serialize = (data: object) => JSON.stringify({
+    const serialize = (data: object, includeOpponents = true) => JSON.stringify({
       model: chronicleModel,
       messages: [
         { role: 'system', content: editorBrief },
-        { role: 'user', content: JSON.stringify({ ...data, ...notes, ...(teamProgress ? {teamProgress} : {}) }) },
+        { role: 'user', content: JSON.stringify({ ...data, ...notes, ...(teamProgress ? {teamProgress} : {}), ...(includeOpponents && opponentContext ? {opponentContext} : {}) }) },
       ],
       response_format: { type: 'json_schema', json_schema: { name: 'chronicle', schema } },
       temperature: 0.3, max_completion_tokens: 1600, stream: false, store: false,
@@ -82,6 +82,7 @@ export function workersAiChronicle(
     // Preserve the familiar object form for small requests. Larger requests
     // use a lossless table, so validation still uses exactly the supplied IDs.
     if (size(body) > maxRequestBytes) body = serialize(compactEvidence(evidence));
+    if (size(body) > maxRequestBytes && opponentContext) body = serialize(compactEvidence(evidence), false);
     if (size(body) > maxRequestBytes) throw new ChronicleProviderError('input_too_large');
     let response: Response;
     try {

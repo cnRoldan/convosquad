@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { appendChronicleProgress, ChronicleValidationError, requestChronicleDraft } from '../_shared/chronicle-ai.ts';
 import { ChronicleProviderError, workersAiChronicle } from '../_shared/chronicle-workers-ai.ts';
+import { chronicleOpponentEvidence, chronicleOpponentText, collectChronicleOpponents } from '../_shared/chronicle-opponents.ts';
 import { authorizedWorker } from '../_shared/push-event.ts';
 
 Deno.serve(async request => {
@@ -27,20 +28,31 @@ Deno.serve(async request => {
   let scoringRecovered = false;
   let usedVerifiedFallback = false;
   try {
-    let team: unknown = null;
-    try {
-      const progress = await database.rpc('read_chronicle_team_progress', {p_token:job.data.token})
-        .abortSignal(AbortSignal.timeout(6_000));
-      if (progress.error) console.warn('chronicle_team_progress_unavailable');
-      else team = progress.data;
-    } catch {
-      console.warn('chronicle_team_progress_unavailable');
-    }
+    const [team, opponents] = await Promise.all([
+      (async () => {
+        try {
+          const progress = await database.rpc('read_chronicle_team_progress', {p_token:job.data.token})
+            .abortSignal(AbortSignal.timeout(6_000));
+          if (!progress.error) return progress.data;
+        } catch { /* Optional, keep the draft. */ }
+        console.warn('chronicle_team_progress_unavailable');
+        return null;
+      })(),
+      (async () => {
+        try {
+          const rows = await database.rpc('read_chronicle_opponents', {p_token:job.data.token})
+            .abortSignal(AbortSignal.timeout(4_000));
+          if (!rows.error) return await collectChronicleOpponents(rows.data);
+        } catch { /* Optional, keep the draft. */ }
+        console.warn('chronicle_opponents_unavailable');
+        return [];
+      })(),
+    ]);
     const result = await requestChronicleDraft(job.data.session, Date.now(), write, {
-      useVerifiedScoringFallback:true, teamProgress:team,
+      useVerifiedScoringFallback:true, teamProgress:team, opponentContext:chronicleOpponentEvidence(opponents),
     });
     if (result.state === 'draft') {
-      state = 'draft'; draft = appendChronicleProgress(result.draft,job.data.session,team);
+      state = 'draft'; draft = appendChronicleProgress(result.draft,job.data.session,team,chronicleOpponentText(opponents));
       attributionRecovered = result.attributionRecovered === true;
       scoringRecovered = result.scoringRecovered === true;
       usedVerifiedFallback = result.usedVerifiedFallback === true;

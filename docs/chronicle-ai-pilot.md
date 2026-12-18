@@ -125,3 +125,33 @@ alias respaldados. No corrige prosa, cambia cifras ni guarda un borrador
 inválido. Si falla, el worker registra una categoría sin datos del club:
 forma, prosa, evidencia, atribución, comparación histórica o goles. No
 reintenta automáticamente respuestas de contenido rechazadas.
+
+## Contexto competitivo del rival
+
+El generador consulta solo los amistosos del mismo conjunto revisado que usa el
+trabajo en curso. Consulta como máximo seis partidos, sin tocar el archivo EA ni
+la preferencia de publicación. La fase VPG dispone de un máximo de nueve
+segundos y no requiere otra llamada al modelo.
+
+- El nombre sirve para encontrar candidatos. La ficha de VPG debe publicar el
+  mismo ID de club EA, sin dos fichas coincidentes. Para determinar división se
+  exige un partido de liga oficial completado del equipo en los 28 días
+  anteriores al amistoso, con temporada y comunidad. Si aparecen dos ligas o
+  temporadas elegibles, o solo torneos/Zero, se omite la división. No se dice que
+  un equipo sin ficha tenga un nivel bajo.
+- El cronista puede usar el nivel para matizar el marcador, pero no para
+  atribuir causas ni equiparar divisiones de distintas ligas. Los nombres,
+  divisiones, temporadas y cifras comprobadas los añade el servidor, fuera de
+  la prosa libre del modelo. El resto de la crónica sigue si VPG no responde.
+- EA FC Stats Tracker es una señal distinta de VPG. Se pueden usar importaciones
+  verificadas en la tabla privada `chronicle_tracker_elo` (ID EA y ficha del
+  tracker vinculados por un operador, fecha de la observación original).
+  Solo se usa un valor de hasta 14 días anterior al marcador registrado; el
+  diferencial exige una observación del propio club del mismo día UTC y de
+  la misma fuente. No se presenta el valor consultado hoy como si fuera de
+  aquella noche. No se ha habilitado consulta automatizada al tracker ni se
+  incluyen instantáneas de prueba en producción.
+
+Para activar en una instancia, aplicar la migración
+`20261218154318_chronicle_opponent_context.sql` y desplegar el Edge Function
+`generate-chronicle`. Un deploy de Netlify por sí solo no activa el generador.
