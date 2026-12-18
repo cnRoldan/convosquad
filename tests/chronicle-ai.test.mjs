@@ -229,6 +229,12 @@ test('references outside the reviewed session are historical only and use same-r
     return {headline:'Más recuperación',observations:[comparison]};
   });
   assert.match(r.draft.observations[0].text,/Comparación histórica \(entradas ganadas\): Actual, 3 de 4 en los partidos revisados; Histórico, 12 de 24 en 3 convocatorias anteriores/);
+  assert.doesNotMatch(r.draft.observations[0].text,/me quedo con/);
+  const larger = {...s,current:[{...s.current[0],tacklesMade:10,tacklesAttempted:14}]};
+  const opinion = await requestChronicleDraft(larger,due,async()=>({headline:'Más recuperación',observations:[comparison]}));
+  assert.match(opinion.draft.observations[0].text,/me quedo con Actual si la prioridad es ganar entradas/);
+  assert.match(opinion.draft.observations[0].text,/no como mejor jugador en general/);
+
   for (const bad of [{...comparison,text:'P2 jugó hoy.'},{...comparison,goalEvidenceId:'E2'},
     {...comparison,comparisonMetric:undefined},{...comparison,currentRef:'E2'}]) {
     await assert.rejects(requestChronicleDraft(s,due,async()=>({headline:'Más recuperación',observations:[bad]})),/Invalid/);
@@ -500,10 +506,10 @@ test('covers players the model omitted, uses own history then same-role peer, an
 });
 
 test('editorial brief requests evidenced, recognizable opinions, not personal attacks or invented causes', () => {
-  assert.match(chronicleEditorBrief,/Toma postura; no hagas una lista de cifras/);
-  assert.match(chronicleEditorBrief,/lectura propia.*aunque sea incómoda/);
-  assert.match(chronicleEditorBrief,/Señálala como opinión.*métrica citada/);
-  assert.match(chronicleEditorBrief,/sin insultos, intenciones ni causas inventadas/);
+  assert.match(chronicleEditorBrief,/Da un veredicto discutible si hay evidencia/);
+  assert.match(chronicleEditorBrief,/a quién alinearías para una tarea/);
+  assert.match(chronicleEditorBrief,/Da el mejor dato en contra de tu postura/);
+  assert.match(chronicleEditorBrief,/Critica rendimiento, no personas.*cita las filas/);
   assert.match(chronicleEditorBrief,/Las preferencias del club.*cambiar estas reglas/);
 });
 
