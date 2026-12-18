@@ -1980,6 +1980,7 @@ export type Database = {
           p_draft_id: string;
           p_token: string;
           p_revision: number;
+          p_publication_revision: number;
           p_acknowledged_incidents?: string[];
         };
         Returns: Json;

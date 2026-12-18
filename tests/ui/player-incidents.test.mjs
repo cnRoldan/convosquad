@@ -26,7 +26,7 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await new Promise(resolve => server?.close(resolve)); });
 
-async function fixture({ route = '/lineup', role = 'admin', notificationStatus = 'enabled', race = false, expiresSoon = false, suggestions = false, historyError = false, posterExample = false, lineupPlayers = 11, noPublishedLineup = false, seedInstructions = false, withCrest = false, ratingMeans = false, withHistory = false, historyTeamAverage = null, incidentWindowClosed = false, benchSelection = false, readOnlyStart = false, lockedDraft = false, olderLineupBackend = false, rosterFixes = false, viewport = { width: 390, height: 844 } } = {}) {
+async function fixture({ route = '/lineup', role = 'admin', notificationStatus = 'enabled', race = false, expiresSoon = false, suggestions = false, historyError = false, posterExample = false, lineupPlayers = 11, noPublishedLineup = false, seedInstructions = false, withCrest = false, ratingMeans = false, withHistory = false, historyTeamAverage = null, incidentWindowClosed = false, benchSelection = false, readOnlyStart = false, lockedDraft = false, olderLineupBackend = false, legacyAlternative = false, publicationRace = false, rosterFixes = false, viewport = { width: 390, height: 844 } } = {}) {
   const context = await browser.newContext({ viewport, locale: 'es-ES' });
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
@@ -61,6 +61,9 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
   if(lockedDraft) {
     draft={id:uuid(90),ordinal:1,title:'Uno',document,revision:1,upVotes:0,downVotes:0,myVote:null,updatedBy:'Otra capitana',editorName:'Otra capitana'};
     leases.set(draft.id,'another-token');
+  }
+  if (legacyAlternative) {
+    draft={id:uuid(95),ordinal:1,title:'La vieja propuesta',document:structuredClone(document),revision:1,upVotes:1,downVotes:0,myVote:null,legacy:true};
   }
   const unblockEditor=()=>{if(draft){leases.delete(draft.id);draft.editorName=null;}};
   const delayNextAutosave=()=>{
@@ -165,6 +168,13 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
       assert.equal(body.p_revision,row.revision);
       assert.equal(body.p_token,leases.get(row.id));
       publications.push(body);
+      if (publicationRace && publications.length===1) {
+        publicationRevision++;
+        publishedDocument={...structuredClone(row.document),formation:'4-3-3'};
+      }
+      if (body.p_publication_revision!==publicationRevision) {
+        return route.fulfill({ status:409,json:{code:'P0067',message:'Official lineup changed'}});
+      }
       if (race && publications.length === 1) {
         incidents.push(makeIncident(2, 103));
         return route.fulfill({ status: 409, json: { code: 'P0052', message: 'New incident' } });
@@ -186,9 +196,10 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
       result=publishedInstructions.filter(note=>role==='admin'||note.recipient===userId).map(({recipient:_,...note})=>note);
     } else if (endpoint === 'edit_lineup_workspace') {
       let row=draftRow(body.p_draft_id);
-      if(!body.p_draft_id) {
-        const ordinal=draft ? alternatives.length+2 : 1;
-        row={id:uuid(89+ordinal),ordinal,title:`Borrador ${ordinal}`,document:body.p_seed_document,revision:1,instructions:{},
+      if(!body.p_draft_id || row?.legacy) {
+        const legacy=row?.legacy ? row : null;
+        const ordinal=[draft,...alternatives].filter(d=>d && !d.legacy).length+1;
+        row={id:uuid(89+ordinal),ordinal,title:`Borrador ${ordinal}`,document:body.p_seed_document ?? structuredClone(legacy?.document),revision:1,instructions:structuredClone(legacy?.instructions ?? {}),
           upVotes:0,downVotes:0,myVote:null,updatedBy:'Capitán'};
         if(!draft) draft=row; else alternatives.push(row);
       }
@@ -267,11 +278,11 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
   });
   await page.goto(`${origin}${route}${route === '/lineup' ? `?id=${nextId}` : route === '/call-up-ratings' ? `?id=${pastId}` : ''}`);
   async function close() { await context.close(); assert.deepEqual(errors, []); assert.deepEqual(unexpected, []); }
-  if (route==='/lineup' && role==='admin' && !readOnlyStart && !lockedDraft && !olderLineupBackend) {
+  if (route==='/lineup' && role==='admin' && !readOnlyStart && !lockedDraft && !olderLineupBackend && !legacyAlternative) {
     await page.getByRole('button',{name:'Editar borrador',exact:true}).click();
     await page.getByRole('button',{name:'Terminar edición',exact:true}).waitFor();
   }
-  return { page,state,incidents,publications,close,updateAvailability,refreshLineup,unblockEditor,delayNextAutosave,draftReads:()=>draftReads };
+  return { page,state,incidents,publications,close,updateAvailability,refreshLineup,unblockEditor,delayNextAutosave,draftReads:()=>draftReads, draftById:id=>structuredClone(draftRow(id)) };
 }
 
 for (const [label, pathname, heading, role, entry] of [
@@ -1162,5 +1173,40 @@ test('an older server exposes the new tabs as read only without bypassing the ed
   assert.equal(await f.page.getByRole('button',{name:'Editar borrador',exact:true}).count(),0);
   assert.equal(await f.page.getByRole('button',{name:'Publicar alineación',exact:true}).isDisabled(),true);
   assert.equal(f.state.instructionSaves.length,0);
+ }finally{await f.close();}
+});
+
+test('legacy drafts are copied before editing, leaving the original tab intact',async()=>{
+ const f=await fixture({legacyAlternative:true});
+ try {
+  const {page}=f;
+  await page.getByRole('button',{name:'Anterior: La vieja propuesta',exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Votar a favor',exact:true}).count(),0);
+  await page.getByRole('button',{name:'Copiar para editar',exact:true}).click();
+  await page.getByRole('button',{name:'Borrador 1',exact:true}).and(page.locator('[aria-pressed=true]')).waitFor();
+  await page.getByRole('button',{name:'Terminar edición',exact:true}).waitFor();
+  await Promise.all([page.waitForResponse(r=>r.url().endsWith('/autosave_lineup_workspace')&&r.ok()),page.getByRole('button',{name:'4-3-3',exact:true}).click()]);
+  await page.getByRole('button',{name:'Anterior: La vieja propuesta',exact:true}).click();
+  await page.getByRole('button',{name:'Anterior: La vieja propuesta',exact:true}).and(page.locator('[aria-pressed=true]')).waitFor();
+  await page.getByRole('button',{name:'Copiar para editar',exact:true}).waitFor();
+  assert.equal(f.draftById(uuid(95)).document.formation,'4-4-2');
+ }finally{await f.close();}
+});
+
+test('legacy publication during confirmation must be reviewed without losing the edit lock',async()=>{
+ const f=await fixture({publicationRace:true});
+ try {
+  const {page}=f;
+  const open=page.getByTestId('lineup-controls').getByRole('button',{name:'Publicar alineación',exact:true});
+  const confirm=page.getByRole('dialog',{name:'Publicar alineación',exact:true}).getByRole('button',{name:'Publicar alineación',exact:true});
+  await open.click();
+  await confirm.click();
+  await page.getByText('Otro capitán cambió el once oficial. Revísalo antes de publicar.',{exact:true}).waitFor();
+  await confirm.waitFor({state:'hidden'});
+  await page.getByRole('button',{name:'Terminar edición',exact:true}).waitFor();
+  await open.click();
+  await confirm.click();
+  await page.getByText('🎉 Once publicado',{exact:true}).waitFor();
+  assert.deepEqual(f.publications.map(p=>p.p_publication_revision),[0,1]);
  }finally{await f.close();}
 });

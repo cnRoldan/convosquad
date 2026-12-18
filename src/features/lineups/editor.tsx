@@ -119,6 +119,7 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
   const renewing=useRef(false);
   const lastEdit=useRef(0);
   const mounted=useRef(true);
+  const reviewedPublication=useRef(0);
   const [confirmPublish,setConfirmPublish]=useState(false);
   const [published,setPublished]=useState(false);
   const [colorPicker,setColorPicker]=useState(false);
@@ -390,7 +391,7 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
     else void reload();
   }
   async function vote(approved:boolean) {
-    if(!draftId || !active || shared?.readOnly || working.current) return;
+    if(!draftId || !active || activeDraft?.legacy || shared?.readOnly || working.current) return;
     working.current=true; refreshVersion.current++;
     try { applyRemote(await voteLineupWorkspace(callId,draftId,approved)); }
     catch { setMessage(t('No se pudo registrar la valoración.')); }
@@ -399,6 +400,7 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
   async function requestPublish() {
     if(!editable || !document || !canPublish(document) || working.current) return;
     setBusy(true);setPublishError('');
+    reviewedPublication.current=remoteRef.current?.publicationRevision ?? 0;
     try {
       const fresh=await listPlayerIncidents(clubId);
       setIncidents(fresh);setPublishIncidents(lineupIncidents(document,fresh,Date.now()));setConfirmPublish(true);
@@ -419,11 +421,15 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
       if(!await flush()){setConfirmPublish(false);return;}
       const current=leaseRef.current, draft=remoteRef.current?.drafts.find(row=>row.id===current?.id);
       if(!current || !draft) return;
-      applyRemote(await publishLineupWorkspace(callId,current,draft.revision,activeIncidents(publishIncidents,Date.now()).map(i=>i.id)));
+      applyRemote(await publishLineupWorkspace(callId,current,draft.revision,reviewedPublication.current,activeIncidents(publishIncidents,Date.now()).map(i=>i.id)));
       setEditing(null);setPublished(true);setConfirmPublish(false);setMessage(t('Once publicado.'));
     } catch(e) {
       if(codeOf(e)==='P0066'||codeOf(e)==='40001') loseLease();
-      else if(codeOf(e)==='P0052') {
+      else if(codeOf(e)==='P0067') {
+        setConfirmPublish(false);
+        setMessage(t('Otro capitán cambió el once oficial. Revísalo antes de publicar.'));
+        await readLineupWorkspace(callId).then(applyRemote).catch(()=>undefined);
+      } else if(codeOf(e)==='P0052') {
         try {
           const fresh=await listPlayerIncidents(clubId);setIncidents(fresh);setPublishIncidents(lineupIncidents(document,fresh,Date.now()));
           setPublishError('Las incidencias han cambiado. Revísalas y confirma de nuevo la publicación.');
@@ -513,7 +519,7 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
     {shared?.readOnly ? <Body>{t('El editor compartido todavía no está disponible en este servidor.')}</Body> : null}
     {shared && document ? <>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8,paddingVertical:4}}>
-        {shared.drafts.map((draft,index)=><PresetChip key={draft.id} label={t('Borrador {{v0}}',{v0:index+1})}
+        {shared.drafts.map((draft,index)=><PresetChip key={draft.id} label={draft.legacy ? t('Anterior: {{v0}}',{v0:draft.title}) : t('Borrador {{v0}}',{v0:draft.ordinal || index+1})}
           selected={draftId===draft.id} disabled={busy || saving} onPress={()=>void selectDraft(draft.id)} />)}
         {active && !shared.readOnly ? <Pressable accessibilityRole="button" accessibilityLabel={t('Crear otro borrador')} disabled={busy || saving}
           onPress={()=>void startEditing(true)} style={{justifyContent:'center',alignItems:'center',paddingHorizontal:16,minHeight:44,borderRadius:12,borderWidth:1,borderColor:colors.border}}>
@@ -529,7 +535,7 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
           <Body>{t('Puedes esperar a que termine o crear otro borrador con +.')}</Body>
           <Button secondary label={t('Esperar al otro capitán')} disabled={busy} onPress={refreshInBackground} />
         </> : null}
-        {active && !shared.readOnly && !lease && !activeDraft?.editorName && !locked ? <Button secondary label={t('Editar borrador')} disabled={busy || dirty} onPress={()=>void startEditing()} /> : null}
+        {active && !shared.readOnly && !lease && !activeDraft?.editorName && !locked ? <Button secondary label={t(activeDraft?.legacy ? 'Copiar para editar' : 'Editar borrador')} disabled={busy || dirty} onPress={()=>void startEditing()} /> : null}
         {editable ? <Button secondary label={t('Terminar edición')} disabled={saving} onPress={()=>void finishEditing()} /> : null}
       </Card>
     </> : null}
@@ -553,7 +559,7 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
       <View testID="lineup-workspace" style={{ flexDirection: tablet ? 'row' : 'column', alignItems: 'stretch', gap: 20 }}>
       <View ref={shareImageRef} collapsable={false} style={[tablet ? { flex: 1, minWidth: 0 } : undefined, renderingPoster ? { backgroundColor: '#0B1210', alignSelf: 'flex-start', ...(tablet ? {} : { width: '100%' }) } : undefined]}>
         {renderingPoster ? <LineupShareCard onAssetLoad={posterAssetLoaded} clubName={clubName} crestUrl={shareCrestUrl} lineup={document} candidates={candidates} shirtColor={playerColor} numberColor={jerseyColor} goalkeeperColor={goalkeeperColor} /> : <LineupPitch historicalRatings={historicalRatings} incidentPlayerIds={incidentPlayerIds} goalkeeperColor={goalkeeperColor} playerColor={playerColor} jerseyColor={jerseyColor} positionLocked={positionLocked} onTogglePositionLock={editable ? () => void togglePositionLock() : undefined} showPositionLock={captain}
-          reviewControls={activeDraft && active && !shared?.readOnly ? <><Pressable accessibilityRole="button" accessibilityLabel={t('Votar a favor')} aria-pressed={activeDraft.myVote===true} accessibilityState={{selected:activeDraft.myVote===true}}
+          reviewControls={activeDraft && !activeDraft.legacy && active && !shared?.readOnly ? <><Pressable accessibilityRole="button" accessibilityLabel={t('Votar a favor')} aria-pressed={activeDraft.myVote===true} accessibilityState={{selected:activeDraft.myVote===true}}
             onPress={()=>void vote(true)} style={{minHeight:44,justifyContent:'center',paddingHorizontal:7,opacity:activeDraft.myVote===true ? 1 : .85}}>
               <Text style={{color:'#FFFFFF',fontWeight:'700'}}>👍 {activeDraft.upVotes}</Text></Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel={t('Votar en contra')} aria-pressed={activeDraft.myVote===false} accessibilityState={{selected:activeDraft.myVote===false}}

@@ -10,4 +10,6 @@
 
 Aplicar `20261218191500_lineup_autosave_leases.sql` antes de distribuir el cliente nuevo. Sustituye el diseño de un solo borrador que estaba preparado, pero no aplicado, en la rama 1.1.3. Netlify no modifica Supabase; antes de activar la migración la vista previa permite ver el nuevo editor en modo lectura.
 
-Las versiones anteriores siguen trabajando con su flujo original en convocatorias que aún no hayan usado el nuevo editor. Una vez que se inicia la edición de una convocatoria con el nuevo flujo, las operaciones de escritura antiguas que podían saltarse el bloqueo se rechazan. La lectura del once publicado no cambia.
+Los borradores nuevos, los votos y las indicaciones pendientes viven en tablas privadas independientes. El cliente anterior conserva sus propias alternativas y sus operaciones de edición, borrado y publicación, incluso en la misma convocatoria. La versión nueva lista esas alternativas como «Anterior» y permite copiarlas para editar sin tocar el original. Los votos antiguos siguen en el original; no se trasladan a la copia.
+
+Ambos clientes publican al mismo once oficial. El nuevo editor pide revisar otra vez si cambió el registro oficial desde que el capitán abrió la confirmación. El editor no cambia la sesión, las preferencias locales ni el aviso de actualización. No actives el aviso obligatorio antes de verificar que la versión exigida ya se puede instalar en la tienda.

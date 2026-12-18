@@ -26,7 +26,7 @@ test('club drafts have isolated edit leases, silent autosaves, self-votes and on
   const edit=(user,id=null,token=null,seed=null,target=call)=>rpc(user,'select public.edit_lineup_workspace($1,$2,$3,$4) value',[target,id,token,seed]);
   const release=(user,lease)=>rpc(user,'select public.release_lineup_workspace($1,$2) value',[lease.id,lease.token]);
   const save=(user,lease,rev,document=doc,notes={})=>rpc(user,'select public.autosave_lineup_workspace($1,$2,$3,$4,$5,$6) value',[call,lease.id,lease.token,rev,document,notes]);
-  const publish=(user,lease,rev)=>rpc(user,'select public.publish_lineup_workspace($1,$2,$3,$4) value',[call,lease.id,lease.token,rev]);
+  const publish=(user,lease,rev,official=0)=>rpc(user,'select public.publish_lineup_workspace($1,$2,$3,$4,$5) value',[call,lease.id,lease.token,rev,official]);
   const vote=(user,id,value)=>rpc(user,'select public.vote_lineup_workspace($1,$2,$3) value',[call,id,value]);
   const rev=(space,id)=>space.drafts.find(x=>x.id===id).revision;
 
@@ -70,7 +70,9 @@ test('club drafts have isolated edit leases, silent autosaves, self-votes and on
 
   const reedit=await edit(a,first.id);
   const note=(await get('select id from public.lineup_instructions where call_up_id=$1',[call]))[0];
-  await assert.rejects(rpc(b,'select public.delete_lineup_instruction($1) value',[note.id]),{code:'P0066'});
+  await rpc(b,'select public.delete_lineup_instruction($1) value',[note.id]);
+  assert.deepEqual((await read(b)).publishedInstructions,{});
+  assert.equal((await read(b)).drafts[0].instructions[players[0]],'Cierra el segundo palo','a legacy public-note deletion does not change a private draft');
   await db.query("update private.lineup_edit_leases set expires_at=clock_timestamp()-interval '1 second' where draft_id=$1",[reedit.id]);
   assert.equal((await read(b)).drafts[0].editorName,null);
   await assert.rejects(edit(a,reedit.id,reedit.token),{code:'P0066'},'an expired heartbeat may not reclaim the draft');
@@ -83,10 +85,40 @@ test('club drafts have isolated edit leases, silent autosaves, self-votes and on
   assert.equal(raced.filter(row=>row.status==='fulfilled').length,1);
   assert.equal(raced.find(row=>row.status==='rejected').reason.code,'P0066');
 
-  await assert.rejects(rpc(a,"select public.save_lineup_draft($1,null,0,'Otra alineación',$2) value",[call,doc]),{code:'P0066'});
-  await assert.rejects(rpc(a,'select public.publish_lineup_draft($1) value',[first.id]),{code:'P0066'});
-  await assert.rejects(rpc(a,'select public.save_lineup($1,1,$2,true) value',[call,doc]),{code:'P0066'});
-  await assert.rejects(rpc(a,'select public.delete_lineup_draft($1) value',[first.id]),{code:'P0066'});
+  const holder=raced.find(row=>row.status==='fulfilled').value;
+  const legacyNotes={[players[1]]:'Cubre la banda'};
+  const legacy=await rpc(b,"select public.save_lineup_draft_with_instructions($1,null,0,'Flujo antiguo',$2,false,0,$3) value",[call,doc,legacyNotes]);
+  const legacyList=()=>rpc(b,'select public.list_lineup_drafts($1) value',[call]);
+  assert.deepEqual((await legacyList()).map(d=>d.id),[legacy.id],'old API does not expose new drafts');
+  assert.equal((await read(b)).drafts.find(d=>d.id===legacy.id).legacy,true);
+  await assert.rejects(vote(b,legacy.id,true),{code:'22023'});
+  const copy=await edit(b,legacy.id);
+  assert.notEqual(copy.id,legacy.id);
+  assert.deepEqual(copy.workspace.drafts.find(d=>d.id===copy.id).instructions,legacyNotes);
+  assert.equal(copy.workspace.drafts.find(d=>d.id===copy.id).editorName,'LeaseCaptain1');
+  await rpc(b,"select public.publish_lineup_draft($1) value",[legacy.id]);
+  let official=(await read(b)).publicationRevision;
+  assert.deepEqual((await readPublic()).snapshot.lineup,doc,'legacy publication is visible to both clients');
+  assert.equal((await read(a)).publishedDraftId,legacy.id);
+  assert.deepEqual((await read(a)).publishedInstructions,legacyNotes);
+  assert.equal((await read(a)).drafts.find(d=>d.id===first.id).document.slots[1].x,0.31);
+  const legacyQuick=await rpc(b,'select public.save_lineup($1,$2,$3,false) value',[call,official,doc]);
+  await assert.rejects(publish(b,copy,rev(copy.workspace,copy.id),official),{code:'P0067'});
+  const adjusted=await save(b,copy,rev(copy.workspace,copy.id),moved,legacyNotes);
+  const officialNew=await publish(b,copy,rev(adjusted,copy.id),legacyQuick);
+  assert.equal(officialNew.publishedDraftId,copy.id);
+  assert.deepEqual(officialNew.publishedDocument,moved);
+  assert.deepEqual((await rpc(a,'select public.read_lineup($1) value',[call])).document,doc,'legacy quick draft is intact');
+  assert.deepEqual((await legacyList()).map(d=>d.id),[legacy.id]);
+  assert.deepEqual((await legacyList())[0].document,doc);
+  assert.deepEqual((await legacyList())[0].instructions,legacyNotes);
+  await rpc(b,'select public.delete_lineup_draft($1) value',[legacy.id]);
+  assert.deepEqual((await legacyList()),[]);
+  assert.equal((await read(a)).drafts.find(d=>d.id===first.id).editorName,holder.workspace.drafts[0].editorName);
+  assert.equal((await read(a)).publishedDraftId,copy.id,'deleting a legacy draft cannot delete a new draft or snapshot');
+  assert.deepEqual((await readPublic()).snapshot.lineup,moved);
+  assert.equal((await get("select count(*)::int as n from public.push_events where call_up_id=$1 and kind='lineup_selected' and event_key like 'lineup:workspace:%'",[call]))[0].n,2);
+  await assert.rejects(rpc(b,'select * from private.lineup_workspace_drafts'),{code:'42501'});
   await rpc(a,"select public.save_lineup_draft($1,null,0,'Flujo antiguo',$2) value",[other,doc]);
   assert.equal((await read(b,other)).drafts.length,1);
  } finally {await db.close();}

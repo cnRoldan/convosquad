@@ -28,7 +28,7 @@ export async function activateLineupAccess(callId: string): Promise<LineupAccess
   return unwrap(await requireSupabase().rpc('activate_lineup_access', { p_call_id: callId })) as unknown as LineupAccess;
 }
 
-export type WorkspaceDraft = LineupDraft & { editorName?: string | null };
+export type WorkspaceDraft = LineupDraft & { editorName?: string | null; legacy?: true };
 export type LineupWorkspace = { drafts: WorkspaceDraft[]; publishedDocument: Lineup | null; publishedInstructions: Record<string, string>;
   publishedDraftId: string | null; publicationRevision: number; readOnly?: true };
 export type EditLease = { id: string; token: string };
@@ -65,9 +65,9 @@ export async function voteLineupWorkspace(callId: string, id: string, approved: 
   return unwrap(await requireSupabase().rpc('vote_lineup_workspace',{p_call_id:callId,p_draft_id:id,p_approved:approved})) as unknown as LineupWorkspace;
 }
 
-export async function publishLineupWorkspace(callId: string, lease: EditLease, revision: number, acknowledged: string[]) {
+export async function publishLineupWorkspace(callId: string, lease: EditLease, revision: number, publicationRevision: number, acknowledged: string[]) {
   return unwrap(await requireSupabase().rpc('publish_lineup_workspace',{p_call_id:callId,p_draft_id:lease.id,p_token:lease.token,
-    p_revision:revision,p_acknowledged_incidents:acknowledged,
+    p_revision:revision,p_publication_revision:publicationRevision,p_acknowledged_incidents:acknowledged,
   })) as unknown as LineupWorkspace;
 }
 
