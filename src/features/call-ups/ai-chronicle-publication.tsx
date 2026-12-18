@@ -6,8 +6,8 @@ import { unwrap } from '@/lib/backend-result';
 import { requireSupabase } from '@/lib/supabase';
 import type { AiChronicleDraft } from './ea-chronicle';
 
-export function AiChroniclePublication({ report, clubId, callId, published, refresh }: {
-  report: AiChronicleDraft; clubId: string; callId: string; published: boolean; refresh: () => void;
+export function AiChroniclePublication({ report, clubId, callId, published, refresh, onPublished }: {
+  report: AiChronicleDraft; clubId: string; callId: string; published: boolean; refresh: () => void; onPublished?: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -23,6 +23,7 @@ export function AiChroniclePublication({ report, clubId, callId, published, refr
         p_club_id: clubId, p_call_id: callId, p_evidence_key: report.evidenceKey,
       }));
       setResult(status);
+      if (status === 'published' || status === 'already_published') onPublished?.();
       setConfirming(false);
     } catch { setResult('error'); setConfirming(false); }
     finally { pending.current = false; setBusy(false); }

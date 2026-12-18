@@ -163,7 +163,7 @@ test('from an eligible canonical EA match to a draft only captains can read, wit
 
     assert.equal(await finish('draft',output.draft),false);
     const read=async user=>asUser(db,user,async tx=>(await tx.query('select public.read_call_up_ea_review($1,$2) as review',[club,call])).rows[0].review);
-    const displayed=(await read(cap)).aiDraft;
+    let displayed=(await read(cap)).aiDraft;
     const preview=await latest(cap);
     assert.deepEqual(Object.keys(preview).sort(),['callId','excerpt','headline','startsAt','timezone']);
     assert.equal(preview.callId,call);
@@ -200,6 +200,29 @@ test('from an eligible canonical EA match to a draft only captains can read, wit
     const confirmed=await asUser(db,cap,tx=>tx.query('select public.save_call_up_ea_review($1,$2,$3) as review',[club,call,[match]]));
     assert.deepEqual(confirmed.rows[0].review.aiDraft,displayed,'same set reviewed by the captain keeps the existing draft');
     assert.equal(await claim(),null,'do not regenerate to reconfirm identical evidence');
+    const saveReview = (ids, revision) => asUser(db,cap,async tx => (await tx.query(
+      'select public.save_call_up_ea_review($1,$2,$3,$4) as review',[club,call,ids,revision])).rows[0].review);
+    const oldKey=displayed.evidenceKey;
+    const cleared=await saveReview([],confirmed.rows[0].review.revision);
+    assert.equal(cleared.aiDraft,null);
+    assert.equal((await one('select draft from private.chronicle_ai_jobs where token=$1',[job.token])).draft,null);
+    assert.equal(await publish(otherCap,oldKey),'source_changed');
+    assert.equal(await claim(),null,'an empty review does not generate a draft');
+    const restored=await saveReview([match],cleared.revision);
+    assert.equal(restored.aiDraft,null,'restoring an earlier selection cannot revive the superseded draft');
+    await db.query("update private.club_chronicle_rollout set manual_only=false where club_id=$1",[club]);
+    await asUser(db,cap,tx=>tx.query(
+      'select public.save_club_chronicle_preferences($1,$2,$3,$4)',[club,'automatic','',0]));
+    const replacement=await claim();
+    assert.equal(replacement.session.callId,call);
+    assert.notEqual(replacement.token,job.token);
+    assert.equal((await one("select public.finish_chronicle_ai($1,'draft',$2) as done",[replacement.token,output.draft])).done,true);
+    assert.equal(await published(member),null,'a replacement remains a draft even if automatic publication is enabled');
+    await db.query('delete from private.club_chronicle_preferences where club_id=$1',[club]);
+    await db.query("update private.club_chronicle_rollout set manual_only=true where club_id=$1",[club]);
+    displayed=(await read(cap)).aiDraft;
+    assert.notEqual(displayed.evidenceKey,oldKey);
+    assert.equal(await publish(otherCap,oldKey),'source_changed','an old confirmation cannot publish the new draft');
     let outcomes;
     if (db.native) {
       // Hold the first INSERT uncommitted. The other backend must reach PostgreSQL's
@@ -218,6 +241,8 @@ test('from an eligible canonical EA match to a draft only captains can read, wit
         await inserted.promise;
         return (await tx.query(publishSql,params)).rows[0].result;
       }).catch(e=>{ pid.reject(e); throw e; });
+      const edit = inserted.promise.then(() => saveReview([],restored.revision));
+      const editRejected = assert.rejects(edit,{code:'P0065'});
       // Start the competing transaction only once the first has inserted.
       // Delay its actual RPC until that barrier, while retaining a separate connection.
       try {
@@ -231,6 +256,7 @@ test('from an eligible canonical EA match to a draft only captains can read, wit
         assert.equal(blocked,true,'second request overlaps the first uncommitted insert');
         assert.equal(await published(member),null,'publication is not visible until commit');
       } finally { gate.resolve(); outcomes=await Promise.allSettled([first,second]); }
+      await editRejected;
       outcomes=outcomes.map(row=>{ if(row.status==='rejected') throw row.reason; return row.value; });
     } else {
       outcomes=await Promise.all([publish(cap,displayed.evidenceKey),publish(otherCap,displayed.evidenceKey)]);
@@ -250,11 +276,11 @@ test('from an eligible canonical EA match to a draft only captains can read, wit
     await db.query('update public.club_members set is_active=false where club_id=$1 and user_id=$2',[club,member]);
     await assert.rejects(published(member),{code:'42501'});
     await db.query('update public.club_members set is_active=true where club_id=$1 and user_id=$2',[club,member]);
-    await asUser(db,cap,tx=>tx.query('select public.save_call_up_ea_review($1,$2,$3,$4)',
-      [club,call,[],confirmed.rows[0].review.revision]));
-    assert.equal((await read(cap)).aiDraft,null,'captain review overrides automatic inference');
-    assert.equal((await published(member)).body,publicText,'a later private source change does not replace the published snapshot');
-    assert.equal(await claim(),null,'do not regenerate for an explicitly empty review');
+    await assert.rejects(saveReview([],restored.revision),{code:'P0065'});
+    assert.equal((await read(cap)).revision,restored.revision);
+    assert.deepEqual((await read(cap)).aiDraft,displayed,'publication locks the saved selection');
+    assert.equal((await published(member)).body,publicText);
+    assert.equal(await claim(),null);
     const preferences=(user)=>asUser(db,user,async tx=>(await tx.query(
       'select public.read_club_chronicle_preferences($1) as pref',[club])).rows[0].pref);
     const setPref=(user,mode,notes,version)=>asUser(db,user,async tx=>(await tx.query(

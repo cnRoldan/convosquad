@@ -33,7 +33,7 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await new Promise(resolve => server?.close(resolve)); });
 
-async function fixture({ width = 390, role = 'player', empty = false, status = 'open', linked = true, cooldown = false, historical = false, selectedCall = false, expandPanels = true, noCall = false, retained = false, closesAt = null, clockTime = null, endsAt = null, ratingsEnabled = false, ownAvailability = null } = {}) {
+async function fixture({ width = 390, role = 'player', empty = false, status = 'open', linked = true, cooldown = false, historical = false, selectedCall = false, expandPanels = true, noCall = false, retained = false, closesAt = null, clockTime = null, endsAt = null, ratingsEnabled = false, ownAvailability = null, chronicleReview = null } = {}) {
   const context = await browser.newContext({ locale: 'es-ES', viewport: { width, height: 844 } });
   const page = await context.newPage();
   if (clockTime !== null) await page.clock.install({time: clockTime});
@@ -41,7 +41,7 @@ async function fixture({ width = 390, role = 'player', empty = false, status = '
   const errors = [], unexpected = [], channels = [];
   let initialReloadComplete;
   const initialReload = new Promise(resolve => { initialReloadComplete = resolve; });
-  const data = { reads: 0, snapshotReads: 0, writes: 0, trialAdds: 0, decisionWrites: 0, updates: 0, scheduleUpdates: [], restarts: 0, deletions: 0, privateReads: 0, decisionReads: 0, trialRemovals: 0, aidRemovals: 0, refreshes: 0, release: null, rejectNext: false };
+  const data = { reviewWrites: [], reads: 0, snapshotReads: 0, writes: 0, trialAdds: 0, decisionWrites: 0, updates: 0, scheduleUpdates: [], restarts: 0, deletions: 0, privateReads: 0, decisionReads: 0, trialRemovals: 0, aidRemovals: 0, refreshes: 0, release: null, rejectNext: false };
   page.on('pageerror', error => errors.push(error.message));
   const date = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
   const call = { id: callId, club_id: clubId, starts_at: `${date}T20:00:00Z`, local_date: date, timezone: 'Europe/Madrid', status, ends_at: endsAt ?? new Date(Date.parse(`${date}T22:00:00Z`)).toISOString(), evaluation_at: ratingsEnabled ? endsAt ?? `${date}T22:00:00Z` : null, status_version: 1, closes_at: closesAt, created_by: userId, created_at: `${date}T00:00:00Z`, updated_at: `${date}T00:00:00Z` };
@@ -91,7 +91,16 @@ async function fixture({ width = 390, role = 'player', empty = false, status = '
     if(endpoint === 'list_player_link_requests') return route.fulfill({json:[]});
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204 });
     if (request.method() !== 'GET') {
-      if (endpoint === 'read_club_premium') return route.fulfill({json:false});
+      if (endpoint === 'read_club_premium') return route.fulfill({json:Boolean(chronicleReview)});
+      if (chronicleReview && endpoint === 'read_call_up_ea_review') return route.fulfill({json:chronicleReview});
+      if (chronicleReview && endpoint === 'save_call_up_ea_review') {
+        const payload = request.postDataJSON();
+        data.reviewWrites.push(payload);
+        chronicleReview.revision = 'r2';
+        chronicleReview.aiDraft = null;
+        for (const match of chronicleReview.matches) match.selected = payload.p_match_ids.includes(match.id);
+        return route.fulfill({json:chronicleReview});
+      }
       if (endpoint === 'read_club_ea_link') return route.fulfill({json:null});
       if (endpoint === 'read_club_tournament_record') return route.fulfill({json:{vpgHonours:[]}});
       if (endpoint === 'read_club_dashboard_records') return route.fulfill({json:{leaders:{},goalkeepers:[],callRank:[]}});
@@ -227,7 +236,7 @@ async function fixture({ width = 390, role = 'player', empty = false, status = '
       channel.send('postgres_changes', { ids: [binding.id], data: { schema: 'public', table: 'call_up_players', type: 'UPDATE', columns: [], record: players[index], old_record: {}, commit_timestamp: new Date().toISOString() } });
     }
   }
-  await page.goto(`${origin}/call-up${historical ? `?id=${pastId}&history=1` : selectedCall ? `?id=${callId}` : ''}`);
+  await page.goto(chronicleReview ? `${origin}/historical-call-up?id=${pastId}&chronicle=1` : `${origin}/call-up${historical ? `?id=${pastId}&history=1` : selectedCall ? `?id=${callId}` : ''}`);
   if (noCall) {
     await page.getByText('No hay convocatorias accesibles en este club.',{exact:true}).waitFor();
     return { context, page, data, players, emit, close };
@@ -1058,3 +1067,41 @@ for (const [status, label] of [['available','Disponible'],['unavailable','No dis
     } finally { await f.close(); }
   });
 }
+
+test('confirma antes de sustituir el borrador y no permite modificar una crónica publicada', async () => {
+  const match = (id, opponent, selected) => ({id, opponent, selected, suggested: true, played_at: '2020-01-01T21:00:00Z',
+    match_type: 'friendlyMatch', goals_for: 2, goals_against: 0});
+  const chronicleReview = {revision:'r1', matches:[match('m1','Rival Uno',true),match('m2','Rival Dos',true), match('m3','Rival Tres',false)],
+    hasCoverage:true, truncated:false, chronicle:[], chroniclePublished:false,
+    aiDraft:{evidenceKey:'draft-1',headline:'Borrador original',observations:[]}};
+  const f=await fixture({role:'admin',status:'closed',historical:true,expandPanels:false,chronicleReview});
+  const {page,data}=f;
+  try {
+    const save=page.getByRole('button',{name:'Guardar selección de partidos',exact:true});
+    const rival=page.getByRole('checkbox',{name:/Rival Uno/});
+    const modal=page.getByRole('dialog',{name:'¿Cambiar los partidos de la crónica?'});
+    await page.getByText('Borrador original',{exact:true}).waitFor();
+    await rival.click();
+    await page.getByRole('checkbox',{name:/Rival Tres/}).click();
+    await save.click();
+    await modal.getByText(/Se eliminará el borrador anterior.*unos minutos/).waitFor();
+    assert.equal(data.reviewWrites.length,0);
+    await modal.getByRole('button',{name:'Cancelar',exact:true}).click();
+    assert.equal(data.reviewWrites.length,0);
+    await save.click();
+    await modal.getByRole('button',{name:'Guardar y regenerar',exact:true}).click();
+    await page.getByText('Selección de partidos guardada.',{exact:true}).waitFor();
+    await page.getByText(/El nuevo borrador puede tardar unos minutos/).waitFor();
+    assert.deepEqual(data.reviewWrites[0].p_match_ids,['m2','m3']);
+    assert.equal(data.reviewWrites[0].p_expected_revision,'r1');
+    chronicleReview.aiDraft={evidenceKey:'draft-2',headline:'Nuevo borrador',observations:[]};
+    await page.getByRole('button',{name:'Actualizar',exact:true}).click();
+    await page.getByText('Nuevo borrador',{exact:true}).waitFor();
+    chronicleReview.chroniclePublished = true;
+    await page.getByRole('button',{name:'Actualizar',exact:true}).click();
+    await page.getByText('La crónica ya está publicada. No se puede cambiar la selección.',{exact:true}).waitFor();
+    assert.equal(await rival.isDisabled(),true);
+    assert.equal(await save.count(),0);
+    assert.equal(data.reviewWrites.length,1);
+  } finally { await f.close(); }
+});
