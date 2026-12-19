@@ -10,6 +10,12 @@ export type VideoGame = {
   source_id: string;
   metrics: Record<string, VideoMetric>;
 };
+type EvidenceScope = {
+  stage: VideoStage; matchType: VideoMatchType; metrics: readonly string[];
+  /** Complete eligible archive for this club and date range, if available.
+   * Do not pass an inventory derived only from matches with video. */
+  eligibleFixtureIds?: readonly string[];
+};
 type LinkedPoint = VideoMetric & { matchId: string; sourceId: string; playedAt: string };
 const number = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -22,12 +28,13 @@ export const teamVideoQuestions = {
 /** Period/type are compulsory; each metric counts only fixtures with that metric. */
 export function buildTeamVideoEvidence(
   games: readonly VideoGame[],
-  scope: { stage: VideoStage; matchType: VideoMatchType; metrics: readonly string[] },
+  scope: EvidenceScope,
 ) {
+  const eligible = scope.eligibleFixtureIds === undefined ? null : new Set(scope.eligibleFixtureIds.filter(Boolean));
   const found = new Map<string, VideoGame>();
   const ambiguous = new Set<string>();
   for (const g of games) {
-    if (!g.match_row_id || g.stage !== scope.stage || g.match_type !== scope.matchType ||
+    if (!g.match_row_id || (eligible && !eligible.has(g.match_row_id)) || g.stage !== scope.stage || g.match_type !== scope.matchType ||
         !Number.isFinite(Date.parse(g.played_at))) continue;
     const previous = found.get(g.match_row_id);
     if (previous && previous !== g) ambiguous.add(g.match_row_id);
@@ -51,26 +58,43 @@ export function buildTeamVideoEvidence(
     const [latest, ...history] = points;
     const teamBaseline = history.length >= 3 ? avg(history,'team') : null;
     return [{
-      metric, sample: points.length, availableFixtures: scopeGames.length,
+      metric, sample: points.length, eligibleFixtures: eligible?.size ?? null,
       latest, points, baselineSample: history.length, teamBaseline,
       teamDelta: teamBaseline === null ? null : round2(latest.team-teamBaseline),
       opponentBaseline: history.length >= 3 ? avg(history,'opponent') : null,
     }];
   });
-  return { stage:scope.stage, matchType:scope.matchType, fixtures:scopeGames.length, trends };
+  return { stage:scope.stage, matchType:scope.matchType, fixtures:scopeGames.length, eligibleFixtures:eligible?.size ?? null, trends };
 }
 
-/** Bounded, numeric-only projection for chronicle or analyst prompts.
- * Callers must supply the precise match set and use the schema stage verbatim. */
-export function teamVideoAiFacts(evidence: ReturnType<typeof buildTeamVideoEvidence>) {
+/** Match-only facts for the chronicle and match-specific questions. Historical
+ * rows inform a separate baseline; they cannot supply a missing current metric. */
+export function teamVideoAiFacts(
+  games: readonly VideoGame[],
+  scope: EvidenceScope & { targetMatchId: string },
+) {
+  const projection = {
+    period: scope.stage, matchType: scope.matchType, matchId: scope.targetMatchId,
+  };
+  const target = games.filter(g => g.match_row_id === scope.targetMatchId &&
+    g.stage === scope.stage && g.match_type === scope.matchType && Number.isFinite(Date.parse(g.played_at)));
+  if (!scope.targetMatchId || target.length !== 1 ||
+      (scope.eligibleFixtureIds !== undefined && !scope.eligibleFixtureIds.includes(scope.targetMatchId))) {
+    return { ...projection, playedAt: null, metrics: [] };
+  }
+  const timestamp = Date.parse(target[0].played_at);
+  const comparable = games.filter(g => g.match_row_id === scope.targetMatchId ||
+    Date.parse(g.played_at) < timestamp);
+  const evidence = buildTeamVideoEvidence(comparable, scope);
   return {
-    period: evidence.stage, matchType: evidence.matchType,
-    comparableFixtures: evidence.fixtures,
-    metrics: evidence.trends.map(t=>({
-      metric:t.metric, sample:t.sample, baselineSample:t.baselineSample,
-      latestTeam:t.latest.team, latestOpponent:t.latest.opponent,
-      teamBaseline:t.teamBaseline, teamDelta:t.teamDelta, opponentBaseline:t.opponentBaseline,
-      matchId:t.latest.matchId, sourceSecond:t.latest.second, screen:t.latest.panel,
+    ...projection, playedAt: target[0].played_at,
+    metrics: evidence.trends.filter(t => t.latest.matchId === scope.targetMatchId).map(t => ({
+      metric: t.metric, team: t.latest.team, opponent: t.latest.opponent,
+      sourceSecond: t.latest.second, screen: t.latest.panel,
+      baseline: {
+        sample: t.baselineSample,
+        team: t.teamBaseline, opponent: t.opponentBaseline, teamDelta: t.teamDelta,
+      },
     })),
   };
 }

@@ -42,10 +42,14 @@ La migración privada añade observaciones revisadas por partido y periodo; solo
 el servidor puede escribirlas. Un capitán solo puede leer su club y el alcance
 pedido. La escritura repite sin duplicar; si una observación se sustituye, se
 conserva un único dato vigente por partido y periodo. Los consumidores pueden
-usar `buildTeamVideoEvidence` como fuente común de tendencias y
-`teamVideoAiFacts` para el contexto de la crónica o del chat. Si para una
-métrica no hay al menos tres partidos anteriores comparables, no se declara
-progresión. La vista de pruebas no activa ninguna de esas integraciones en vivo.
+usar `buildTeamVideoEvidence` para tendencias, con fecha e ID del partido por
+cada última observación. Solo se indica el total de partidos elegibles cuando
+el consumidor proporciona un inventario completo del archivo, incluidos los
+partidos sin vídeo. La base actual de evidencias no aporta ese inventario.
+La crónica y las consultas sobre un partido usan `teamVideoAiFacts` con
+`targetMatchId`: si el encuentro no tiene xG, no toma el de otro encuentro.
+La referencia histórica solo incluye partidos previos del mismo tipo y tramo;
+con menos de tres observaciones comparables no se calcula la diferencia. La vista de pruebas no activa ninguna de esas integraciones en vivo.
 
 ## Canales y vídeo
 

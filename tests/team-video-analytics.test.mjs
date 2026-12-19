@@ -20,9 +20,34 @@ test('video consumers share a source-linked and period-consistent team dataset',
  assert.equal(data.trends[1].latest.team,0);
  assert.equal(data.trends[1].teamBaseline,null);
  assert.equal(data.trends.length,2);
- assert.equal(teamVideoAiFacts(data).metrics[0].sourceSecond,12);
+ assert.equal(data.trends[0].latest.second,12);
 });
 test('duplicate conflicting records for the same match are excluded rather than double-counted',()=>{
  const data=buildTeamVideoEvidence([game(1,{xg:row(.3,.4)}),game(1,{xg:row(.9,.4)})],scope);
  assert.deepEqual(data.trends,[]);
+});
+
+test('missing target xG stays missing and archive coverage counts fixtures without video',()=>{
+ const games=[game(1,{xg:row(2.13,.20)}),game(3,{shots:row(3,2)})];
+ const fullScope={...scope,metrics:['xg','shots'],eligibleFixtureIds:['1','2','3']};
+ const target=teamVideoAiFacts(games,{...fullScope,targetMatchId:'3'});
+ assert.equal(target.matchId,'3');
+ assert.deepEqual(target.metrics.map(x=>[x.metric,x.team,x.opponent]),[['shots',3,2]]);
+ const dashboard=buildTeamVideoEvidence(games,fullScope);
+ const xg=dashboard.trends[0];
+ assert.equal(xg.latest.matchId,'1');
+ assert.equal(xg.latest.playedAt,games[0].played_at);
+ assert.equal(xg.sample,1);
+ assert.equal(xg.eligibleFixtures,3);
+ assert.equal(xg.teamBaseline,null);
+ assert.equal(buildTeamVideoEvidence(games,scope).eligibleFixtures,null);
+ assert.deepEqual(teamVideoAiFacts(games,{...fullScope,targetMatchId:'2'}).metrics,[]);
+});
+
+test('match comparisons use earlier comparable observations and never later games',()=>{
+ const games=[game(1,{xg:row(1,1)}),game(2,{xg:row(.5,1)}),game(3,{xg:row(0,1)}),
+  game(4,{xg:row(1.5,2)}),game(5,{xg:row(20,1)}),game(3,{xg:row(20,1)},'full_time')];
+ const target=teamVideoAiFacts(games,{...scope,targetMatchId:'4'});
+ assert.deepEqual(target.metrics[0].baseline,{sample:3,team:.5,opponent:1,teamDelta:1});
+ assert.deepEqual(teamVideoAiFacts(games.concat(game(4,{xg:row(.5,3)})),{...scope,targetMatchId:'4'}).metrics,[]);
 });

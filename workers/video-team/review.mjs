@@ -40,10 +40,11 @@ const game={
  source_id:values.source,match_type:values.type,stage:'half_time',metrics,
 };
 const scope={stage:'half_time',matchType:values.type};
+const targetMatchId=game.match_row_id;
 console.log(JSON.stringify({
  reviewedMatch:game,
  dashboard:buildTeamVideoEvidence([game],{...scope,metrics:requested}),
- chronicle:teamVideoAiFacts(buildTeamVideoEvidence([game],{...scope,metrics:requested})),
+ chronicle:teamVideoAiFacts([game],{...scope,targetMatchId,metrics:requested}),
  analyst:Object.fromEntries(Object.entries(teamVideoQuestions).map(([k,metricKeys])=>
-  [k,teamVideoAiFacts(buildTeamVideoEvidence([game],{...scope,metrics:metricKeys}))])),
+  [k,teamVideoAiFacts([game],{...scope,targetMatchId,metrics:metricKeys})])),
 },null,2));
