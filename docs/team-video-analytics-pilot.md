@@ -84,3 +84,14 @@ con menos de tres observaciones comparables no se calcula la diferencia. La vist
    debe detener nuevas importaciones.
 
 Referencia: [Twitch: clips y permisos](https://dev.twitch.tv/docs/api/reference/clips).
+
+
+## Detección pública de subidas de YouTube
+El piloto puede leer los metadatos del feed público de un canal ya identificado:
+`python workers/video-team/youtube_uploads.py --channel UC… --since 2026-12-20T00:00:00Z --state /ruta/yt.sqlite`.
+Filtra por fecha de publicación y temática del título, y evita reprocesar un ID
+por cambios de título. Son candidatos, no partidos confirmados. Los títulos
+atípicos pueden requerir otro filtro. No inicia sesión, no detecta de forma
+fiable subidas no visibles en ese feed, no accede al vídeo y no activa ninguna
+escritura en la aplicación. La vinculación de identidad y el acceso autorizado
+a fotogramas son requisitos distintos.
