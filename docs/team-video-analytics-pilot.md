@@ -40,8 +40,12 @@ node review.mjs candidates.json --side left --match demo --date 2026-12-18T21:30
 
 La migración privada añade observaciones revisadas por partido y periodo; solo
 el servidor puede escribirlas. Un capitán solo puede leer su club y el alcance
-pedido. La escritura repite sin duplicar; si una observación se sustituye, se
-conserva un único dato vigente por partido y periodo. Los consumidores pueden
+pedido. El piloto solo acepta una toma revisada por partido y periodo. Un reintento
+idéntico no duplica; otra toma no sobrescribe la existente. Antes de admitir
+varios fragmentos habrá que consolidar las lecturas con procedencia por métrica
+y resolver desacuerdos. El marcador detectado sigue siendo un candidato, no se
+usa como un dato revisado. Hasta verificar marcador y periodo, no se mezclan
+xG del descanso con el resultado final para explicar el partido completo. Los consumidores pueden
 usar `buildTeamVideoEvidence` para tendencias, con fecha e ID del partido por
 cada última observación. Solo se indica el total de partidos elegibles cuando
 el consumidor proporciona un inventario completo del archivo, incluidos los

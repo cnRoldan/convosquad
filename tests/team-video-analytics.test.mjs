@@ -51,3 +51,17 @@ test('match comparisons use earlier comparable observations and never later game
  assert.deepEqual(target.metrics[0].baseline,{sample:3,team:.5,opponent:1,teamDelta:1});
  assert.deepEqual(teamVideoAiFacts(games.concat(game(4,{xg:row(.5,3)})),{...scope,targetMatchId:'4'}).metrics,[]);
 });
+
+test('halftime attacking evidence is not promoted to full-time analysis',()=>{
+ const firstHalf=game(5,{xg:row(1.80,.25)});
+ const final=game(5,{shots:row(4,8)},'full_time');
+ const metrics=['xg','shots'];
+ const scenarios=[firstHalf,final];
+ const half=teamVideoAiFacts(scenarios,{...scope,targetMatchId:'5',metrics});
+ const full=teamVideoAiFacts(scenarios,{...scope,stage:'full_time',targetMatchId:'5',metrics});
+ assert.equal(half.period,'half_time');
+ assert.deepEqual(half.metrics.map(({metric,team,opponent})=>({metric,team,opponent})),[{metric:'xg',team:1.8,opponent:.25}]);
+ assert.equal(full.period,'full_time');
+ assert.deepEqual(full.metrics.map(({metric})=>metric),['shots']);
+ assert.equal(buildTeamVideoEvidence(scenarios,{...scope,stage:'full_time',metrics}).trends.some(t=>t.metric==='xg'),false);
+});

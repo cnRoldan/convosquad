@@ -52,12 +52,18 @@ begin
   if item.key='possession_pct' and (item.value->>'team')::numeric+(item.value->>'opponent')::numeric<>100
    then raise exception 'Invalid possession split' using errcode='22023'; end if;
  end loop;
- insert into private.ea_history_team_video_evidence as e(match_row_id,stage,source_id,club_side,metrics)
+ insert into private.ea_history_team_video_evidence(match_row_id,stage,source_id,club_side,metrics)
  values(p_match_row_id,p_stage,p_source_id,p_club_side,p_metrics)
- on conflict(match_row_id,stage) do update set source_id=excluded.source_id,club_side=excluded.club_side,
-  metrics=excluded.metrics,updated_at=clock_timestamp()
- where (e.source_id,e.club_side,e.metrics) is distinct from (excluded.source_id,excluded.club_side,excluded.metrics);
- return found;
+ on conflict(match_row_id,stage) do nothing;
+ if found then return true; end if;
+ -- A reviewed take is authoritative for this pilot. A second fragment must
+ -- not replace verified metrics or relabel their source. Exact retries are safe.
+ if exists(select 1 from private.ea_history_team_video_evidence e
+   where e.match_row_id=p_match_row_id and e.stage=p_stage
+     and (e.source_id,e.club_side,e.metrics)=(p_source_id,p_club_side,p_metrics))
+ then return false; end if;
+ raise exception 'Different reviewed evidence already exists for this match and stage'
+   using errcode='23505';
 end;
 $$;
 

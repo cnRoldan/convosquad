@@ -31,6 +31,18 @@ test('reviewed video team evidence stays club scoped, idempotent and period safe
   assert.deepEqual((await read(a))[0].metrics,{xg:metric});
   assert.deepEqual(await read(a,'full_time'),[]);
   assert.deepEqual(await read(a,'half_time','leagueMatch'),[]);
+  const alternate=[club,m,'half_time','fixture:other','right',{shots:{team:5,opponent:1,second:20,panel:'shots'}}];
+  await assert.rejects(write(...alternate),{code:'23505'});
+  await assert.rejects(write(...args.slice(0,5),{xg:{...metric,team:3}}),{code:'23505'});
+  assert.equal(await write(...args),false);
+  assert.equal((await read(a))[0].source_id,'fixture:123');
+  assert.deepEqual((await read(a))[0].metrics,{xg:metric});
+  const reversed=await db.query("insert into private.ea_history_matches(club_id,period_id,ea_club_id,platform,match_id,match_type,played_at,payload) values($1,$2,'42','common-gen5','998','friendlyMatch','2033-01-15','{}') returning id",[club,period]);
+  const m2=reversed.rows[0].id;
+  assert.equal(await write(club,m2,...alternate.slice(2)),true);
+  await assert.rejects(write(club,m2,...args.slice(2)),{code:'23505'});
+  assert.equal(await write(club,m2,...alternate.slice(2)),false);
+  assert.deepEqual((await read(a))[0].metrics,alternate[5]);
   await assert.rejects(read(b),{code:'42501'});
   await assert.rejects(read(c),{code:'42501'});
   await assert.rejects(as(a,'read_team_video_analytics',[club,'half_time','friendlyMatch','2033-01-01','2033-08-01',30]),{code:'22023'});
