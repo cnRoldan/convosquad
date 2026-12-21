@@ -1888,6 +1888,7 @@ export type Database = {
         };
         Returns: Json;
       };
+      list_analyst_reviewed_video: { Args: { p_club_id: string }; Returns: Json };
       list_published_club_chronicles: {
         Args: {
           p_club_id: string;

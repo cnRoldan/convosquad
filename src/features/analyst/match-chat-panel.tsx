@@ -24,7 +24,7 @@ export function MatchChatPanel({data}:{data:ChatDataset}) {
   };
   return <>
     <Card title={t('Pregunta sobre tu equipo')}>
-      <Body>{t(data.demo?'Piloto con partidos ficticios, sin vincular cuentas.':'Piloto de solo lectura con el archivo de EA y las crónicas publicadas de tu club.')}</Body>
+      <Body>{t(data.demo?'Piloto con partidos ficticios, sin vincular cuentas.':'Piloto de solo lectura con el archivo de EA, las estadísticas de vídeo revisadas y las crónicas publicadas de tu club.')}</Body>
       <Body>{t('Por ahora responde con datos comprobados y escucha preguntas de seguimiento. El modelo de conversación aún no está activado.')}</Body>
       {data.matches.length>0?<Options value={selected} onChange={(v:string)=>{setSelected(v);setFocus(undefined);}} options={[
         {value:'auto',label:t('Según la pregunta')},...data.matches.slice(-4).map(m=>({value:m.id,label:m.name})),

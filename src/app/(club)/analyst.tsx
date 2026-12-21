@@ -12,7 +12,7 @@ import { t, useLanguage } from '@/features/i18n/runtime';
 export default function AnalystScreen() {
   useLanguage();
   const [tab,setTab]=useState<'chat'|'chronicles'>('chat');
-  const { activeClub } = useClub();
+  const { activeClub, currentMembership } = useClub();
   const { session,isDemo } = useAuth();
   const options = <Options asTabs value={tab} onChange={setTab}
     options={[{value:'chat',label:t('Chat')},{value:'chronicles',label:t('Crónicas')}]} />;
@@ -21,7 +21,7 @@ export default function AnalystScreen() {
     <Heading title={t('Analista')} subtitle={activeClub?.name ?? t('Tu club')} />
     {options}
     {tab==='chat' ? (isDemo&&process.env.EXPO_PUBLIC_CHRONICLE_PREVIEW==='1' ? <MatchChatPanel data={analystDemoData} />
-    : process.env.EXPO_PUBLIC_ANALYST_ARCHIVE_PILOT==='1'&&access.data===true&&activeClub&&session&&!isDemo
+    : process.env.EXPO_PUBLIC_ANALYST_ARCHIVE_PILOT==='1'&&access.data===true&&activeClub&&activeClub.id===process.env.EXPO_PUBLIC_ANALYST_PILOT_CLUB_ID&&currentMembership?.role==='admin'&&session&&!isDemo
       ? <ClubMatchChat key={`${session.user.id}:${activeClub.id}`} clubId={activeClub.id} userId={session.user.id} timezone={activeClub.timezone} />
       : <Card title={t('En desarrollo')}>
       <Body>{t('Aquí podrás hacer preguntas sobre los partidos, las estadísticas y la evolución de tu equipo. El chat aún no está disponible.')}</Body>

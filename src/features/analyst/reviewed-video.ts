@@ -1,0 +1,51 @@
+import type { ChatCut, ChatMatch, ChatPlayer } from './match-chat';
+
+const object=(o:unknown):Record<string,unknown>=>o!==null&&typeof o==='object'&&!Array.isArray(o)?o as Record<string,unknown>:{};
+const count=(v:unknown):number|undefined=>typeof v==='number'&&Number.isFinite(v)&&v>=0?v:undefined;
+const bounded=(s:unknown):s is string=>typeof s==='string'&&s.length>0&&s.length<=160;
+const video=(s:unknown)=>typeof s==='string'&&/^[A-Za-z0-9_-]{11}$/.test(s)?s:undefined;
+const teamKeys={xg:'xg',shots:'shots',possession:'possession_pct',interceptions:'interceptions',keyPasses:'key_passes',passes:'passes_attempted',tackles:'tackles_attempted'} as const;
+const basicKeys={goals:'goles',assists:'asistencias',rating:'valoracion_ea',shots:'tiros',passes:'pases',tackles:'entradas',losses:'posesion_perdida',passAccuracy:'pases_precision_pct'} as const;
+const advancedKeys={xg:'xg_sin_penaltis',interceptions:'intercepciones',keyPasses:'pases_clave',defensiveDuels:'duelos_defensivos_ganados',pressurePasses:'pases_completados_bajo_presion'} as const;
+
+export function mergeReviewedVideo(base:readonly ChatMatch[], records:unknown):ChatMatch[] {
+  const matchById=new Map(base.map(row=>[row.id,{...row}]));
+  const found=new Set<string>();
+  for (const raw of Array.isArray(records)?records:[]) {
+    const row=object(raw), e=object(row.evidence);
+    if(!bounded(row.id)||typeof row.at!=='string'||!Number.isFinite(Date.parse(row.at))||!bounded(e.rival)) continue;
+    const phase=row.stage==='full_time'?'final':row.stage==='half_time'?'half':null;
+    if(!phase||found.has(row.id+'/'+phase))continue;
+    const team:NonNullable<ChatCut['team']>={},rival:NonNullable<ChatCut['rival']>={};
+    for(const [key,field] of Object.entries(teamKeys) as [keyof typeof teamKeys,string][]) {
+      const pairs=object(object(e.team)[field]), a=count(pairs.team), b=count(pairs.opponent);
+      if(a!==undefined)team[key]=a;
+      if(b!==undefined)rival[key]=b;
+    }
+    const players:ChatPlayer[]=[];
+    for(const rawPlayer of Array.isArray(e.players)?e.players:[]) {
+      const player=object(rawPlayer);
+      if(!bounded(player.player))continue;
+      const stats:ChatPlayer['stats']={};
+      const read=(fields:Record<string,string>, bag:unknown)=>{
+        for(const [k,v] of Object.entries(fields)){
+          const value=count(object(bag)[v]);
+          if(value!==undefined)stats[k as keyof typeof stats]=value;
+        }
+      };
+      read(basicKeys,player.basic);read(advancedKeys,player.advanced);
+      players.push({name:player.player,stats});
+    }
+    const existing=matchById.get(row.id);
+    const [a,b]=Array.isArray(e.score)?e.score:[];
+    const score=count(a)!==undefined&&count(b)!==undefined?[a as number,b as number] as const:undefined;
+    const id=row.provider==='youtube'?video(row.video_id):undefined;
+    const stageLabel=e.leg==='ida'?'Ida':e.leg==='vuelta'?'Vuelta':'Partido';
+    const cup=bounded(e.competition)?e.competition:/^(267132618260498|267018948430483|267612066520215|267656071610156)$/.test(row.id)?'Winter Cup':'Partido revisado';
+    const cut:ChatCut={team,rival,players,...(score?{score}:{}),...(id?{source:'https://www.youtube.com/watch?v='+id}:{})};
+    // Keep distinct full/half records. The reviewed final does not borrow incomplete cells from halftime.
+    matchById.set(row.id,{...existing,id:row.id,at:row.at,name:cup+' · '+stageLabel+' · '+e.rival,[phase]:cut});
+    found.add(row.id+'/'+phase);
+  }
+  return [...matchById.values()].sort((a,b)=>a.at.localeCompare(b.at));
+}

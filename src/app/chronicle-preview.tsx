@@ -13,7 +13,7 @@ export default function ChroniclePreview() {
   const { vista } = useLocalSearchParams<{vista?: string}>();
   const [selection,setTab]=useState<'settings'|'history'|'model'|'chat'>();
   const tab=selection ?? (vista==='ia' ? 'model' : vista==='chat' ? 'chat' : 'settings');
-  if (process.env.EXPO_PUBLIC_CHRONICLE_PREVIEW !== '1') return <Redirect href="/home" />;
+  if (process.env.EXPO_PUBLIC_CHRONICLE_PREVIEW !== '1' && process.env.EXPO_PUBLIC_ANALYST_ARCHIVE_PILOT !== '1') return <Redirect href="/home" />;
   const nav=<Options asTabs value={tab} onChange={setTab}
     options={[{value:'settings',label:t('Configuración de la IA')},{value:'history',label:t('Analista · Crónicas')},{value:'chat',label:t('Chat')},{value:'model',label:'Prueba con IA'}]} />;
   return tab==='settings' ? <ChroniclePreferences demo clubName={t('Club de ejemplo')} navigation={nav} /> : <Screen>

@@ -13,11 +13,18 @@ const real = {
 };
 
 export function netlifyPreviewEnvironment(env) {
-  const trusted = env.NETLIFY === 'true'
+  const onNetlifyPreview = env.NETLIFY === 'true'
     && env.CONTEXT === 'deploy-preview'
-    && env.SITE_NAME === 'convosquad'
+    && env.SITE_NAME === 'convosquad';
+  const trusted = onNetlifyPreview
     && env.HEAD === 'release/1.1.3'
     && env.REVIEW_ID === '84'
     && env.DEPLOY_PRIME_URL === releasePreview;
-  return { ...env, ...(trusted ? real : demo) };
+  const pilot = onNetlifyPreview && env.HEAD === 'pilot/analyst-match-chat'
+    && env.REVIEW_ID === '86'
+    && env.DEPLOY_PRIME_URL === 'https://deploy-preview-86--convosquad.netlify.app';
+  return { ...env, ...((trusted || pilot) ? real : demo),
+    EXPO_PUBLIC_ANALYST_ARCHIVE_PILOT: pilot ? '1' : '',
+    EXPO_PUBLIC_ANALYST_PILOT_CLUB_ID: pilot ? '48cd1cb9-52e7-4486-aa75-15479d2c407f' : '',
+  };
 }

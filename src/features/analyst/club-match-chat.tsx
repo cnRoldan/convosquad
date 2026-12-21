@@ -4,6 +4,7 @@ import { t } from '@/features/i18n/runtime';
 import { useResource } from '@/hooks/use-resource';
 import { requireSupabase } from '@/lib/supabase';
 import { MatchChatPanel } from './match-chat-panel';
+import { mergeReviewedVideo } from './reviewed-video';
 import type { ChatDataset, ChatMatch, ChatStory } from './match-chat';
 
 type HistoryMatch = { id:string; at:string; type:string; club?:{score?:unknown;goals?:unknown}; opponents?:{score?:unknown;goals?:unknown;details?:{name?:string}}[] };
@@ -17,11 +18,12 @@ export function ClubMatchChat({clubId,userId,timezone}:{clubId:string;userId:str
   const load=useCallback(async ():Promise<ChatDataset>=>{
     // Same membership-scoped RPCs as Histórico and Crónicas. No service credentials.
     const client=requireSupabase();
-    const [archive,chronicles]=await Promise.all([
+    const [archive,chronicles,reviewed]=await Promise.all([
       client.rpc('read_ea_club_history',{p_club_id:clubId,p_offset:0}),
       client.rpc('list_published_club_chronicles',{p_club_id:clubId}),
+      client.rpc('list_analyst_reviewed_video',{p_club_id:clubId}),
     ]);
-    if(archive.error)throw archive.error;
+    if(reviewed.error)throw reviewed.error;
     const matches=(archive.data as {matches?:HistoryMatch[]}|null)?.matches??[];
     const reports=chronicles.error?[]:(chronicles.data??[]) as Report[];
     const rows:ChatMatch[]=matches.filter(m=>m.id&&typeof m.at==='string').reverse().map(m=>{
@@ -33,7 +35,7 @@ export function ClubMatchChat({clubId,userId,timezone}:{clubId:string;userId:str
       const [title,...parts]=r.body.split('\n\n');
       return {title:title||'Crónica',at:r.startsAt,text:parts.join('\n\n')||r.body};
     });
-    return {matches:rows,stories,timezone};
+    return {matches:mergeReviewedVideo(rows,reviewed.data),stories,timezone};
   },[clubId,timezone]);
   const result=useResource(`analyst-chat:${userId}:${clubId}`,load);
   if(result.error)return <Card><Body>{t('No se pudo cargar el archivo del club.')}</Body><Button label={t('Reintentar')} onPress={result.reload}/></Card>;

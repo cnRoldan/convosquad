@@ -17,3 +17,13 @@ test('only the exact release preview can use ConvoSquad sign-in', () => {
     assert.equal(other.EXPO_PUBLIC_CHRONICLE_PREVIEW, '1');
   }
 });
+
+test('real Analyst access only in the exact isolated pilot preview',()=>{
+  const flags={...release,HEAD:'pilot/analyst-match-chat',REVIEW_ID:'86',DEPLOY_PRIME_URL:'https://deploy-preview-86--convosquad.netlify.app'};
+  assert.equal(netlifyPreviewEnvironment(flags).EXPO_PUBLIC_ANALYST_ARCHIVE_PILOT,'1');
+  for(const [k,v] of Object.entries(flags)){
+    const o=netlifyPreviewEnvironment({...flags,[k]:v+'x',EXPO_PUBLIC_ANALYST_ARCHIVE_PILOT:'1'});
+    assert.equal(o.EXPO_PUBLIC_ANALYST_ARCHIVE_PILOT,'');
+    assert.equal(o.EXPO_PUBLIC_ANALYST_PILOT_CLUB_ID,'');
+  }
+});
