@@ -174,3 +174,27 @@ preparado el contrato del modelo: pregunta, hasta cuatro turnos anteriores y
 preferencias, con hechos comprobados y extractos publicados marcados por
 separado. Un resultado sin referencias o con cifras libres se rechaza.
 Probado con modelo simulado: no está conectado al piloto web ni a un proveedor.
+
+## Piloto actualizado: grabaciones largas y archivo revisado
+
+- `extract.py VIDEO --all` toma una grabación local autorizada de hasta seis
+  horas, sin seleccionar minutos. Separa las secuencias de pantallas y marca
+  tanto descansos como finales como **candidatos**. No presupone orden de tabs,
+  ni vincula por sí mismo el equipo/rival. Todavía no automatiza OCR individual
+  ni lectura de mapas de calor. El modo con una sola observación es compatible.
+- `select-candidates.mjs` selecciona metadatos de canales vinculados de miembros
+  del once, desde dos horas después del cierre. Una coincidencia de horario o
+  de subida no prueba que el vídeo sea de ese partido. La identificación del
+  partido y el acceso autorizado a la señal o al original son independientes.
+  Los identificadores de YouTube y Twitch nunca se convierten directamente en
+  una URL de descarga. Un valor que no se ha leído no se inventa.
+- `reviewed-import.mjs` genera una operación transaccional para registros de
+  vídeo de YouTube verificados y cruzados por identificador exacto de encuentro
+  en el club. Una repetición idéntica no duplica filas y un cambio no sobrescribe
+  evidencia. La migración nueva es aditiva; mantiene los datos separados de las
+  fichas EA. Solo los administradores del club pueden leerlos por partido con
+  el RPC. El mejor tramo es el final; el descanso es contexto o cobertura
+  parcial, nunca un sustituto numérico del final.
+- Los vídeos de usuario y los datos reales del club no se guardan en Git.
+  Los consumidores (Analista, crónica y estadísticas) todavía deben incorporar
+  este contrato de lectura; no hay una tarea de ingesta desplegada.

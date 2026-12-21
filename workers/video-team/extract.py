@@ -11,7 +11,7 @@ import statistics
 import subprocess
 import tempfile
 import unicodedata
-from collections import Counter, defaultdict
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -95,8 +95,8 @@ def support_panel(item: tuple[int, Path]) -> tuple[int, str, str] | None:
         if not any(w in header.split() for w in PANEL_TABS):
             return None
         clock = text(im, (610, 74, 672, 96), whitelist='0123456789:')
-        # Only a half-time candidate; no automatic assertion of full time.
-        if not re.fullmatch(r'4[5-9]:[0-5][0-9]', clock):
+        # End-of-half clocks are candidates; match and phase need corroboration.
+        if stage_for_clock(clock) is None:
             return None
         # Treat clock and visible score together as a candidate match signature.
         score = text(im, (587, 29, 695, 72), whitelist='0123456789:')
@@ -214,54 +214,85 @@ def consensus(rows: list[dict]) -> tuple[list[dict], list[str]]:
     return confirmed, disputed
 
 
-def analyze(video: Path) -> dict:
+def stage_for_clock(clock: str) -> str | None:
+    if re.fullmatch(r'4[5-9]:[0-5][0-9]', clock):
+        return 'half_time_candidate'
+    if re.fullmatch(r'(?:9[0-9]|10[0-5]):[0-5][0-9]', clock):
+        return 'full_time_candidate'
+    return None
+
+
+def group_screen_runs(candidates, max_gap=8, max_span=65):
+    """Do not combine equal scores across separate portions of a recording."""
+    groups = []
+    for second, clock, score in sorted(candidates):
+        if not groups or groups[-1][-1][1:] != (clock, score) or (
+            second - groups[-1][-1][0] > max_gap or second - groups[-1][0][0] > max_span
+        ):
+            groups.append([])
+        groups[-1].append((second, clock, score))
+    return [g for g in groups if len(g) >= 2]
+
+
+def analyze_all(video: Path) -> dict:
     if not video.is_file():
         raise ValueError('Provide a local file obtained with the owner/platform authorization.')
-    with tempfile.TemporaryDirectory(prefix='convosquad-team-') as tmp:
-        # Bounded offline pilot: one source segment no longer than 180 seconds.
-        # Fail rather than silently presenting the first segment as the full input.
-        info = subprocess.run(['ffprobe','-v','error','-show_entries','format=duration:stream=width,height',
+    info = subprocess.run(['ffprobe','-v','error','-show_entries','format=duration:stream=width,height',
                            '-select_streams','v:0','-of','json',str(video.resolve())],
                            capture_output=True,check=True,timeout=12)
-        meta = json.loads(info.stdout)
-        video_stream = meta['streams'][0]
-        if float(meta['format']['duration']) > 180:
-            raise ValueError('Offline pilot accepts a source segment of at most 180 seconds.')
-        w, h = video_stream['width'], video_stream['height']
-        if not .99 <= (w/h)/(16/9) <= 1.01:
-            raise ValueError('Pilot expects a full-width 16:9 capture, not a vertical repost.')
-        subprocess.run(['ffmpeg','-hide_banner','-v','error','-nostdin','-threads','2','-i',str(video.resolve()),
-                        '-map','0:v:0','-vf','fps=1:start_time=0,scale=1280:720','-q:v','3',
-                        '-start_number','0',f'{tmp}/%03d.jpg'],
-                       stdout=subprocess.DEVNULL,check=True,timeout=60)
-        frames = {int(p.stem): p for p in Path(tmp).glob('*.jpg')}
-        with ThreadPoolExecutor(5) as pool:
-            candidates = [r for r in pool.map(support_panel, sorted(frames.items())) if r]
-            signatures = Counter((clock, score) for _, clock, score in candidates)
-            if len(signatures) != 1 or not signatures or max(signatures.values()) < 2:
-                return {'schemaVersion':1,'stage':'unresolved','metrics':[],'disputed':[]}
-            clock, score = next(iter(signatures))
-            panels = [r for r in pool.map(inspect_body, [(sec,frames[sec]) for sec,_,_ in candidates]) if r]
-            # One tight window around the observed game clock. Never join separated
-            # sequences simply because two matches happened to have the same score.
-            if panels and panels[-1][0]-panels[0][0] > 65:
-                return {'schemaVersion':1,'stage':'unresolved','metrics':[],'disputed':[]}
-            by_panel = defaultdict(list)
-            for s,p,f in panels:
-                by_panel[p].append((s,p,f,frames[s]))
-            selected = []
-            for items in by_panel.values():
-                if len(items)>FRAMES_PER_PANEL:
-                    items=[items[round(i*(len(items)-1)/(FRAMES_PER_PANEL-1))] for i in range(FRAMES_PER_PANEL)]
-                selected.extend(items)
-            out = [x for part in pool.map(scan_frame, selected) for x in part]
-    metrics, disputed = consensus(out)
-    return {'schemaVersion':1,'stage':'half_time_candidate','gameClock':clock,'score':score,
-            'metrics':metrics,'disputed':disputed,'screens':sorted(by_panel)}
+    meta = json.loads(info.stdout)
+    stream = meta['streams'][0]
+    duration = float(meta['format']['duration'])
+    if not 0 < duration <= 6 * 3600:
+        raise ValueError('The recording must be no more than six hours.')
+    if not .99 <= (stream['width']/stream['height'])/(16/9) <= 1.01:
+        raise ValueError('Pilot expects a full-width 16:9 capture, not a vertical repost.')
+    found = []
+    # Read in bounded chunks with overlap, so a pause at a boundary is scanned whole.
+    for offset in range(0, int(duration)+1, 150):
+        with tempfile.TemporaryDirectory(prefix='convosquad-team-') as tmp:
+            subprocess.run(['ffmpeg','-hide_banner','-v','error','-nostdin','-threads','2',
+                            '-ss',str(offset),'-i',str(video.resolve()),'-t','216',
+                            '-map','0:v:0','-vf','fps=1:start_time=0,scale=1280:720','-q:v','3',
+                            '-start_number',str(offset),f'{tmp}/%05d.jpg'],
+                           stdout=subprocess.DEVNULL,check=True,timeout=120)
+            frames = {int(p.stem): p for p in Path(tmp).glob('*.jpg')}
+            with ThreadPoolExecutor(5) as pool:
+                signatures = [r for r in pool.map(support_panel, sorted(frames.items())) if r]
+                for group in group_screen_runs(signatures):
+                    start_second, clock, score = group[0]
+                    if start_second >= offset+150 and duration > offset+150:
+                        continue
+                    if any(clock==x['gameClock'] and score==x['score'] and
+                           group[0][0]<=x['endSecond'] and group[-1][0]>=x['startSecond'] for x in found):
+                        continue
+                    panels = [r for r in pool.map(inspect_body, [(sec,frames[sec]) for sec,_,_ in group]) if r]
+                    by_panel = defaultdict(list)
+                    for sec,panel,rows in panels:
+                        by_panel[panel].append((sec,panel,rows,frames[sec]))
+                    chosen = []
+                    for items in by_panel.values():
+                        if len(items)>FRAMES_PER_PANEL:
+                            items=[items[round(i*(len(items)-1)/(FRAMES_PER_PANEL-1))] for i in range(FRAMES_PER_PANEL)]
+                        chosen.extend(items)
+                    metrics, disputed = consensus([x for part in pool.map(scan_frame, chosen) for x in part])
+                    if metrics:
+                        found.append({'stage': stage_for_clock(clock),'gameClock':clock,'score':score,
+                                      'startSecond':group[0][0],'endSecond':group[-1][0],
+                                      'metrics':metrics,'disputed':disputed,'screens':sorted(by_panel)})
+    return {'schemaVersion':1,'observations':found}
+
+
+def analyze(video: Path) -> dict:
+    all_reads = analyze_all(video)
+    if len(all_reads['observations']) != 1:
+        return {'schemaVersion':1,'stage':'unresolved','metrics':[],'disputed':[]}
+    return {'schemaVersion':1,**all_reads['observations'][0]}
 
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('video', type=Path)
+    ap.add_argument('--all', action='store_true', help='Return each distinct screen sequence separately.')
     args = ap.parse_args()
-    print(json.dumps(analyze(args.video),ensure_ascii=False,indent=2))
+    print(json.dumps((analyze_all if args.all else analyze)(args.video),ensure_ascii=False,indent=2))
