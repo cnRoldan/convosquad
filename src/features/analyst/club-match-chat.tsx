@@ -1,0 +1,41 @@
+import { useCallback } from 'react';
+import { Body, Button, Card } from '@/components/ui';
+import { t } from '@/features/i18n/runtime';
+import { useResource } from '@/hooks/use-resource';
+import { requireSupabase } from '@/lib/supabase';
+import { MatchChatPanel } from './match-chat-panel';
+import type { ChatDataset, ChatMatch, ChatStory } from './match-chat';
+
+type HistoryMatch = { id:string; at:string; type:string; club?:{score?:unknown;goals?:unknown}; opponents?:{score?:unknown;goals?:unknown;details?:{name?:string}}[] };
+type Report = { startsAt:string; body:string };
+const scored=(v:unknown)=>{
+  const n=typeof v==='string'&&/^\d+$/.test(v)?Number(v):v;
+  return typeof n==='number'&&Number.isSafeInteger(n)&&n>=0?n:null;
+};
+const kind=(v:string)=>v==='friendlyMatch'?'Amistoso':v==='leagueMatch'?'Liga EA':v==='playoffMatch'?'Playoffs EA':'Partido EA';
+export function ClubMatchChat({clubId,userId,timezone}:{clubId:string;userId:string;timezone:string}) {
+  const load=useCallback(async ():Promise<ChatDataset>=>{
+    // Same membership-scoped RPCs as Histórico and Crónicas. No service credentials.
+    const client=requireSupabase();
+    const [archive,chronicles]=await Promise.all([
+      client.rpc('read_ea_club_history',{p_club_id:clubId,p_offset:0}),
+      client.rpc('list_published_club_chronicles',{p_club_id:clubId}),
+    ]);
+    if(archive.error)throw archive.error;
+    const matches=(archive.data as {matches?:HistoryMatch[]}|null)?.matches??[];
+    const reports=chronicles.error?[]:(chronicles.data??[]) as Report[];
+    const rows:ChatMatch[]=matches.filter(m=>m.id&&typeof m.at==='string').reverse().map(m=>{
+      const rival=m.opponents?.length===1?m.opponents[0]:undefined;
+      const a=scored(m.club?.score??m.club?.goals),b=scored(rival?.score??rival?.goals);
+      return {id:m.id,at:m.at,name:`${kind(m.type)} · ${rival?.details?.name??'Rival'}`,...(a!==null&&b!==null?{final:{score:[a,b]}}:{})};
+    });
+    const stories:ChatStory[]=reports.filter(r=>typeof r.body==='string'&&typeof r.startsAt==='string').map(r=>{
+      const [title,...parts]=r.body.split('\n\n');
+      return {title:title||'Crónica',at:r.startsAt,text:parts.join('\n\n')||r.body};
+    });
+    return {matches:rows,stories,timezone};
+  },[clubId,timezone]);
+  const result=useResource(`analyst-chat:${userId}:${clubId}`,load);
+  if(result.error)return <Card><Body>{t('No se pudo cargar el archivo del club.')}</Body><Button label={t('Reintentar')} onPress={result.reload}/></Card>;
+  return result.data?<MatchChatPanel data={result.data}/>:<Body>{t('Cargando…')}</Body>;
+}

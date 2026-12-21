@@ -4,6 +4,9 @@ import { useClub } from '@/features/clubs/club-context';
 import { useAuth } from '@/features/auth/auth-context';
 import { useClubAnalyticsAccess } from '@/features/clubs/premium-analytics';
 import { ChronicleHistory } from '@/features/call-ups/chronicle-history';
+import { ClubMatchChat } from '@/features/analyst/club-match-chat';
+import { MatchChatPanel } from '@/features/analyst/match-chat-panel';
+import { analystDemoData } from '@/features/analyst/demo-data';
 import { t, useLanguage } from '@/features/i18n/runtime';
 
 export default function AnalystScreen() {
@@ -17,9 +20,12 @@ export default function AnalystScreen() {
   return <Screen>
     <Heading title={t('Analista')} subtitle={activeClub?.name ?? t('Tu club')} />
     {options}
-    {tab==='chat' ? <Card title={t('En desarrollo')}>
+    {tab==='chat' ? (isDemo&&process.env.EXPO_PUBLIC_CHRONICLE_PREVIEW==='1' ? <MatchChatPanel data={analystDemoData} />
+    : process.env.EXPO_PUBLIC_ANALYST_ARCHIVE_PILOT==='1'&&access.data===true&&activeClub&&session&&!isDemo
+      ? <ClubMatchChat key={`${session.user.id}:${activeClub.id}`} clubId={activeClub.id} userId={session.user.id} timezone={activeClub.timezone} />
+      : <Card title={t('En desarrollo')}>
       <Body>{t('Aquí podrás hacer preguntas sobre los partidos, las estadísticas y la evolución de tu equipo. El chat aún no está disponible.')}</Body>
-    </Card> : isDemo ? <ChronicleHistory demo />
+    </Card>) : isDemo ? <ChronicleHistory demo />
       : access.data===true && activeClub?.id && session ? <ChronicleHistory key={`${session.user.id}:${activeClub.id}`} clubId={activeClub.id} />
       : <Body>{t(access.isLoading ? 'Comprobando acceso Prémium…' : access.error ? 'No se pudo comprobar el acceso Prémium.' :
         'Disponible para todos los miembros de un club con Prémium activo.')}</Body>}

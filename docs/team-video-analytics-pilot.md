@@ -139,3 +139,38 @@ con la extracción automática ni con la detección de vídeos nuevos. Para
 conectarlo a la cola faltan almacenamiento/lectura de pruebas aprobadas por
 partido, resolver el alcance por club y verificar generación real con la cuenta
 gratuita antes de activarlo. No se publica automáticamente.
+
+## Chat del Analista en la app (piloto)
+
+- Reutiliza la vista **Analista → Chat**, junto a **Crónicas**. La demo sin
+  sesión está en `/chronicle-preview?vista=chat` cuando
+  `EXPO_PUBLIC_CHRONICLE_PREVIEW=1`; contiene solo partidos ficticios.
+- Una primera versión responde mediante consultas acotadas: marcador, xG,
+  tiros, posesión y métricas individuales observadas cuando el conjunto de
+  datos las incluye. Conserva partido, tramo y métrica en seguimientos como
+  «¿y el central?», si se indica su nombre. Cada respuesta identifica su
+  fuente. Si faltan cifras, explica el hueco; una crónica no rellena una ficha.
+- Permite instrucciones de sesión (por ahora, «sé breve»). Preguntas,
+  instrucciones y conversación se mantienen en memoria y se pueden limpiar.
+  No se llama a un modelo ni se guarda un chat en el servidor.
+- La vista de club real solo abre si `EXPO_PUBLIC_ANALYST_ARCHIVE_PILOT=1`,
+  hay sesión, club y acceso Prémium. Reutiliza los permisos del histórico y
+  el listado de **crónicas publicadas**. En ese flujo, por ahora el histórico
+  aporta marcadores, no fichas avanzadas por partido. No se leen borradores,
+  no se crean migraciones y ningún indicador activa un proveedor.
+- `node workers/video-team/prepare-match-chat.mjs equipo.csv individuales.json contexto.json`
+  crea un snapshot **privado** de QA con las mismas fuentes revisadas de la
+  crónica de copa. `contexto.json` añade `matchTimes` con ID EA y fecha
+  verificada para cada partido. El snapshot no se sube ni se incluye en el
+  bundle: la prueba real de consulta se ejecuta localmente.
+- Siguiente integración: consulta de datos estructurados del club autorizado
+  por partido, jugador y temporada, más extractos de crónicas publicadas como
+  contexto. Activar el modelo en backend con presupuesto y límite por club,
+  ensayar con un caso de Winter Cup, y solo después probar una compilación
+  nativa. No se necesita enlazar canales para trabajar sobre datos guardados.
+
+El adaptador de servidor `workers/video-team/analyst-answer.mjs` deja
+preparado el contrato del modelo: pregunta, hasta cuatro turnos anteriores y
+preferencias, con hechos comprobados y extractos publicados marcados por
+separado. Un resultado sin referencias o con cifras libres se rechaza.
+Probado con modelo simulado: no está conectado al piloto web ni a un proveedor.
