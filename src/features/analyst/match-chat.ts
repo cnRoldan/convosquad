@@ -27,8 +27,8 @@ const priorDay=(date:Date,timezone:string)=>{
   return midnight.toISOString().slice(0,10);
 };
 const metricOf=(q:string):Metric|undefined=>{
-  if (/duelos defensivos|defendio mejor|mejor defendio/.test(q))return 'defensiveDuels';
   if (/bajo presion/.test(q))return 'pressurePasses';
+  if (/duelos defensivos|defendio mejor|mejor defendio/.test(q))return 'defensiveDuels';
   if (/precision|acierto|porcentaje de pase/.test(q))return 'passAccuracy';
   if (/perdid/.test(q))return 'losses';
   if (/intercep|cortes defensivos/.test(q))return 'interceptions';
@@ -53,7 +53,9 @@ export function answerMatchChat(data:ChatDataset, question:string, options:{
   if (!q) return no('Escribe una pregunta sobre el club.');
   // A bounded static query engine, not a general LLM. Avoid producing results
   // for questions outside supported evidence/metrics.
-  if (/\b(?:ppda|xga|mapas? de calor|x a|xa|duelos(?! defensivos)|paradas|bloqueos|despejes)\b|pases? (?:completados|acertados)|(?:completo|acerto) (?:mas )?pases|entradas? (?:ganadas|con exito)|(?:gano|ganaron) (?:mas )?entradas/.test(q)) {
+  const unsupported = /\b(?:ppda|xga|mapas? de calor|x a|xa|duelos(?! defensivos)|paradas|bloqueos|despejes)\b|entradas? (?:ganadas|con exito)|(?:gano|ganaron) (?:mas )?entradas/.test(q);
+  const completedPasses = /pases? (?:completados|acertados)|(?:completo|acerto) (?:mas )?pases/.test(q);
+  if (unsupported || (completedPasses && !/bajo presion/.test(q))) {
     return no('Todavía no puedo consultar esa métrica de forma fiable aquí. No la voy a deducir de otra cifra.',previous);
   }
   const follow=/^(?:y\b|entonces\b|tambien\b|lo mismo\b)/.test(q);
@@ -68,6 +70,7 @@ export function answerMatchChat(data:ChatDataset, question:string, options:{
   const named=directNames.length?directNames:follow?previous?.names??[]:[];
   let selected=ordered.filter(m=>matchPhrase(clean(m.name),q));
   const askedRival=clean(question.split(',')[0]??question).match(/\b(?:contra|ante) (.+?)(?: (?:ayer|en (?:la|el)|al descanso|a la vuelta)|$)/)?.[1];
+  const directFixture = selected.length > 0;
   if (!selected.length&&askedRival) {
     selected=ordered.filter(m=>matchPhrase(askedRival,clean(m.name)));
     if (!selected.length) return no('No encuentro a ese rival en los partidos disponibles.',previous);
@@ -79,23 +82,31 @@ export function answerMatchChat(data:ChatDataset, question:string, options:{
   const cup=/winter cup/.test(q);
   if(cup)selected=(selected.length?selected:ordered).filter(m=>/winter cup/i.test(m.name));
   const archiveScope=options.selectedId?[options.selectedId]:[];
+  const namedFixture=!!(askedRival||directFixture||leg||cup);
+  const storyQuery=explicitDay
+    ? q.replace(/ (?:de |del )?(?:ayer|\d{4} \d{2} \d{2})$/, '')
+    : q;
+  const storyOnly=/^(?:(?:que (?:dice|cuenta) |cual es |(?:dame|muestrame|lee) )?(?:la |el )?(?:ultima |ultimo )?(?:cronica|articulo)(?: publicad[ao])?)$/.test(storyQuery);
+  // Only an explicitly unscoped request may show the latest publication.
+  const unscopedStory=storyOnly&&!namedFixture&&!options.selectedId&&!follow;
   if (!selected.length&&!cup) selected=ordered.filter(m=>archiveScope.includes(m.id));
   if (leg && !selected.some(m=>matchPhrase(leg,clean(m.name))) && !askedRival) selected=ordered;
   if (leg) selected=selected.filter(m=>matchPhrase(leg,clean(m.name)));
-  if (!selected.length && !leg && follow && previous?.matchIds?.length) selected=ordered.filter(m=>previous.matchIds?.includes(m.id));
+  if (!selected.length && !namedFixture && !explicitDay && follow && previous?.matchIds?.length) selected=ordered.filter(m=>previous.matchIds?.includes(m.id));
   if (explicitDay) selected=(selected.length?selected:ordered).filter(m=>lastDate(m.at,data.timezone)===explicitDay);
   if (!selected.length&&!explicitDay&&!leg&&!cup) {
     const newest=ordered.at(-1);
     selected=all&&newest?ordered.filter(m=>lastDate(m.at,data.timezone)===lastDate(newest.at,data.timezone)):newest?[newest]:[];
   }
-  if ((leg||askedRival)&&selected.length>1&&!all&&!explicitDay) return no('Hay más de un partido con ese tramo de la eliminatoria. Elige el partido o indica el rival.');
+  if (!wantsStory&&(leg||askedRival)&&selected.length>1&&!all&&!explicitDay) return no('Hay más de un partido con ese tramo de la eliminatoria. Elige el partido o indica el rival.');
   const focus:Focus={matchIds:selected.map(m=>m.id),phase,...(metric?{metric}:{}),names:named,story:!!wantsStory};
   const source=(m:ChatMatch,c:ChatCut)=>({label:`${m.name} · ${cutLabel(phase)}`,...(c.source&&/^https:\/\/(?:www\.)?youtube\.com\/watch\?/.test(c.source)?{url:c.source}:{})});
   if (wantsStory) {
     const published=(data.stories??[]).filter(s=>Number.isFinite(Date.parse(s.at)));
-    const stories=published.filter(s=>explicitDay?lastDate(s.at,data.timezone)===explicitDay:
-      selected.length&&s.matchIds?.some(id=>selected.some(m=>m.id===id)));
-    const article=stories.at(-1)??(!explicitDay&&!options.selectedId&&!leg&&!follow?published.at(0):undefined);
+    const matchIds=new Set(selected.map(m=>m.id));
+    const stories=published.filter(s=>(!explicitDay || lastDate(s.at,data.timezone)===explicitDay)&&
+      (unscopedStory||((namedFixture||options.selectedId||follow)&&s.matchIds?.some(id=>matchIds.has(id)))));
+    const article=[...stories].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))[0];
     if (!article) return no('No hay una crónica publicada para ese partido o fecha en el contexto disponible.',focus);
     const topic=q.split(' ').filter(x=>x.length>=4&&!['cronica','dice','dijo','sobre','del','partido','vuelta','final','hizo','cuenta','resultados'].includes(x));
     const paragraphs=article.text.split(/\n+/).filter(Boolean);
@@ -135,20 +146,22 @@ export function answerMatchChat(data:ChatDataset, question:string, options:{
   let lines:string[]=[];
   let sources:Answer['sources']=[];
   if (usePlayers&&metric!=='score') {
-    const rows = new Map<string,{sum:number;matches:number}>();
+    const rows = new Map<string,{sum:number;ids:Set<string>}>();
     const used: {m:ChatMatch;c:ChatCut}[] = [];
     for (const {m,c} of readings) for(const p of c.players??[]) {
       const v=p.stats[metric];
       if ((named.length&&!named.includes(p.name)) || !number(v)) continue;
-      const r=rows.get(p.name)??{sum:0,matches:0};
-      rows.set(p.name,{sum:r.sum+v,matches:r.matches+1});
+      const r=rows.get(p.name)??{sum:0,ids:new Set<string>()};
+      if(r.ids.has(m.id))continue;
+      r.ids.add(m.id);
+      rows.set(p.name,{sum:r.sum+v,ids:r.ids});
       if(!used.some(x=>x.m.id===m.id))used.push({m,c});
     }
-    const ranking=[...rows].map(([name,v])=>({name,...v,value:metric==='rating'||metric==='passAccuracy'?v.sum/v.matches:v.sum}));
+    const ranking=[...rows].map(([name,v])=>({name,matches:v.ids.size,ids:v.ids,value:metric==='rating'||metric==='passAccuracy'?v.sum/v.ids.size:v.sum}));
     if (!ranking.length) return no(`No hay datos individuales de ${labels[metric]} para ese tramo. No equivale a cero.`,focus);
-    if (ranking.some(v=>v.matches!==ranking[0]?.matches)) {
+    if (ranking.some(v=>v.matches!==ranking[0]!.matches||[...v.ids].some(id=>!ranking[0]!.ids.has(id)))) {
       lines=ranking.map(p=>`${p.name}: ${fmt(p.value)} (${p.matches}/${selected.length} partidos con dato).`);
-      lines.push('La cobertura es distinta; no saco un ganador con esta muestra.');
+      lines.push('No hay datos de los mismos partidos para todos; no saco un ganador con esta muestra.');
     } else {
       ranking.sort((a,b)=>b.value-a.value||a.name.localeCompare(b.name));
       const first=ranking[0]!;

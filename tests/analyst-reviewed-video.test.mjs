@@ -25,5 +25,7 @@ test('history and video: scoped comparison, aliases, coverage and follow-up',()=
   assert.match(a.text,/yung-bio31: 2/);
   const f=answerMatchChat(d,'¿Y bajo presión?',{previous:a.focus});
   assert.match(f.text,/yung-bio31: 3/);
+  const explicit=answerMatchChat(d,'¿Y quién completó más pases bajo presión?',{previous:a.focus});
+  assert.deepEqual(explicit,f);
   assert.match(answerMatchChat(d,'¿Intercepciones de Junior en la ida contra TEN?').text,/No equivale a cero/);
 });

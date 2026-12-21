@@ -50,3 +50,29 @@ test('el contrato del modelo no mezcla borradores ni añade cifras fuera de las 
  await assert.rejects(redraftAnalystAnswer(input,async()=>({paragraphs:[{text:'Fueron 7.',refs:['E1']}]})),/sin respaldo/);
  await assert.rejects(redraftAnalystAnswer({...input,evidence:[{...evidence[1],kind:'draft'}]},async()=>null),/no autorizada/);
 });
+
+test('una crónica sin IDs de partido nunca se usa como sustituto de la solicitada',()=>{
+ const unrelated={title:'Amistosos del jueves',text:'Resumen sin relación con el torneo.',at:'2026-12-20T23:00:00Z'};
+ const scope={...d,matches:d.matches.map(m=>({...m,name:'Winter Cup · '+m.name})),stories:[unrelated]};
+ for (const q of [
+   '¿Qué dice la crónica de la Winter Cup?', '¿Qué dice la crónica contra Rival?',
+   '¿Qué dice la crónica de la vuelta?', '¿Qué dice la crónica de otra copa?',
+   '¿Qué dice la crónica de la Winter Cup de ayer?',
+ ]) {
+   const a=answerMatchChat(scope,q,{now:new Date('2026-12-22T11:00:00Z')});
+   assert.match(a.text,/No hay una crónica/,q);
+   assert.deepEqual(a.sources,[]);
+ }
+ assert.match(answerMatchChat(scope,'Muéstrame la última crónica').text,/Amistosos del jueves/);
+ assert.match(answerMatchChat({...scope,stories:[unrelated,...d.stories]},'¿Qué dice la crónica de la Winter Cup?').text,/La reacción/);
+});
+
+test('mismo número de fichas de partidos distintos no entra en un ranking',()=>{
+ const m=(id,day,name,count)=>({id,name:'Winter Cup · '+id,at:'2026-12-'+day+'T20:00:00Z',
+  final:{players:[{name,stats:{interceptions:count}}]}});
+ const scope={timezone:d.timezone,matches:[m('ida','19','Central',1),m('vuelta','20','Medio',7)]};
+ const result=answerMatchChat(scope,'¿Quién hizo más intercepciones en la Winter Cup, Central o Medio?');
+ assert.match(result.text,/Central: 1 \(1\/2/);
+ assert.match(result.text,/Medio: 7 \(1\/2/);
+ assert.match(result.text,/no saco un ganador/);
+});
