@@ -95,3 +95,47 @@ atípicos pueden requerir otro filtro. No inicia sesión, no detecta de forma
 fiable subidas no visibles en ese feed, no accede al vídeo y no activa ninguna
 escritura en la aplicación. La vinculación de identidad y el acceso autorizado
 a fotogramas son requisitos distintos.
+
+## Crónica editorial de copa (piloto local)
+
+El redactor de copa recibe dos exportaciones ya revisadas: colectivo (CSV con
+los campos de la prueba de vídeo) e individual (JSON con partidos, jugadores y
+corte). El tercer archivo indica club, torneo y, opcionalmente, hechos
+confirmados por alguien que vio las jugadas. Por ejemplo:
+
+```json
+{"club":"Club demo","competition":"Copa demo","corrections":[
+  {"matchId":"partido-demo","type":"opponent_own_goal","player":"Central demo"},
+  {"matchId":"partido-demo","type":"opponent_set_piece_goals","count":1}
+]}
+```
+
+```sh
+node --test tests/cup-chronicle.test.mjs tests/team-video-analytics.test.mjs
+node workers/video-team/chronicle.mjs equipo.csv individuales.json contexto.json --prepare
+node workers/video-team/chronicle.mjs equipo.csv individuales.json contexto.json --generate
+```
+
+`--prepare` no usa la red. Solo acepta cortes con ronda, ida/vuelta, rival y
+marcador coincidentes entre las dos exportaciones, y comprueba que descanso y
+final pertenezcan al mismo partido. No cuenta el descanso dos veces. La muestra
+de la Winter Cup, almacenada fuera del repositorio, dio cuatro partidos
+finales, tres descansos, 11 jugadores y un balance de 13–4, 55–9 tiros y
+22,11–2,62 xG. El detalle individual avanzado conserva el partido de origen.
+
+`--generate` requiere la configuración de Workers Free ya usada por la
+crónica: las variables de servidor `CHRONICLE_AI_MODE=workers-free`,
+`CHRONICLE_CF_ACCOUNT_ID` y `CHRONICLE_CF_TOKEN`, nunca en el cliente ni en el
+chat. El modelo recibe alias, métricas y referencias, sin nombres visibles,
+IDs de EA ni enlaces de origen. Devuelve prosa de cada eliminatoria, veredicto
+y una valoración por jugador. El render inserta las cifras y nombres,
+rechaza referencias que no correspondan al partido/jugador y no entrega un
+artículo incompleto. La validación no prueba todas las afirmaciones cualitativas:
+el capitán debe revisar el borrador.
+
+El ejecutable solo imprime la crónica. No cambia la cola de Supabase, el
+flujo de publicación ni Netlify. No confundir generación desde datos revisados
+con la extracción automática ni con la detección de vídeos nuevos. Para
+conectarlo a la cola faltan almacenamiento/lectura de pruebas aprobadas por
+partido, resolver el alcance por club y verificar generación real con la cuenta
+gratuita antes de activarlo. No se publica automáticamente.
