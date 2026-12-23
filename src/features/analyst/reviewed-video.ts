@@ -6,10 +6,14 @@ const bounded=(s:unknown):s is string=>typeof s==='string'&&s.length>0&&s.length
 const video=(s:unknown)=>typeof s==='string'&&/^[A-Za-z0-9_-]{11}$/.test(s)?s:undefined;
 const teamKeys={xg:'xg',shots:'shots',possession:'possession_pct',interceptions:'interceptions',keyPasses:'key_passes',passes:'passes_attempted',tackles:'tackles_attempted'} as const;
 const basicKeys={goals:'goles',assists:'asistencias',rating:'valoracion_ea',shots:'tiros',passes:'pases',tackles:'entradas',losses:'posesion_perdida',passAccuracy:'pases_precision_pct'} as const;
-const advancedKeys={xg:'xg_sin_penaltis',interceptions:'intercepciones',keyPasses:'pases_clave',defensiveDuels:'duelos_defensivos_ganados',pressurePasses:'pases_completados_bajo_presion'} as const;
+const advancedKeys={xg:'xg_sin_penaltis',interceptions:'intercepciones',keyPasses:'pases_clave',defensiveDuels:'duelos_defensivos_ganados',pressurePasses:'pases_completados_bajo_presion',passCompletions:'pases_completados',defensiveDuelsAttempted:'duelos_defensivos',pressurePassAttempts:'pases_bajo_presion'} as const;
 
+// The four reviewed Wabi Sabi finals form a confirmed pilot session.
+// Avoid grouping an entire competition/season by its display name.
+const winterSession=(id:string)=>/^(267132618260498|267018948430483|267612066520215|267656071610156)$/.test(id);
+const session=(id:string)=>winterSession(id)?{sessionId:'wabi-winter-cup-2026-12-20',sessionSize:4}:{};
 export function mergeReviewedVideo(base:readonly ChatMatch[], records:unknown):ChatMatch[] {
-  const matchById=new Map(base.map(row=>[row.id,{...row}]));
+  const matchById=new Map(base.map(row=>[row.id,{...row,...session(row.id)}]));
   const found=new Set<string>();
   for (const raw of Array.isArray(records)?records:[]) {
     const row=object(raw), e=object(row.evidence);
@@ -41,10 +45,10 @@ export function mergeReviewedVideo(base:readonly ChatMatch[], records:unknown):C
     const score=count(a)!==undefined&&count(b)!==undefined?[a as number,b as number] as const:undefined;
     const id=row.provider==='youtube'?video(row.video_id):undefined;
     const stageLabel=e.leg==='ida'?'Ida':e.leg==='vuelta'?'Vuelta':'Partido';
-    const cup=bounded(e.competition)?e.competition:/^(267132618260498|267018948430483|267612066520215|267656071610156)$/.test(row.id)?'Winter Cup':'Partido revisado';
+    const cup=bounded(e.competition)?e.competition:winterSession(row.id)?'Winter Cup':'Partido revisado';
     const cut:ChatCut={team,rival,players,...(score?{score}:{}),...(id?{source:'https://www.youtube.com/watch?v='+id}:{})};
     // Keep distinct full/half records. The reviewed final does not borrow incomplete cells from halftime.
-    matchById.set(row.id,{...existing,id:row.id,at:row.at,name:cup+' · '+stageLabel+' · '+e.rival,[phase]:cut});
+    matchById.set(row.id,{...existing,id:row.id,at:row.at,name:cup+' · '+stageLabel+' · '+e.rival,...session(row.id),[phase]:cut});
     found.add(row.id+'/'+phase);
   }
   return [...matchById.values()].sort((a,b)=>a.at.localeCompare(b.at));
