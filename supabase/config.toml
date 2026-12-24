@@ -192,3 +192,16 @@ verify_jwt = false
 
 [functions.generate-chronicle]
 verify_jwt = false
+
+[functions.club-analyst]
+# Edge verifies Supabase Auth and captain membership, then reserves a private quota.
+verify_jwt = false
+
+[functions.twitch-link-callback]
+# GET is the public OAuth callback (one-time, expiring state). POST verifies
+# the Supabase session JWT itself and gates all actions to the pilot club.
+verify_jwt = false
+
+[functions.discover-twitch-archives]
+# The private worker validates a dedicated server bearer; user JWTs cannot trigger discovery.
+verify_jwt = false

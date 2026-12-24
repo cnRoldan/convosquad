@@ -10,6 +10,7 @@ import { requireSupabase } from '@/lib/supabase';
 import { colors } from '@/theme';
 import { ClubTournamentRecord, OfficialResultsSummary } from './tournament-record';
 import { ClubAwardsScreen, PlayerAwards } from './club-awards';
+import { TwitchPilotCard,twitchPilotEnabled } from '@/features/streaming/twitch-pilot-card';
 type Player = {
   player_id: string; name: string; goals: number | null; assists: number | null; matches: number; mvp: number; rating: number | null;
   passes_completed?: number | null; pass_accuracy?: number | null; tackles_attempted?: number | null; tackles_successful?: number | null;
@@ -108,7 +109,7 @@ export function ClubHistoryScreen() {
 function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initialSection: 'matches' | 'players' }) {
   useLanguage();
   const [section, setSection] = useState<(typeof sections)[number]['value']>(initialSection);
-  const { activeClub } = useClub(); const { session, isDemo } = useAuth();
+  const { activeClub,currentMembership } = useClub(); const { session, isDemo } = useAuth();
   const clubId = activeClub?.id;
   const [source, setSource] = useState(''); const [kind, setKind] = useState('all'); const [offset, setOffset] = useState(0); const [metric, setMetric] = useState<Metric>('goals');
   const load = useCallback(async () => {
@@ -144,6 +145,7 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
       : advanced ? 'EA no devolvió datos para esta estadística en los partidos seleccionados.'
       : 'Los primeros jugadores aparecerán cuando se registren nuevos partidos desde la vinculación.';
   return <Screen><Heading title={t(stats ? 'Estadísticas' : 'Histórico del club')} subtitle={activeClub?.name ?? ''} />
+    {stats && !isDemo && clubId && session && twitchPilotEnabled(clubId) ? <TwitchPilotCard key={clubId+':'+session.user.id} clubId={clubId} userId={session.user.id} canLink={currentMembership?.role==='admin'} /> : null}
     {stats ? <Options asTabs value={section} options={sections} onChange={setSection} /> : null}
     <Body>{t('Incluye todos los partidos recogidos de EA: liga, playoffs y amistosos, también Relámpagos sin comunidad.')}</Body>
     {isDemo ? <Body>{t('El histórico real está disponible en tu club al iniciar sesión.')}</Body> : null}

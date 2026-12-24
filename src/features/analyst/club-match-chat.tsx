@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, type ComponentProps } from 'react';
 import { Body, Button, Card } from '@/components/ui';
 import { t } from '@/features/i18n/runtime';
 import { useResource } from '@/hooks/use-resource';
@@ -37,7 +37,14 @@ export function ClubMatchChat({clubId,userId,timezone}:{clubId:string;userId:str
     });
     return {matches:mergeReviewedVideo(rows,reviewed.data),stories,timezone};
   },[clubId,timezone]);
+  const model=useCallback(async(request:Parameters<NonNullable<ComponentProps<typeof MatchChatPanel>['model']>>[0])=>{
+    const {data,error}=await requireSupabase().functions.invoke('club-analyst',{body:{...request,clubId}});
+    if(error)throw error;
+    if(!data||typeof data.state!=='string')throw new Error('Analyst response invalid');
+    if(data.state==='answer'&&(typeof data.answer?.text!=='string'||!Array.isArray(data.answer.sources)))throw new Error('Analyst response invalid');
+    return data;
+  },[clubId]);
   const result=useResource(`analyst-chat:${userId}:${clubId}`,load);
   if(result.error)return <Card><Body>{t('No se pudo cargar el archivo del club.')}</Body><Button label={t('Reintentar')} onPress={result.reload}/></Card>;
-  return result.data?<MatchChatPanel data={result.data}/>:<Body>{t('Cargando…')}</Body>;
+  return result.data?<MatchChatPanel data={result.data} model={model}/>:<Body>{t('Cargando…')}</Body>;
 }

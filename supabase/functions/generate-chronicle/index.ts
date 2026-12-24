@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { appendChronicleProgress, ChronicleValidationError, requestChronicleDraft } from '../_shared/chronicle-ai.ts';
 import { ChronicleProviderError, workersAiChronicle } from '../_shared/chronicle-workers-ai.ts';
 import { chronicleOpponentEvidence, chronicleOpponentText, collectChronicleOpponents } from '../_shared/chronicle-opponents.ts';
+import { reviewedChronicleParagraphs } from '../_shared/chronicle-reviewed-video.ts';
 import { authorizedWorker } from '../_shared/push-event.ts';
 
 Deno.serve(async request => {
@@ -27,8 +28,9 @@ Deno.serve(async request => {
   let attributionRecovered = false;
   let scoringRecovered = false;
   let usedVerifiedFallback = false;
+  let unsupportedShotsRecovered = false;
   try {
-    const [team, opponents] = await Promise.all([
+    const [team, opponents, reviewedVideo] = await Promise.all([
       (async () => {
         try {
           const progress = await database.rpc('read_chronicle_team_progress', {p_token:job.data.token})
@@ -47,15 +49,26 @@ Deno.serve(async request => {
         console.warn('chronicle_opponents_unavailable');
         return [];
       })(),
+      (async () => {
+        if (Deno.env.get('CHRONICLE_VIDEO_MODE') !== 'reviewed-pilot') return [];
+        try {
+          const rows = await database.rpc('read_chronicle_reviewed_video', {p_token:job.data.token})
+            .abortSignal(AbortSignal.timeout(6_000));
+          if (!rows.error) return reviewedChronicleParagraphs(rows.data);
+        } catch { /* Missing video does not invalidate EA evidence. */ }
+        console.warn('chronicle_reviewed_video_unavailable');
+        return [];
+      })(),
     ]);
     const result = await requestChronicleDraft(job.data.session, Date.now(), write, {
-      useVerifiedScoringFallback:true, teamProgress:team, opponentContext:chronicleOpponentEvidence(opponents),
+      useVerifiedScoringFallback:true, useVerifiedUnsupportedShotsFallback:true, teamProgress:team, opponentContext:chronicleOpponentEvidence(opponents),
     });
     if (result.state === 'draft') {
-      state = 'draft'; draft = appendChronicleProgress(result.draft,job.data.session,team,chronicleOpponentText(opponents));
+      state = 'draft'; draft = appendChronicleProgress(result.draft,job.data.session,team,chronicleOpponentText(opponents),reviewedVideo);
       attributionRecovered = result.attributionRecovered === true;
       scoringRecovered = result.scoringRecovered === true;
       usedVerifiedFallback = result.usedVerifiedFallback === true;
+      unsupportedShotsRecovered = result.unsupportedShotsRecovered === true;
     }
   } catch (e) {
     if (e instanceof ChronicleProviderError && e.kind === 'quota') state = 'quota';
@@ -72,6 +85,7 @@ Deno.serve(async request => {
   if (done.error) return Response.json({state:'save_failed'},{status:503});
   if (done.data && attributionRecovered) console.info('chronicle_attribution_recovered');
   if (done.data && scoringRecovered) console.info('chronicle_scoring_observation_omitted');
-  if (done.data && usedVerifiedFallback) console.info('chronicle_verified_scoring_fallback_saved');
+  if (done.data && unsupportedShotsRecovered) console.info('chronicle_verified_shots_fallback_saved');
+  else if (done.data && usedVerifiedFallback) console.info('chronicle_verified_scoring_fallback_saved');
   return Response.json({state:done.data ? state : 'superseded'});
 });

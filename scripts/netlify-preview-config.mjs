@@ -26,5 +26,6 @@ export function netlifyPreviewEnvironment(env) {
   return { ...env, ...((trusted || pilot) ? real : demo),
     EXPO_PUBLIC_ANALYST_ARCHIVE_PILOT: pilot ? '1' : '',
     EXPO_PUBLIC_ANALYST_PILOT_CLUB_ID: pilot ? '48cd1cb9-52e7-4486-aa75-15479d2c407f' : '',
+    EXPO_PUBLIC_TWITCH_PILOT_CLUB_ID: pilot ? '48cd1cb9-52e7-4486-aa75-15479d2c407f' : '',
   };
 }

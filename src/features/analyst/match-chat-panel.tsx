@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Linking, Text, View } from 'react-native';
 import { Body, Button, Card, Field, Options } from '@/components/ui';
 import { t } from '@/features/i18n/runtime';
@@ -7,17 +7,47 @@ import { answerMatchChat, type Answer, type ChatDataset, type Focus } from './ma
 
 const examples = ['¿Cómo quedó el último partido?','¿Quién hizo más intercepciones en la vuelta?','¿Qué dice la crónica?'];
 
-export function MatchChatPanel({data}:{data:ChatDataset}) {
+type ModelRequest={question:string;instruction:string;thread:string[];scope:{matchIds:string[];phase:'half'|'final';names:string[];historical:boolean;story:boolean}};
+export function MatchChatPanel({data,model}:{data:ChatDataset;model?:(request:ModelRequest)=>Promise<{state:string;answer?:Omit<Answer,'focus'>}>}) {
   const [selected,setSelected]=useState('auto');
   const [question,setQuestion]=useState('');
   const [instruction,setInstruction]=useState('');
   const [preferences,setPreferences]=useState(false);
   const [turns,setTurns]=useState<{question:string;answer:Answer}[]>([]);
   const [focus,setFocus]=useState<Focus>();
-  const ask=(value:string)=>{
+  const [modelScope,setModelScope]=useState<ModelRequest['scope']>();
+  const [busy,setBusy]=useState(false);
+  const inFlight=useRef(false);
+  const ask=async(value:string)=>{
     const q=value.trim();
-    if (!q || q.length>400) return;
-    const answer=answerMatchChat(data,q,{...(selected==='auto'?{}:{selectedId:selected}),...(focus?{previous:focus}:{}),instruction});
+    if (!q || q.length>400 || inFlight.current) return;
+    inFlight.current=true;setBusy(true);
+    const options={...(selected==='auto'?{}:{selectedId:selected}),...(focus?{previous:focus}:{}),instruction};
+    let answer=answerMatchChat(data,q,options);
+    const scoped=answerMatchChat(data,q,{...options,scopeOnly:true});
+    const follow=/^(?:¿?y\b|entonces\b|tambi[eé]n\b|lo mismo\b)/i.test(q);
+    const historical=selected==='auto'&&(/hist[oó]ric[oa]|desde que|toda la temporada/i.test(q)||(follow&&modelScope?.historical===true));
+    const story=selected==='auto'&&/^(?:(?:qu[eé] (?:dice|cuenta) |(?:dame|muestra|lee) )?(?:la |el )?(?:[uú]ltima |[uú]ltimo )?(?:cr[oó]nica|art[ií]culo)(?: publicad[ao])?)\??$/i.test(q.replace(/^¿/,'').trim());
+    if(model&&(!scoped.text||historical||story)){
+      try {
+        const scope:ModelRequest['scope']={
+          matchIds:historical||story?[]:[...(scoped.focus.matchIds??[])],phase:scoped.focus.phase??'final',
+          names:[...(scoped.focus.names??[])],historical,story,
+        };
+        setModelScope(scope);
+        const response=await model({question:q,instruction,thread:turns.slice(-4).map(t=>t.question),scope});
+        if(response.state==='answer'&&response.answer)answer={...response.answer,focus:scoped.focus};
+        else {
+          const note=response.state==='quota'?'La cuota de IA de hoy se ha agotado.':response.state==='narrow'?'Acota la pregunta a un jugador o partido para que la IA pueda consultar las fichas completas.':
+            response.state==='partial'?'Faltan fichas revisadas de algunos partidos del conjunto.':response.state==='no_evidence'?'La IA no dispone de evidencia suficiente para esa pregunta.':
+            'La respuesta conversacional no está disponible en este momento.';
+          answer={...answer,text:t(note)+'\n\n'+answer.text};
+        }
+      } catch {
+        answer={...answer,text:t('La respuesta conversacional no está disponible en este momento.')+'\n\n'+answer.text};
+      }
+    }
+    inFlight.current=false;setBusy(false);
     setTurns(older=>[...older.slice(-7),{question:q,answer}]);
     setFocus(answer.focus);
     setQuestion('');
@@ -25,15 +55,15 @@ export function MatchChatPanel({data}:{data:ChatDataset}) {
   return <>
     <Card title={t('Pregunta sobre tu equipo')}>
       <Body>{t(data.demo?'Piloto con partidos ficticios, sin vincular cuentas.':'Piloto de solo lectura con el archivo de EA, las estadísticas de vídeo revisadas y las crónicas publicadas de tu club.')}</Body>
-      <Body>{t('Por ahora responde con datos comprobados y escucha preguntas de seguimiento. El modelo de conversación aún no está activado.')}</Body>
-      {data.matches.length>0?<Options value={selected} onChange={(v:string)=>{setSelected(v);setFocus(undefined);}} options={[
+      <Body>{t(model?'Pregunta libremente sobre los datos del club. Si la IA no está disponible, se mostrará una respuesta estadística comprobada.':'Por ahora responde con datos comprobados y escucha preguntas de seguimiento. El modelo de conversación aún no está activado.')}</Body>
+      {data.matches.length>0?<Options value={selected} onChange={(v:string)=>{setSelected(v);setFocus(undefined);setModelScope(undefined);}} options={[
         {value:'auto',label:t('Según la pregunta')},...data.matches.slice(-4).map(m=>({value:m.id,label:m.name})),
       ]}/>:null}
       <View style={{gap:8}}>
-        {turns.length===0?examples.map(q=><Button key={q} label={t(q)} secondary onPress={()=>ask(q)}/>):null}
+        {turns.length===0?examples.map(q=><Button key={q} label={t(q)} secondary disabled={busy} onPress={()=>{void ask(q);}}/>):null}
         <Button label={t(preferences?'Ocultar instrucciones del chat':'Instrucciones del chat')} secondary onPress={()=>setPreferences(v=>!v)}/>
         {preferences?<><Field label={t('Cómo quieres que responda')} placeholder={t('Por ejemplo: sé breve')} value={instruction} onChangeText={setInstruction} maxLength={200} />
-          <Body>{t('Las instrucciones se guardan solo en esta conversación. En el piloto puedes pedir respuestas breves; no cambian los datos.')}</Body></>:null}
+          <Body>{t('Las instrucciones se guardan solo en esta conversación. En el piloto puedes pedir respuestas breves; no cambian los datos. No incluyas información personal.')}</Body></>:null}
       </View>
     </Card>
     {turns.map((turn,i)=><Card key={i} title={turn.question}>
@@ -43,8 +73,8 @@ export function MatchChatPanel({data}:{data:ChatDataset}) {
     </Card>)}
     <Card>
       <Field label={t('Tu pregunta')} value={question} onChangeText={setQuestion} maxLength={400} multiline />
-      <Button label={t('Preguntar')} disabled={!question.trim()} onPress={()=>ask(question)}/>
-      {turns.length?<Button label={t('Limpiar conversación')} secondary onPress={()=>{setTurns([]);setFocus(undefined);setQuestion('');setInstruction('');}}/>:null}
+      <Button label={t(busy?'Consultando datos…':'Preguntar')} disabled={busy||!question.trim()} onPress={()=>{void ask(question);}}/>
+      {turns.length?<Button label={t('Limpiar conversación')} secondary disabled={busy} onPress={()=>{setTurns([]);setFocus(undefined);setModelScope(undefined);setQuestion('');setInstruction('');}}/>:null}
     </Card>
   </>;
 }

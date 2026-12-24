@@ -46,7 +46,7 @@ const metricOf=(q:string):Metric|undefined=>{
   if (/result|marcador|como (?:qued|nos fue)|ganamos|perdimos/.test(q))return 'score';
 };
 export function answerMatchChat(data:ChatDataset, question:string, options:{
-  selectedId?:string; previous?:Focus; instruction?:string; now?:Date;
+  selectedId?:string; previous?:Focus; instruction?:string; now?:Date; scopeOnly?:boolean;
 }={}):Answer {
   const q=clean(question), previous=options.previous;
   const no=(text:string,focus:Focus={}):Answer=>({text,sources:[],focus});
@@ -55,7 +55,7 @@ export function answerMatchChat(data:ChatDataset, question:string, options:{
   // for questions outside supported evidence/metrics.
   const unsupported = /\b(?:ppda|xga|mapas? de calor|x a|xa|duelos(?! defensivos)|paradas|bloqueos|despejes)\b|entradas? (?:ganadas|con exito)|(?:gano|ganaron) (?:mas )?entradas/.test(q);
   const completedPasses = /pases? (?:completados|acertados)|(?:completo|acerto) (?:mas )?pases/.test(q);
-  if (unsupported || (completedPasses && !/bajo presion/.test(q))) {
+  if (!options.scopeOnly && (unsupported || (completedPasses && !/bajo presion/.test(q)))) {
     return no('Todavía no puedo consultar esa métrica de forma fiable aquí. No la voy a deducir de otra cifra.',previous);
   }
   const previousGames=/\b(?:esos|estos|aquellos|los mismos) (?:\w+ )?partidos\b/.test(q);
@@ -66,7 +66,7 @@ export function answerMatchChat(data:ChatDataset, question:string, options:{
   const wantsStory=/cronica|articulo|se publico/.test(q)||(follow&&previous?.story&&!metric);
   const ordered=[...data.matches].filter(m=>Number.isFinite(Date.parse(m.at))).sort((a,b)=>a.at.localeCompare(b.at));
   const names=[...new Set(ordered.flatMap(m=>[...(m.final?.players??[]),...(m.half?.players??[])].map(p=>p.name)))];
-  const aliases:Record<string,string[]>={manoliko91:['manu','manoliko'],hiimselu:['selu'],'yung-bio31':['yung','junior']};
+  const aliases:Record<string,string[]>={manoliko91:['manu','manoliko'],hiimselu:['selu'],'mazo negro31':['mazo','mazo negro'],'yung-bio31':['yung','junior']};
   const directNames=names.filter(name=>[name,...(aliases[name.toLowerCase()]??[])].some(n=>matchPhrase(clean(n),q)));
   const named=directNames.length?directNames:follow?previous?.names??[]:[];
   let selected=ordered.filter(m=>matchPhrase(clean(m.name),q));
@@ -134,6 +134,7 @@ export function answerMatchChat(data:ChatDataset, question:string, options:{
   if (!wantsStory&&(leg||askedRival)&&selected.length>1&&!all&&!explicitDay) return no('Hay más de un partido con ese tramo de la eliminatoria. Elige el partido o indica el rival.');
   const progression=!metric&&named.length===1&&(/empeor|mejor|progres|evoluc/.test(q)||(follow&&previous?.progression));
   const focus:Focus={matchIds:selected.map(m=>m.id),phase,...(metric?{metric}:{}),names:named,story:!!wantsStory,...(progression?{progression:true}:{})};
+  if (options.scopeOnly) return no('',focus);
   const source=(m:ChatMatch,c:ChatCut)=>({label:`${m.name} · ${cutLabel(phase)}`,...(c.source&&/^https:\/\/(?:www\.)?youtube\.com\/watch\?/.test(c.source)?{url:c.source}:{})});
   if (wantsStory) {
     const published=(data.stories??[]).filter(s=>Number.isFinite(Date.parse(s.at)));
