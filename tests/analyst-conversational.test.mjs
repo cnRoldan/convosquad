@@ -47,6 +47,30 @@ test('provider call uses only read evidence and validates placeholders; no model
    return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({paragraphs:[{text:'La ficha acredita {{E1}}',refs:['E1']}]})}}]});
  });
  const result=renderAnalystReply(mock,evidence);assert.match(result.text,/marcador 2–0/);assert.equal(result.sources.length,1);
- for(const p of [{text:'Inventado 12 {{E1}}',refs:['E1']},{text:'{{E99}}',refs:['E99']},{text:'Sin dato',refs:['E1']}])
+ for(const p of [{text:'Inventado 12 {{E1}}',refs:['E1']},{text:'{{E99}}',refs:['E99']}])
    assert.throws(()=>renderAnalystReply({paragraphs:[p]},evidence));
+});
+test('provider failures have bounded, privacy-safe diagnostics',async()=>{
+ const {analystFailureKind}=await import('../supabase/functions/_shared/analyst-ai.ts');
+ const config={accountId:'0'.repeat(32),token:'fixture'};
+ for(const [status,body,kind] of [[429,{},'provider_quota'],[400,{errors:[{code:3040,message:'private'}]},'provider_busy'],[403,{},'provider_auth'],[404,{},'provider_model'],[200,{choices:[{finish_reason:'stop',message:{content:'not JSON'}}]},'invalid_response']]){
+  await assert.rejects(callAnalystProvider('{}',config,async()=>Response.json(body,{status})),e=>analystFailureKind(e)===kind);
+ }
+ assert.equal(analystFailureKind(Error('private payload')),'unknown');
+ await assert.rejects(callAnalystProvider('{}',config,async()=>{throw new DOMException('secret','TimeoutError')}),e=>analystFailureKind(e)==='provider_timeout');
+});
+test('qualitative prose may use separately cited server-rendered facts without duplicating figures',()=>{
+ const q=parseAnalystRequest(input), {evidence}=analystEvidence(q.scope,[row],{},[]);
+ const ans=renderAnalystReply({paragraphs:[{text:'El equipo se impuso; el marcador confirma la lectura.',refs:['E1']}]},evidence);
+ assert.match(ans.text,/marcador 2–0/);
+ assert.equal(ans.sources.length,1);
+ for(const text of ['Ganó 2–0','El día 20','{{E0}}','{{E99}']) assert.throws(()=>renderAnalystReply({paragraphs:[{text,refs:['E1']}]},evidence));
+});
+test('a separately verified qualitative alternate can replace a rejected numeric interpretation',()=>{
+ const q=parseAnalystRequest(input), {evidence}=analystEvidence(q.scope,[row],{},[]);
+ const ans=renderAnalystReply({paragraphs:[{text:'Ganó 9–0',alternateText:'El marcador confirma el triunfo.',refs:['E1']}]},evidence);
+ assert.match(ans.text,/El marcador confirma el triunfo/);
+ assert.match(ans.text,/marcador 2–0/);
+ assert.doesNotMatch(ans.text,/9–0/);
+ assert.throws(()=>renderAnalystReply({paragraphs:[{text:'9–0',alternateText:'8–0',refs:['E1']}]},evidence),/unsupported_number/);
 });

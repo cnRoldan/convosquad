@@ -1,5 +1,5 @@
 import {createClient} from '@supabase/supabase-js';
-import {analystEvidence,analystProviderRequest,callAnalystProvider,parseAnalystRequest,pilotClub,renderAnalystReply} from '../_shared/analyst-ai.ts';
+import {analystFailureKind,analystEvidence,analystProviderRequest,callAnalystProvider,parseAnalystRequest,pilotClub,renderAnalystReply} from '../_shared/analyst-ai.ts';
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
 const reply=(body:unknown,status=200)=>Response.json(body,{status,headers});
 Deno.serve(async request=>{
@@ -41,7 +41,9 @@ Deno.serve(async request=>{
   try {
     const value=await callAnalystProvider(body,{accountId,token});
     return reply({state:'answer',answer:renderAnalystReply(value,evidence.evidence)});
-  } catch {
+  } catch(error) {
+    // Fixed diagnostic enum only; never log prompts, credentials, provider response or user identity.
+    console.warn('analyst_ai_failure:'+analystFailureKind(error));
     // No retries or prompt logging. A failed provider request consumes its reservation.
     return reply({state:'unavailable'});
   }
