@@ -341,7 +341,7 @@ function checkDraft(input: unknown, evidence: Evidence[],videoFacts:ReviewedVide
       videoFact=videoById.get(row.videoEvidenceId);
       const token='{{'+row.videoEvidenceId+'}}';
       if(!videoFact||citedVideo.has(row.videoEvidenceId)||row.scope!=='friendlyMatch'||text.split(token).length!==2
-        ||/[{}\d]/.test(text.replace(token,'').replace(/\bP[1-9]\d*\b/gi,'')))throw new ChronicleValidationError('evidence');
+        ||goalFact||comparison||/\bP[1-9]\d*\b/gi.test(text)||/[{}\d]/.test(text.replace(token,'')))throw new ChronicleValidationError('evidence');
       citedVideo.add(row.videoEvidenceId);
     }else if(/[{}]/.test(text))throw new ChronicleValidationError('evidence');
     for (const player of rowPlayers) citedPlayers.add(player);
@@ -429,7 +429,7 @@ export async function requestChronicleDraft(
   const editorialNotes = typeof session.editorialNotes === 'string' ? session.editorialNotes.replace(/[\p{Cc}\p{Cf}]/gu,' ').trim().slice(0,600) : undefined;
   const teamProgress = readTeamProgress(options?.teamProgress);
   const videoFacts=reviewedChronicleFacts(options?.reviewedVideo,session.current.filter(x=>valid(x)&&x.callId===session.callId&&x.scope==='friendlyMatch').map(x=>x.matchId));
-  const videoBrief=videoFacts.length?'\nLas reviewedVideoFacts son estadísticas colectivas y secuencias de marcador verificadas por partido M y tramo, no por toda la convocatoria. Selecciona las que expliquen el partido y el resultado; los datos de descanso no son finales. No infieras la intención de los jugadores, autor de un tanto ni la causa táctica de un cambio de marcador. Escribe una lectura cualitativa; usa videoEvidenceId con el identificador V y coloca literalmente {{V1}} (o el identificador elegido) una sola vez en el texto. El servidor sustituye el marcador por el rival, tramo y valores reales. No escribas otros números en ese párrafo, no confundas xG con goles reales, no mezcles el descanso y el final ni deduzcas un resultado o una tendencia. Conserva las referencias E compatibles y scope friendlyMatch.':'';
+  const videoBrief=videoFacts.length?'\nLas reviewedVideoFacts son estadísticas colectivas y secuencias de marcador verificadas por partido M y tramo, no por toda la convocatoria. Selecciona las que expliquen el partido y el resultado; los datos de descanso no son finales. No infieras la intención de los jugadores, autor de un tanto ni la causa táctica de un cambio de marcador. Escribe esos párrafos únicamente sobre el equipo, sin nombres ni alias individuales P, goles atribuidos o comparaciones individuales; usa videoEvidenceId con el identificador V y coloca literalmente {{V1}} (o el identificador elegido) una sola vez en el texto. El servidor sustituye el marcador por el rival, tramo y valores reales. No escribas otros números en ese párrafo, no confundas xG con goles reales, no mezcles el descanso y el final ni deduzcas un resultado o una tendencia. Conserva las referencias E compatibles y scope friendlyMatch.':'';
   const response = await writeWithModel({ ...(teamProgress ? { teamProgress } : {}), editorBrief: chronicleEditorBrief + (options?.opponentContext ? rivalBrief : '')+videoBrief, ...(videoFacts.length?{reviewedVideoFacts:videoFacts.map(x=>x.input)}:{}), ...(options?.opponentContext ? {opponentContext:options.opponentContext} : {}), evidence: prepared.evidence, ...(editorialNotes === undefined ? {} : {editorialNotes}) });
   let draft: ReturnType<typeof checkDraft>;
   let usedVerifiedFallback = false;

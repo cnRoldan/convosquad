@@ -39,3 +39,26 @@ class TwitchResolution(TestCase):
         self.assertIsNone(stable_identity([('wabi','rival')]))
         self.assertIsNone(stable_identity([('wabi','rival'),('wabi','rival2')]))
         self.assertEqual(stable_identity([('wabi','rival'),('wabi','rival')]),('wabi','rival'))
+
+    def test_scoreboard_only_half_final_and_exact_aliases(self):
+        half={'kind':'half_time_scoreboard','leftTeam':'Rival FC','rightTeam':'Wabi Sabi','score':'0:0','stage':'half_time_candidate',
+              'startSecond':100,'endSecond':104,'identitySeconds':[100,102],'metrics':[]}
+        final={'kind':'final_scoreboard','leftTeam':'RVL','rightTeam':'WS','score':'0:1','stage':'full_time_candidate',
+               'startSecond':605,'endSecond':610,'identitySeconds':[606,608],
+               'minutesLeft':[],'minutesRight':[90],'minuteSeconds':[606,608],'metrics':[]}
+        self.assertEqual(self.run_cut(final)['accepted'],[]) # no guessing abbreviations
+        self.fixture['verifiedScoreboardAliases']={'club':'WS','rival':'RVL'}
+        result=resolve(self.metadata,{'observations':[half,final]})
+        self.assertEqual(len(result['accepted']),2)
+        h,f=result['reviewRows']
+        self.assertEqual(h['score'],[0,0]);self.assertEqual(h['team'],{})
+        self.assertEqual(f['score'],[1,0]);self.assertEqual(f['team'],{})
+        self.assertEqual(f['videoTimeline']['minutesFor'],[90])
+        self.assertEqual(f['videoTimeline']['minutesAgainst'],[])
+        self.assertNotIn('videoTimeline',self.run_cut(dict(final,minuteSeconds=[606]))['reviewRows'][0])
+        self.assertNotIn('videoTimeline',self.run_cut(dict(final,minutesRight=[]))['reviewRows'][0])
+        for bad in [dict(final,identitySeconds=[606]),dict(final,score='0:2'),dict(final,rightTeam='OTHER')]:
+            self.assertEqual(self.run_cut(bad)['accepted'],[])
+        merged=resolve(self.metadata,{'observations':[self.cut,final]})['reviewRows']
+        self.assertEqual(len(merged),1);self.assertEqual(merged[0]['team']['xg']['team'],1.5)
+        self.assertEqual(merged[0]['videoTimeline']['minutesFor'],[90])

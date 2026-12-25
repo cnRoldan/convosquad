@@ -6,7 +6,7 @@ export function reviewedImport(club, rows) {
   if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(club)
     || !Array.isArray(rows) || !rows.length || rows.length>100) throw Error('Invalid import scope');
   const seen=new Set();
-  for(const {match,stage,source,provider='youtube',team,players,score,rival,round,leg,videoTimeline,clubSide} of rows){
+  for(const {match,stage,source,provider='youtube',team,players,score,rival,round,leg,videoTimeline,videoCut,clubSide} of rows){
     if (!/^\d{1,30}$/.test(match) || !['half_time','full_time'].includes(stage)
       || !['youtube','twitch'].includes(provider)
       || !(provider==='twitch'?/^\d{1,30}$/:/^[A-Za-z0-9_-]{11}$/).test(source) || !team || typeof team!=='object' || Array.isArray(team)
@@ -18,6 +18,11 @@ export function reviewedImport(club, rows) {
     if(provider==='twitch'&&Object.keys(team).length&&(!['left','right'].includes(clubSide)||
       Object.values(team).some(v=>!v||!Number.isInteger(v.second)||v.second<0||typeof v.panel!=='string')))
         throw Error('Twitch team evidence requires source time and verified club side');
+    if(videoCut!==undefined){
+      if(provider!=='twitch'||videoCut.kind!==(stage==='full_time'?'final_scoreboard':'half_time_scoreboard')||
+         ![videoCut.startSecond,videoCut.endSecond].every(n=>Number.isInteger(n)&&n>=0&&n<=21600)||
+         videoCut.startSecond>=videoCut.endSecond)throw Error('Invalid reviewed scoreboard cut');
+    }
     if(videoTimeline!==undefined){
       if(stage!=='full_time'||provider!=='twitch'||videoTimeline.kind!=='final_scoreboard'||
         !Number.isInteger(videoTimeline.sourceSecond)||videoTimeline.sourceSecond<0||videoTimeline.sourceSecond>21600||

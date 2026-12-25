@@ -71,39 +71,72 @@ def resolve(metadata, extraction):
         a,b=c.get('leftTeam'),c.get('rightTeam')
         a=norm(a) if isinstance(a,str) else ''
         b=norm(b) if isinstance(b,str) else ''
-        side='left' if a==club and b!=club else 'right' if b==club and a!=club else None
+        kind=c.get('kind')
+        scoreboard=kind in ('half_time_scoreboard','final_scoreboard')
         stage={'full_time_candidate':'full_time','half_time_candidate':'half_time'}.get(c.get('stage'))
         begin,end=c.get('startSecond'),c.get('endSecond')
-        if not side or not score or not stage or type(begin)!=int or type(end)!=int or not 0<=begin<end<=21600:
+        if not score or not stage or type(begin)!=int or type(end)!=int or not 0<=begin<end<=21600:
             pending.append({'reason':'unverified_identity_or_stage','observation':c});continue
-        rival=b if side=='left' else a
-        if side=='right':score.reverse()
+        def verified_stamps(key):
+            stamps=c.get(key,[])
+            return isinstance(stamps,list) and len({v for v in stamps if type(v)==int and begin<=v<=end})>=2
+        if scoreboard and (not verified_stamps('identitySeconds') or kind!=('final_scoreboard' if stage=='full_time' else 'half_time_scoreboard')):
+            pending.append({'reason':'unverified_scoreboard','observation':c});continue
         at=start+timedelta(seconds=begin)
         matches=[]
         for f, played, name in fixtures:
-            # At final, archived end time should be close. At break, permit a
-            # wider window; still reject two eligible matches, not closest.
+            # Final graphic uses short club abbreviations. Never infer one from
+            # the full name or identify by score alone. A trusted manifest may
+            # provide independently verified short labels for this specific match.
+            expected_club,expected_rival=club,name
+            if kind=='final_scoreboard':
+                aliases=f.get('verifiedScoreboardAliases')
+                if not isinstance(aliases,dict):continue
+                expected_club=norm(aliases.get('club','')) if isinstance(aliases.get('club'),str) else ''
+                expected_rival=norm(aliases.get('rival','')) if isinstance(aliases.get('rival'),str) else ''
+                if not expected_club or not expected_rival or expected_club==expected_rival:continue
+            if (a,b)==(expected_club,expected_rival):side='left'
+            elif (a,b)==(expected_rival,expected_club):side='right'
+            else:continue
+            oriented=score if side=='left' else list(reversed(score))
             delta=(played-at).total_seconds()
-            if name!=rival or not (-180<=delta<=(300 if stage=='full_time' else 1500)):continue
-            if stage=='full_time' and score!=f['score']:continue
-            if stage=='half_time' and any(x>y for x,y in zip(score,f['score'])):continue
-            matches.append(f)
+            if not (-180<=delta<=(300 if stage=='full_time' else 1500)):continue
+            if stage=='full_time' and oriented!=f['score']:continue
+            if stage=='half_time' and any(x>y for x,y in zip(oriented,f['score'])):continue
+            matches.append((f,side,oriented))
         if len(matches)!=1:
             pending.append({'reason':'no_unique_archive_match','observation':c});continue
+        f,side,oriented=matches[0]
         metrics=metric_rows(c.get('metrics',[]),side,begin,end)
-        if not metrics:
+        if not metrics and not scoreboard:
             pending.append({'reason':'no_consensus_metrics','observation':c});continue
-        f=matches[0]
-        resolved[(f['matchRowId'],stage)].append({'matchRowId':f['matchRowId'],'matchId':f['matchId'],'stage':stage,'sourceId':source_id,'clubSide':side,
-          'score':score,'rival':f['rival'],'metrics':metrics})
+        value={'matchRowId':f['matchRowId'],'matchId':f['matchId'],'stage':stage,'sourceId':source_id,'clubSide':side,
+          'score':oriented,'rival':f['rival'],'metrics':metrics,'kind':kind or 'team_panel'}
+        if scoreboard:
+            value['videoCut']={'kind':kind,'startSecond':begin,'endSecond':end}
+        if kind=='final_scoreboard' and verified_stamps('minuteSeconds'):
+            ml,mr=c.get('minutesLeft'),c.get('minutesRight')
+            if all(isinstance(v,list) and len(v)==n and all(type(x)==int and 0<x<=130 for x in v) for v,n in zip((ml,mr),score)):
+                value['videoTimeline']={'kind':kind,'sourceSecond':min(v for v in c['minuteSeconds'] if type(v)==int and begin<=v<=end),
+                    'minutesFor':ml if side=='left' else mr,'minutesAgainst':mr if side=='left' else ml}
+        resolved[(f['matchRowId'],stage)].append(value)
     accepted=[]
     for items in resolved.values():
-        # Different takes must never silently overwrite one another.
-        if len(items)!=1:
+        # One stats panel and one corroborating scoreboard may be merged; two
+        # independent takes of the same kind or contradictory scores require review.
+        if len(items)==1:
+            accepted.extend(items);continue
+        if (len(items)==2 and len({v['kind'] for v in items})==2
+                 and any(v['kind']=='team_panel' for v in items)
+                 and items[0]['score']==items[1]['score'] and items[0]['clubSide']==items[1]['clubSide']):
+            panel=next(v for v in items if v['kind']=='team_panel')
+            board=next(v for v in items if v['kind']!='team_panel')
+            accepted.append({**panel,**{k:board[k] for k in ('videoCut','videoTimeline') if k in board}})
+        else:
             pending.extend({'reason':'multiple_takes_same_period','observation':v} for v in items)
-        else:accepted.extend(items)
     review_rows=[{'match':r['matchId'],'stage':r['stage'],'provider':'twitch','source':metadata['videoId'],'clubSide':r['clubSide'],
-                  'team':r['metrics'],'players':[],'score':r['score'],'rival':r['rival'],'round':'partido','leg':'único'} for r in accepted]
+                  'team':r['metrics'],'players':[],'score':r['score'],'rival':r['rival'],'round':'partido','leg':'único',
+                  **{k:r[k] for k in ('videoCut','videoTimeline') if k in r}} for r in accepted]
     return {'clubId':WABI,'sourceId':source_id,'accepted':accepted,'reviewRows':review_rows,'pending':pending,
             'state':'review_ready' if accepted else 'awaiting_evidence'}
 

@@ -6,6 +6,7 @@ import csv
 import difflib
 import io
 import json
+import os
 import re
 import statistics
 import subprocess
@@ -68,8 +69,11 @@ def recognize(img: Image.Image, *args: str) -> str:
     img.save(payload, format='PNG')
     if img.getextrema()[0] == img.getextrema()[1]:
         return ''
-    result = subprocess.run(['tesseract', 'stdin', 'stdout', *args], input=payload.getvalue(),
-                            capture_output=True, timeout=12)
+    try:
+        result = subprocess.run(['tesseract', 'stdin', 'stdout', *args], input=payload.getvalue(),
+                                capture_output=True, timeout=12, env={**os.environ,'OMP_THREAD_LIMIT':'1'})
+    except subprocess.TimeoutExpired:
+        return '' # missing observation, not a false zero or failed whole video
     if result.returncode == -8: # Tesseract can fail on a glyph-free crop.
         return ''
     result.check_returncode()
@@ -262,7 +266,9 @@ def analyze_all(video: Path) -> dict:
         raise ValueError('The recording must be no more than six hours.')
     if not .99 <= (stream['width']/stream['height'])/(16/9) <= 1.01:
         raise ValueError('Pilot expects a full-width 16:9 capture, not a vertical repost.')
+    from scoreboard import read_frame, stable_scoreboards
     found = []
+    scoreboard_reads = {}
     # Read in bounded chunks with overlap, so a pause at a boundary is scanned whole.
     for offset in range(0, int(duration)+1, 150):
         with tempfile.TemporaryDirectory(prefix='convosquad-team-') as tmp:
@@ -273,6 +279,9 @@ def analyze_all(video: Path) -> dict:
                            stdout=subprocess.DEVNULL,check=True,timeout=120)
             frames = {int(p.stem): p for p in Path(tmp).glob('*.jpg')}
             with ThreadPoolExecutor(5) as pool:
+                new_frames = [(sec,path) for sec,path in sorted(frames.items()) if sec not in scoreboard_reads]
+                for (sec,_),reading in zip(new_frames,pool.map(read_frame,new_frames)):
+                    scoreboard_reads[sec]=reading
                 signatures = [r for r in pool.map(support_panel, sorted(frames.items())) if r]
                 for group in group_screen_runs(signatures):
                     start_second, clock, score = group[0]
@@ -296,7 +305,7 @@ def analyze_all(video: Path) -> dict:
                         found.append({**({'leftTeam':identity[0],'rightTeam':identity[1]} if identity else {}),'stage': stage_for_clock(clock),'gameClock':clock,'score':score,
                                       'startSecond':group[0][0],'endSecond':group[-1][0],
                                       'metrics':metrics,'disputed':disputed,'screens':sorted(by_panel)})
-    return {'schemaVersion':1,'observations':found}
+    return {'schemaVersion':1,'observations':found+stable_scoreboards(scoreboard_reads.values())}
 
 
 def analyze(video: Path) -> dict:

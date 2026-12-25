@@ -37,7 +37,7 @@ test('phase, exact archive row identity, missing and conflicting data remain gua
  assert.deepEqual(reviewedChronicleXgFacts([{...final,match_row_id:'40000000-0000-0000-0000-000000000002'}],[rowId]),[]);
  assert.deepEqual(reviewedChronicleXgFacts([final,row('full_time',[5,1])],[rowId]),[]);
  const h=reviewedChronicleXgFacts([half],[rowId])[0];assert.equal(h.input.phase,'half_time');assert.match(h.text,/al descanso/);
- for(const invalid of [resultFor('V999','{{V999}}'),resultFor('V1','Inventó 10 xG. {{V1}}'),resultFor('V1','Sin marcador'),resultFor('V1','{{V1}} y {{V2}}')])
+ for(const invalid of [resultFor('V999','{{V999}}'),resultFor('V1','Inventó 10 xG. {{V1}}'),resultFor('V1','P1 lideró este partido. {{V1}}'),resultFor('V1','Sin marcador'),resultFor('V1','{{V1}} y {{V2}}')])
   await assert.rejects(requestChronicleDraft(session,now,async()=>invalid,{useVerifiedScoringFallback:true,reviewedVideo:[final]}),e=>e.kind==='evidence');
  const old=await requestChronicleDraft(session,now,async()=>({headline:'Pase y control',observations:[{scope:'friendlyMatch',text:'P1 contribuyó en el pase.',evidenceIds:['E1']}]}),{useVerifiedScoringFallback:true,reviewedVideo:[final]});
  assert.equal(old.usedReviewedXg,undefined);

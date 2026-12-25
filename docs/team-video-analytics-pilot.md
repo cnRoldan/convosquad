@@ -329,3 +329,27 @@ punta a punta, sin pedir recortes ni minutos. No se debe presentar la
 detección de VOD como extracción automatizada. Véanse
 [Get Videos](https://dev.twitch.tv/docs/api/videos/) y
 [Video Producer](https://help.twitch.tv/s/article/video-on-demand).
+
+### Scoreboard-only recordings (local acceptance)
+
+FC 27 may show the result and minutes but not open its detailed statistical
+panels. The Spanish 16:9 adapter identifies the pause menu at 45:00 with both
+full club names and the lower-third **FINAL** graphic. It requires two distinct
+frames with identical labels, period and score. For the latter, abbreviations
+(e.g. WS) are insufficient to establish the club. The trusted per-fixture
+manifest may supply independently confirmed `verifiedScoreboardAliases:
+{club, rival}`; otherwise the observation remains pending. It is not safe to
+infer aliases from a club's name. Matching also requires the exact archived
+fixture and time interval, plus the same full-time score. Goal minutes require
+two agreeing complete reads whose per-side counts match the final score;
+otherwise the score remains useful, but minutes are omitted. No player or
+metric is manufactured.
+
+A score-only cut can coexist with a detailed statistics panel for the same
+verified fixture and phase, provided score and side agree. The typed
+collective facts in the AI draft are team-only; individual claims use
+separate verified sources. Tests include a compressed synthetic video in the
+two overlay layouts observed during the Manu replay and a de-identified
+Winter Cup xG fixture. They do not prove OCR performance on the Twitch
+original or provide automatic authorized media access. No video or screenshots
+are shipped with the code.
