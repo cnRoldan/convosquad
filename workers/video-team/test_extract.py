@@ -22,3 +22,13 @@ class TeamExtraction(TestCase):
         self.assertEqual(consensus([p])[0],[])
         self.assertEqual(consensus([q,p])[0][0]['left'],2.13)
         self.assertEqual(consensus([p,q,dict(p,second=12,right=.22)]),([],['xg']))
+
+    def test_candidate_clocks_and_disjoint_same_scores(self):
+        from extract import group_screen_runs, stage_for_clock
+        self.assertEqual(stage_for_clock('46:05'), 'half_time_candidate')
+        self.assertEqual(stage_for_clock('91:37'), 'full_time_candidate')
+        self.assertIsNone(stage_for_clock('23:20'))
+        readings = [(5,'46:05','0:0'),(6,'46:05','0:0'),
+                    (43,'46:05','0:0'),(44,'46:05','0:0'),
+                    (45,'91:37','1:0'),(46,'91:37','1:0')]
+        self.assertEqual([len(g) for g in group_screen_runs(readings)],[2,2,2])

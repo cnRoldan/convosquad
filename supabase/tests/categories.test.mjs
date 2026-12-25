@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { before, after, describe, test } from 'node:test';
 import { readFile, readdir } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
-import { createTestDatabase, asUser } from '../../scripts/database-test-utils.mjs';
+import { createTestDatabase, asUser, activateTestClub } from '../../scripts/database-test-utils.mjs';
 const admin='40000000-0000-4000-8000-000000000001', member='40000000-0000-4000-8000-000000000002', outsider='40000000-0000-4000-8000-000000000003';
 let db, club, other, first, second, linked, trial;
 const query=(user,sql,params=[])=>asUser(db,user,t=>t.query(sql,params));
@@ -129,6 +129,7 @@ describe('Categorías, pruebas y ayudas',{concurrency:false},()=>{
  });
  test('el borrado de un club por el propietario mantiene las cascadas sin bloquear ayudas cerradas',async()=>{
   const temp=await row(admin,"select * from public.create_club('Cascade Club')");
+  await activateTestClub(db,temp.id);
   const call=await row(admin,"select * from public.create_call_up($1,'2028-01-01T21:00:00Z','open')",[temp.id]);
   await query(admin,"insert into public.call_up_aids(club_id,call_up_id,body) values ($1,$2,'Temporary')",[temp.id,call.id]);
   await query(admin,"select * from public.update_call_up($1,'2028-01-01T21:00:00Z','closed')",[call.id]);

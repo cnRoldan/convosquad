@@ -23,3 +23,15 @@ export async function asUser(database, userId, action, role = 'authenticated') {
     return action(transaction);
   });
 }
+
+// Fixtures that exercise club features (rather than the checkout/trial rules)
+// opt into the entitlement explicitly. This writes only to the disposable test DB.
+export async function activateTestClub(database, clubId, { premium = false } = {}) {
+  await database.query(
+    `insert into public.club_feature_entitlements(club_id,club_activated_at,lineup_premium_until)
+     values ($1,clock_timestamp(),case when $2::boolean then 'infinity'::timestamptz else null end)
+     on conflict(club_id) do update set club_activated_at=coalesce(club_feature_entitlements.club_activated_at,excluded.club_activated_at),
+       lineup_premium_until=case when $2::boolean then 'infinity'::timestamptz else club_feature_entitlements.lineup_premium_until end`,
+    [clubId,premium],
+  );
+}

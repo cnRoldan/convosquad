@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { before, after, test } from 'node:test';
-import { createTestDatabase, asUser } from '../../scripts/database-test-utils.mjs';
+import { createTestDatabase, asUser, activateTestClub } from '../../scripts/database-test-utils.mjs';
 const [admin,member,other] = [1,2,3].map(n=>`74000000-0000-4000-8000-${String(n).padStart(12,'0')}`);
 const phone='+34600000000';
 let db, club, foreign, call, trial, aid;
@@ -69,6 +69,7 @@ test('eliminar ayuda elimina su teléfono; cerradas e históricas no admiten cam
 
 test('retirar de plantilla conserva fotografía y teléfono histórico y excluye nuevas convocatorias', async () => {
   const ownClub = await row(admin, "select * from public.create_club('Retirada segura')");
+  await activateTestClub(db,ownClub.id);
   const existing = await row(admin, "select * from public.create_call_up($1,'2038-01-01T20:00:00Z','open')", [ownClub.id]);
   const snapshot = await row(admin, 'select * from public.add_call_up_trial_with_contact($1,$2,$3)', [existing.id, 'Prueba que se retira', phone]);
   const contact = await row(admin, 'select * from public.call_up_contacts where trial_id=$1', [snapshot.id]);

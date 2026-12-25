@@ -146,13 +146,13 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
       if(current && !pendingWrite.current) {leaseRef.current=null;setLease(null);void releaseLineupWorkspace(current).catch(()=>undefined);}
     };
   }, []));
-  function change(next: Lineup, remember = true) {
+  const change = useCallback((next: Lineup, remember = true) => {
     lastEdit.current=Date.now();
     refreshVersion.current++;
     if (remember && document) setHistory(current => [...current, document].slice(-historyLimit));
     setDocument(next);
     setDirty(true);
-  }
+  }, [document, setDirty]);
   function beginDrag() {
     if (document) setHistory(current => [...current, document].slice(-historyLimit));
   }
@@ -194,12 +194,12 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
     baseline.current=next; baselineInstructions.current=notes;
     setDocument(next); setInstructions(notes); setDirty(false); setAutoAdjusted(Boolean(savedDraft && next!==raw));
     setHistory([]); setLayoutChanged(false); setSelectedPreset(presetFor(next,data.preference));
-  },[]);
+  },[setDirty]);
   const readWorkspace=useCallback(()=>Promise.all([loadLineup(clubId,callId,captain),readLineupWorkspace(callId)]),[clubId,callId,captain]);
   const syncData=useCallback((data:Awaited<ReturnType<typeof loadLineup>>)=>{
     setActive(data.active); setCandidates(data.candidates); setIncidents(data.incidents); setPreference(data.preference);
     setPlayerColor(data.playerColor); setJerseyColor(data.jerseyColor); setGoalkeeperColor(data.goalkeeperColor); setPositionLocked(data.positionLocked);
-  },[]);
+  },[setIncidents]);
 
   const reload=useCallback(async()=>{
     refreshVersion.current++;
@@ -247,7 +247,7 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
       }
       if(!chosen?.editorName) setLocked(false);
     }).catch(()=>undefined);
-  },[focused,busy,saving,dragging,adding,slot,benchPlayer,confirmPublish,document,shared,instructions,readWorkspace,applyRemote,applyDocument,syncData,setEditing]);
+  },[focused,busy,saving,dragging,adding,slot,benchPlayer,confirmPublish,document,shared,instructions,readWorkspace,applyRemote,applyDocument,syncData,setEditing,setDirty]);
   useLayoutEffect(()=>()=>{refreshVersion.current++;},[refreshInBackground]);
   useCallUpSync(`lineup:${session?.user.id}:${clubId}:${callId}`,clubId,captain && focused && Boolean(document),refreshInBackground);
   useEffect(()=>{
@@ -258,7 +258,7 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
 
   const loseLease=useCallback(()=>{
     setEditing(null); setLocked(true); setConfirmPublish(false); setInstructionTarget(null); setSlot(null); setAdding(false); setBenchPlayer(null);
-  },[setEditing]);
+  },[setEditing,setConfirmPublish,setBenchPlayer]);
   useEffect(()=>{
     if(!focused || !lease) return;
     const timer=setInterval(()=>{
@@ -318,7 +318,7 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
     }).finally(()=>{pendingWrite.current=null;if(mounted.current)setSaving(false);});
     pendingWrite.current=op;
     return op;
-  },[callId,applyRemote,loseLease]);
+  },[callId,applyRemote,loseLease,setDirty]);
   useEffect(()=>{
     if(!dirty || !lease || saveError || saving || dragging || busy) return;
     const timer=setTimeout(()=>void persist(),220);

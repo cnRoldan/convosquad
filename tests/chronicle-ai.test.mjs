@@ -526,3 +526,34 @@ test('the writer gets only bounded canonical team figures before drafting an art
   assert.equal(calls,1);
   assert.equal(result.draft.observations.length,7);
 });
+
+test('worker can recover the observed unsupported shots-on-target failure without reinterpreting model claims', async () => {
+  const fixture = {...session,current:[{
+    ...current,displayName:'Dani',goals:null,passesMade:12,passesAttempted:17,shots:4,
+  }]};
+  let calls=0;
+  const rejected=async()=>{
+    calls++;
+    return {headline:'Titular no reutilizado',observations:[
+      {scope:'leagueMatch',text:'P1 realizó 999 tiros a puerta.',evidenceIds:['E1']},
+    ]};
+  };
+  const report=await requestChronicleDraft(fixture,due,rejected,{
+    useVerifiedScoringFallback:true,useVerifiedUnsupportedShotsFallback:true,
+  });
+  assert.equal(calls,1);
+  assert.equal(report.state,'draft');
+  assert.equal(report.usedVerifiedFallback,true);
+  assert.equal(report.unsupportedShotsRecovered,true);
+  assert.equal(report.draft.headline,'Datos verificados de la convocatoria');
+  assert.match(report.draft.observations[0].text,/Dani: 12 de 17 pases completados/);
+  assert.doesNotMatch(JSON.stringify(report.draft),/999|tiros a puerta|no reutilizado/);
+  await assert.rejects(requestChronicleDraft(fixture,due,rejected,{useVerifiedScoringFallback:true}),e=>e.prose?.rule==='shots_on_target');
+  // Other model errors and unavailable provider remain governed by their own
+  // explicit policy; nothing disables existing shape/evidence validation.
+  await assert.rejects(requestChronicleDraft(fixture,due,async()=>({
+    headline:'Lectura',observations:[{scope:'leagueMatch',text:'P1 acertó sus pases.',evidenceIds:['E99']}],
+  }),{useVerifiedScoringFallback:true,useVerifiedUnsupportedShotsFallback:true}),e=>e.kind==='evidence');
+  await assert.rejects(requestChronicleDraft(fixture,due,async()=>{throw new Error('provider');},
+    {useVerifiedScoringFallback:true,useVerifiedUnsupportedShotsFallback:true}),/provider/);
+});

@@ -43,7 +43,7 @@ test('cero cuenta en la media y No convocado queda fuera; filtros de semana/mes 
  assert.equal(Number(performance.average_score),5);assert.equal(performance.rated_matches,2);assert.equal(performance.not_selected_matches,1);
  assert.equal(Number((await row(captain,"select * from public.get_player_performance($1,'7d')",[club.id])).average_score),0);
  const history=(await query(admin,'select * from public.get_player_rating_history($1,$2)',[club.id,performance.player_id])).rows;
- assert.equal(history.length,3);assert.equal(history[0].score,0);assert.equal(history[2].not_selected,true);
+ assert.equal(history.length,3);assert.notEqual(history[0].score,null);assert.equal(Number(history[0].score),0);assert.equal(history[2].not_selected,true);
  await assert.rejects(query(admin,"select * from public.get_player_performance($1,'all')",[club.id]),e=>e.code==='22023');
 });
 test('solo la última finalizada dentro de 24 horas admite notas, incluso por RPC directa',async()=>{
@@ -55,16 +55,25 @@ test('solo la última finalizada dentro de 24 horas admite notas, incluso por RP
 test('lotes inválidos son atómicos y dos capitanes no se sobrescriben cambios silenciosamente',async()=>{
  const previous=await row(admin,'select * from public.player_ratings where call_up_player_id=$1',[entries[0][0].id]);
  await assert.rejects(save(admin,calls[0].id,[rating(entries[0][0].id,8,previous.updated_at),rating(entries[0][1].id,11)]),e=>e.code==='22023');
- assert.equal((await row(admin,'select * from public.player_ratings where call_up_player_id=$1',[entries[0][0].id])).score,0);
+ const unchanged=await row(admin,'select * from public.player_ratings where call_up_player_id=$1',[entries[0][0].id]);
+ assert.notEqual(unchanged.score,null);assert.equal(Number(unchanged.score),0);
  await save(captain,calls[0].id,[rating(entries[0][0].id,9,previous.updated_at)]);
  await assert.rejects(save(admin,calls[0].id,[rating(entries[0][0].id,3,previous.updated_at)]),e=>e.code==='40001');
- const current=await row(admin,'select * from public.player_ratings where call_up_player_id=$1',[entries[0][0].id]);assert.equal(current.score,9);assert.equal(current.rated_by,captain);
+ const current=await row(admin,'select * from public.player_ratings where call_up_player_id=$1',[entries[0][0].id]);assert.notEqual(current.score,null);assert.equal(Number(current.score),4.5);
+ const adminVote=(await query(admin,'select * from public.read_my_player_ratings($1)',[calls[0].id])).rows.find(r=>r.call_up_player_id===entries[0][0].id);
+ const captainVote=(await query(captain,'select * from public.read_my_player_ratings($1)',[calls[0].id])).rows.find(r=>r.call_up_player_id===entries[0][0].id);
+ assert.equal(adminVote.rated_by,admin);assert.notEqual(adminVote.score,null);assert.equal(Number(adminVote.score),0);
+ assert.equal(captainVote.rated_by,captain);assert.notEqual(captainVote.score,null);assert.equal(Number(captainVote.score),9);
  await assert.rejects(save(admin,calls[0].id,[rating(entries[0][1].id,8),rating(entries[0][1].id,9)]),e=>e.code==='22023');
  assert.equal((await query(admin,'select * from public.player_ratings where call_up_player_id=$1',[entries[0][1].id])).rows.length,0);
 });
 test('se pueden quitar notas y los registros vencidos se ocultan y purgan sin borrar convocatorias',async()=>{
  const record=await row(admin,'select * from public.player_ratings where call_up_player_id=$1',[entries[0][0].id]);
  await save(admin,calls[0].id,[{entry_id:record.call_up_player_id,clear:true,expected_updated_at:record.updated_at}]);
+ const remaining=await row(admin,'select * from public.player_ratings where call_up_player_id=$1',[record.call_up_player_id]);
+ assert.notEqual(remaining.score,null);assert.equal(Number(remaining.score),9);
+ assert.equal((await query(admin,'select * from public.read_my_player_ratings($1)',[calls[0].id])).rows.length,0);
+ await save(captain,calls[0].id,[{entry_id:record.call_up_player_id,clear:true,expected_updated_at:remaining.updated_at}]);
  assert.equal((await query(admin,'select * from public.player_ratings where call_up_player_id=$1',[record.call_up_player_id])).rows.length,0);
  await db.query("insert into public.player_ratings(call_up_player_id,club_id,call_up_id,player_id,player_name,score) values($1,$2,$3,$4,'Old player',7)",[entries[3][0].id,club.id,calls[3].id,entries[3][0].source_player_id]);
  assert.equal((await query(admin,'select * from public.player_ratings where call_up_id=$1',[calls[3].id])).rows.length,0);

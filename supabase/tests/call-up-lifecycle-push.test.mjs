@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { before, after, test } from 'node:test';
-import { createTestDatabase, asUser } from '../../scripts/database-test-utils.mjs';
+import { createTestDatabase, asUser, activateTestClub } from '../../scripts/database-test-utils.mjs';
 const [owner,player,unlinked,foreign]=Array.from({length:4},(_,i)=>`a0000000-0000-4000-8000-${String(i+1).padStart(12,'0')}`);
 let db;
 const query=(user,sql,args=[])=>asUser(db,user,tx=>tx.query(sql,args));
@@ -17,6 +17,7 @@ before(async()=>{
 after(async()=>{await db?.close();});
 async function setup(status='open'){
   const club=await row(owner,'select * from public.create_club($1,null,$2)',[`Lifecycle_${randomUUID().slice(0,8)}`,'Europe/Madrid']);
+  await activateTestClub(db,club.id);
   for(const user of [player,unlinked])await db.query('insert into public.club_members(club_id,user_id) values($1,$2)',[club.id,user]);
   const p=await row(owner,"insert into public.players(club_id,ea_id,category) values($1,'Linked_Player','midfielders') returning *",[club.id]);
   await query(owner,'select public.link_player_account($1,$2)',[p.id,player]);
@@ -31,7 +32,7 @@ test('publicar genera un único evento transaccional para fichas elegibles con d
   const {call}=await setup();const published=await events(call.id,'published');
   assert.equal(published.length,1);
   const deliveries=(await server('select * from public.claim_push_deliveries($1)',[published[0].id])).rows;
-  assert.deepEqual(new Set(deliveries.map(d=>d.user_id)),new Set([owner,player]));
+  assert.deepEqual(new Set(deliveries.map(d=>d.user_id)),new Set([player]));
   assert.equal(deliveries.find(d=>d.user_id===player).can_vote,true);
   assert.ok(deliveries.every(d=>d.can_vote));
   assert.equal((await server('select * from public.claim_push_deliveries($1)',[published[0].id])).rows.length,0);
@@ -47,7 +48,7 @@ test('cancelar avisa a fichas elegibles con avisos de votos desactivados, sin re
   await update(call,'cancelled');await update(call,'cancelled');
   const cancelled=await events(call.id,'cancelled');assert.equal(cancelled.length,1);
   const deliveries=(await server('select * from public.claim_push_deliveries($1)',[cancelled[0].id])).rows;
-  assert.deepEqual(new Set(deliveries.map(d=>d.user_id)),new Set([owner,player]));
+  assert.deepEqual(new Set(deliveries.map(d=>d.user_id)),new Set([player]));
   assert.ok(deliveries.every(d=>!d.can_vote));
   const published=await events(call.id,'published');assert.equal((await server('select * from public.claim_push_deliveries($1)',[published[0].id])).rows.length,0);
 });
@@ -57,7 +58,7 @@ test('reanudar crea una nueva publicación y descarta cancelaciones/publicacione
   const current=published.find(e=>e.call_status_version===3),stale=published.find(e=>e.call_status_version===1);
   assert.equal((await server('select * from public.claim_push_deliveries($1)',[stale.id])).rows.length,0);
   assert.equal((await server('select * from public.claim_push_deliveries($1)',[(await events(call.id,'cancelled'))[0].id])).rows.length,0);
-  assert.equal((await server('select * from public.claim_push_deliveries($1)',[current.id])).rows.length,2);
+  assert.equal((await server('select * from public.claim_push_deliveries($1)',[current.id])).rows.length,1);
 });
 test('RLS, tokens rotados y membresías retiradas se revalidan antes de enviar cancelaciones',async()=>{
   const {club,call}=await setup();
@@ -66,7 +67,7 @@ test('RLS, tokens rotados y membresías retiradas se revalidan antes de enviar c
   await query(player,"select public.register_push_device($1,'ExpoPushToken[Lifecycle_rotated]','android')",['a1000000-0000-4000-8000-000000000001']);
   await db.query('update public.club_members set is_active=false where club_id=$1 and user_id=$2',[club.id,unlinked]);
   const deliveries=(await server('select * from public.claim_push_deliveries($1)',[(await events(call.id,'cancelled'))[0].id])).rows;
-  assert.deepEqual(deliveries.map(d=>d.user_id),[owner]);
+  assert.deepEqual(deliveries.map(d=>d.user_id),[]);
   await assert.rejects(query(player,'select * from public.push_events'),{code:'42501'});
 });
 test('si falla la creación se revierte también el aviso y la cancelación no borra respuestas históricas',async()=>{
