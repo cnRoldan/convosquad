@@ -54,6 +54,7 @@ export function analystEvidence(scope:AnalystScope, reviewed:unknown, archive:un
   const add=(value:string,source:Source,kind:Evidence['kind']='measured')=>{if(value)evidence.push({id:'E'+(evidence.length+1),kind,value,source});};
   const ids=new Set(scope.matchIds), names=new Set(scope.names.map(n=>n.toLowerCase()));
   const selected=new Set<string>(), duplicate=new Set<string>();
+  const individualCovered=new Set<string>(), collectiveCovered=new Set<string>();
   const phase=scope.phase==='half'?'half_time':'full_time';
   for(const entry of array(reviewed)) {
     const row=object(entry);
@@ -70,16 +71,24 @@ export function analystEvidence(scope:AnalystScope, reviewed:unknown, archive:un
     const source={label,...(url?{url}:{})};
     const pair=array(e.score).map(number);
     if(pair.length===2&&pair.every(x=>x!==undefined))add(label+': marcador '+pair.join('–'),source);
+    const timeline=object(e.videoTimeline);
+    if(scope.phase==='final'&&timeline.kind==='final_scoreboard'&&pair.length===2&&Number.isInteger(timeline.sourceSecond)){
+      const minutes=(value:unknown,count:number|undefined)=>Array.isArray(value)&&value.length===count&&value.every(n=>Number.isInteger(n)&&n>0&&n<=130)?value as number[]:null;
+      const a=minutes(timeline.minutesFor,pair[0]),b=minutes(timeline.minutesAgainst,pair[1]);
+      if(a?.length||b?.length)add(label+': '+[a?.length?'minutos de los tantos del equipo: '+a.join(', '):'',b?.length?'minutos de los tantos rivales: '+b.join(', '):''].filter(Boolean).join('; '),source);
+    }
     const team=object(e.team), collective:string[]=[];
     for(const [key,name] of Object.entries(teamLabels)){
       const pair=object(team[key]), a=number(pair.team), b=number(pair.opponent??pair.rival);
       if(a!==undefined||b!==undefined)collective.push(name+': equipo '+(a===undefined?'sin dato':format(a))+' / rival '+(b===undefined?'sin dato':format(b)));
     }
+    if(collective.length)collectiveCovered.add(row.id);
     for(let i=0;i<collective.length;i+=7)add(label+': '+collective.slice(i,i+7).join('; '),source);
     for(const entry of array(e.players)){
       const p=object(entry), player=plain(p.player,120);
       if(!player||(names.size&&!names.has(player.toLowerCase())))continue;
       const stats={...object(p.basic),...object(p.advanced)};
+      if(Object.keys(stats).some(k=>number(stats[k])!==undefined))individualCovered.add(row.id);
       const position=plain(p.position??p.posicion,40);
       for(const group of groups){
         const facts=group.flatMap(key=>{const n=number(stats[key]);return n===undefined?[]:[labels[key]+': '+format(n)];});
@@ -96,9 +105,9 @@ export function analystEvidence(scope:AnalystScope, reviewed:unknown, archive:un
     const row=object(raw);if(typeof row.id!=='string'||!ids.has(row.id)||archiveDup.has(row.id))continue;
     const label='Archivo EA · '+plain(row.type)+' · '+plain(row.rival)+' · '+plain(row.at)+' · Final';
     const source={label};
-    if(scope.phase==='final'&&!selected.has(row.id)){
+    if(scope.phase==='final'&&!individualCovered.has(row.id)&&!duplicate.has(row.id)){
       const pair=array(row.score).map(number);
-      if(pair.length===2&&pair.every(x=>x!==undefined))add(label+': marcador '+pair.join('–'),source);
+      if(!selected.has(row.id)&&pair.length===2&&pair.every(x=>x!==undefined))add(label+': marcador '+pair.join('–'),source);
       for(const entry of array(row.players)){
         const p=object(entry), player=plain(p.name,120);if(!player||(names.size&&!names.has(player.toLowerCase())))continue;
         const stats=object(p.stats);
@@ -106,7 +115,7 @@ export function analystEvidence(scope:AnalystScope, reviewed:unknown, archive:un
         if(facts.length)add(label+' · '+player+': '+facts.join('; '),source);
       }
     }
-    if(!selected.has(row.id)){
+    if(!collectiveCovered.has(row.id)&&!duplicate.has(row.id)){
       for(const entry of array(row.teamVideo)){
         const cut=object(entry);if(cut.stage!==phase)continue;
         const screenLabel='Vídeo revisado · '+plain(row.type)+' · '+plain(row.rival)+' · '+plain(row.at)+' · '+(scope.phase==='half'?'Descanso':'Final');

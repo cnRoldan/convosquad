@@ -74,3 +74,14 @@ test('a separately verified qualitative alternate can replace a rejected numeric
  assert.doesNotMatch(ans.text,/9–0/);
  assert.throws(()=>renderAnalystReply({paragraphs:[{text:'9–0',alternateText:'8–0',refs:['E1']}]},evidence),/unsupported_number/);
 });
+test('a Twitch scoreboard does not replace basic EA player statistics or team OCR',()=>{
+ const scope=parseAnalystRequest(input).scope;
+ const scoreOnly={...row,provider:'twitch',video_id:'2967106959',evidence:{score:[2,0],rival:'TEN',team:{},players:[],
+  videoTimeline:{kind:'final_scoreboard',sourceSecond:20,minutesFor:[54,87],minutesAgainst:[]}}};
+ const archived={id:'123',at:row.at,type:'friendlyMatch',rival:'TEN',score:[2,0],
+   players:[{name:'Manu',stats:{goles:1,asistencias:2}}],teamVideo:[{stage:'full_time',metrics:{xg:{team:3.94,opponent:.68}}}]};
+ const facts=analystEvidence(scope,[scoreOnly],{},[],[archived]).evidence;
+ assert.match(facts.map(f=>f.value).join(' '),/54, 87/);
+ assert.match(facts.map(f=>f.value).join(' '),/Manu.*asistencias: 2/);
+ assert.match(facts.map(f=>f.value).join(' '),/xG: equipo 3,94/);
+});

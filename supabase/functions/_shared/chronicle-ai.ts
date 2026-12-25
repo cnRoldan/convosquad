@@ -1,4 +1,5 @@
 import type { chronicleOpponentEvidence } from './chronicle-opponents.ts';
+import { reviewedChronicleFacts, type ReviewedVideoFact } from './chronicle-reviewed-video.ts';
 
 // Inputs are assembled on the server from the canonical EA archive and a saved
 // review. Do not populate them from the client, the planned XI, or RSVP votes.
@@ -198,12 +199,12 @@ export const chronicleEditorBrief = [
 
 const rivalBrief = '\nSi existe opponentContext, interpreta la dificultad solo en los amistosos cubiertos. Una división inferior tiene un número mayor; solo compares escalones de la misma competición y temporada. Un ELO del tracker es otro indicador, no una probabilidad ni una causa. No escribas nombres, divisiones, marcadores ni cifras de ELO en prosa; el servidor añade esos hechos. Sin cobertura suficiente no generalices.';
 
-type ChronicleRequest = { opponentContext?: ReturnType<typeof chronicleOpponentEvidence>; editorBrief: string; evidence: Evidence[]; editorialNotes?: string; teamProgress?: {scope: Sample['scope']; current: ScoreLine; previous: ScoreLine | null} };
+type ChronicleRequest = { reviewedVideoFacts?: ReviewedVideoFact['input'][]; opponentContext?: ReturnType<typeof chronicleOpponentEvidence>; editorBrief: string; evidence: Evidence[]; editorialNotes?: string; teamProgress?: {scope: Sample['scope']; current: ScoreLine; previous: ScoreLine | null} };
 type Metric = 'passing' | 'tackling';
 type Observation = { scope: Evidence['scope']; text: string; alternateText?: string | null; evidenceIds: string[]; goalEvidenceId?: string | null;
-  historyRef?: string | null; currentRef?: string | null; comparisonMetric?: Metric | null };
+  historyRef?: string | null; currentRef?: string | null; comparisonMetric?: Metric | null; videoEvidenceId?:string|null };
 type HistoricalComparison = { historical: Evidence; current: Evidence; metric: Metric };
-type CheckedObservation = Observation & { goalFact?: { player: string; total: number }; comparison?: HistoricalComparison };
+type CheckedObservation = Observation & { videoFact?:ReviewedVideoFact; goalFact?: { player: string; total: number }; comparison?: HistoricalComparison };
 type ChronicleDraft = { headline: string; alternateHeadline?: string | null; observations: Observation[] };
 
 // The prose is interpretive, not a second source for scope or goal totals. This
@@ -240,10 +241,11 @@ const scopePrefix = {
   playoffMatch: /^\s*playoffs\s+ea\s*:\s*/iu,
 } as const;
 
-function checkDraft(input: unknown, evidence: Evidence[]): { headline: string; observations: CheckedObservation[]; attributionRecovered: boolean; scoringRecovered: boolean } {
+function checkDraft(input: unknown, evidence: Evidence[],videoFacts:ReviewedVideoFact[]=[]): { headline: string; observations: CheckedObservation[]; attributionRecovered: boolean; scoringRecovered: boolean } {
   if (!input || typeof input !== 'object') throw new ChronicleValidationError('shape');
   const { headline: proposedHeadline, alternateHeadline, observations } = input as Partial<ChronicleDraft>;
   const evidenceById = new Map(evidence.map(x => [x.id, x]));
+  const videoById = new Map(videoFacts.map(x=>[x.input.id,x]));
   const mentionsAreCited = (text: string, players: Set<string>) =>
     [...text.matchAll(/\bP[1-9]\d*\b/gi)].every(([alias]) => players.has(alias.toUpperCase()));
   const readable = (x: unknown, max: number): x is string =>
@@ -265,12 +267,14 @@ function checkDraft(input: unknown, evidence: Evidence[]): { headline: string; o
     }
   };
   let headline = proseOrAlternative(proposedHeadline, alternateHeadline, 'headline', 140);
+  if(/[{}]/.test(headline))throw new ChronicleValidationError('evidence');
   let attributionDropped = 0;
   let scoringDropped = 0;
   let scoringError: ChronicleValidationError | undefined;
   let attributionRecovered = false;
   const citedPlayers = new Set<string>();
   const checked: CheckedObservation[] = [];
+  const citedVideo=new Set<string>();
   for (const row of observations) {
     if (!row || !Object.hasOwn(chronicleScopeLabels, row.scope) || !readable(row.text, 650) || !Array.isArray(row.evidenceIds) || !row.evidenceIds.length || row.evidenceIds.length > 8) {
       throw new ChronicleValidationError('shape');
@@ -332,8 +336,16 @@ function checkDraft(input: unknown, evidence: Evidence[]): { headline: string; o
       text = alternative;
       attributionRecovered = true;
     }
+    let videoFact:ReviewedVideoFact|undefined;
+    if(row.videoEvidenceId!=null){
+      videoFact=videoById.get(row.videoEvidenceId);
+      const token='{{'+row.videoEvidenceId+'}}';
+      if(!videoFact||citedVideo.has(row.videoEvidenceId)||row.scope!=='friendlyMatch'||text.split(token).length!==2
+        ||/[{}\d]/.test(text.replace(token,'').replace(/\bP[1-9]\d*\b/gi,'')))throw new ChronicleValidationError('evidence');
+      citedVideo.add(row.videoEvidenceId);
+    }else if(/[{}]/.test(text))throw new ChronicleValidationError('evidence');
     for (const player of rowPlayers) citedPlayers.add(player);
-    checked.push({scope:row.scope, text:text.trim(), evidenceIds:[...evidenceIds], ...(goalFact ? {goalFact} : {}), ...(comparison ? {comparison} : {})});
+    checked.push({scope:row.scope, text:text.trim(), evidenceIds:[...evidenceIds], ...(videoFact?{videoFact}:{}), ...(goalFact ? {goalFact} : {}), ...(comparison ? {comparison} : {})});
   }
   const hasFriendlyEvidence = evidence.some(row => row.scope === 'friendlyMatch' && !row.historicalOnly);
   const canSalvage = checked.length >= 2 && (!hasFriendlyEvidence || checked.some(row => row.scope === 'friendlyMatch'));
@@ -410,18 +422,20 @@ export async function requestChronicleDraft(
   session: Session,
   now: number,
   writeWithModel: (input: ChronicleRequest) => Promise<unknown>,
-  options?: { useVerifiedScoringFallback: boolean; useVerifiedUnsupportedShotsFallback?: boolean; teamProgress?: unknown; opponentContext?: ReturnType<typeof chronicleOpponentEvidence> },
+  options?: { useVerifiedScoringFallback: boolean; useVerifiedUnsupportedShotsFallback?: boolean; useVerifiedVideoFallback?:boolean; reviewedVideo?:unknown; teamProgress?: unknown; opponentContext?: ReturnType<typeof chronicleOpponentEvidence> },
 ) {
   const prepared = prepareChronicle(session, now);
   if (prepared.state !== 'ready') return prepared;
   const editorialNotes = typeof session.editorialNotes === 'string' ? session.editorialNotes.replace(/[\p{Cc}\p{Cf}]/gu,' ').trim().slice(0,600) : undefined;
   const teamProgress = readTeamProgress(options?.teamProgress);
-  const response = await writeWithModel({ ...(teamProgress ? { teamProgress } : {}), editorBrief: chronicleEditorBrief + (options?.opponentContext ? rivalBrief : ''), ...(options?.opponentContext ? {opponentContext:options.opponentContext} : {}), evidence: prepared.evidence, ...(editorialNotes === undefined ? {} : {editorialNotes}) });
+  const videoFacts=reviewedChronicleFacts(options?.reviewedVideo,session.current.filter(x=>valid(x)&&x.callId===session.callId&&x.scope==='friendlyMatch').map(x=>x.matchId));
+  const videoBrief=videoFacts.length?'\nLas reviewedVideoFacts son estadísticas colectivas y secuencias de marcador verificadas por partido M y tramo, no por toda la convocatoria. Selecciona las que expliquen el partido y el resultado; los datos de descanso no son finales. No infieras la intención de los jugadores, autor de un tanto ni la causa táctica de un cambio de marcador. Escribe una lectura cualitativa; usa videoEvidenceId con el identificador V y coloca literalmente {{V1}} (o el identificador elegido) una sola vez en el texto. El servidor sustituye el marcador por el rival, tramo y valores reales. No escribas otros números en ese párrafo, no confundas xG con goles reales, no mezcles el descanso y el final ni deduzcas un resultado o una tendencia. Conserva las referencias E compatibles y scope friendlyMatch.':'';
+  const response = await writeWithModel({ ...(teamProgress ? { teamProgress } : {}), editorBrief: chronicleEditorBrief + (options?.opponentContext ? rivalBrief : '')+videoBrief, ...(videoFacts.length?{reviewedVideoFacts:videoFacts.map(x=>x.input)}:{}), ...(options?.opponentContext ? {opponentContext:options.opponentContext} : {}), evidence: prepared.evidence, ...(editorialNotes === undefined ? {} : {editorialNotes}) });
   let draft: ReturnType<typeof checkDraft>;
   let usedVerifiedFallback = false;
   let unsupportedShotsRecovered = false;
   try {
-    draft = checkDraft(response, prepared.evidence);
+    draft = checkDraft(response, prepared.evidence,videoFacts);
   } catch (error) {
     const recoverableScoring = error instanceof ChronicleValidationError &&
       error.prose?.area === 'observation' && error.prose.rule === 'scoring';
@@ -432,7 +446,8 @@ export async function requestChronicleDraft(
     // may explicitly choose the independently rebuilt, validated EA fallback.
     const recoverableShots = options?.useVerifiedUnsupportedShotsFallback === true
       && error instanceof ChronicleValidationError && error.prose?.rule === 'shots_on_target';
-    if (!recoverableShots && (!options?.useVerifiedScoringFallback || (!recoverableScoring && !recoverableContext))) throw error;
+    const recoverableVideo = options?.useVerifiedVideoFallback===true && videoFacts.length>0 && error instanceof ChronicleValidationError && error.kind==='evidence';
+    if (!recoverableShots && !recoverableVideo && (!options?.useVerifiedScoringFallback || (!recoverableScoring && !recoverableContext))) throw error;
     draft = checkDraft(verifiedScoringFallback(prepared.evidence), prepared.evidence);
     usedVerifiedFallback = true;
     unsupportedShotsRecovered = recoverableShots;
@@ -456,10 +471,12 @@ export async function requestChronicleDraft(
     return facts+` Mi lectura: me quedo con ${favorite} ${task}, no como mejor jugador en general. ${limit}`;
 
   };
-  return { state: 'draft', jobKey: prepared.jobKey, ...(draft.attributionRecovered ? { attributionRecovered: true } : {}), ...(draft.scoringRecovered ? { scoringRecovered: true } : {}), ...(usedVerifiedFallback ? { usedVerifiedFallback: true } : {}), ...(unsupportedShotsRecovered ? {unsupportedShotsRecovered:true} : {}), draft: {
+  const usedReviewedFacts=[...new Set(draft.observations.flatMap(x=>x.videoFact?[x.videoFact.sourceKey]:[]))];
+  const usedReviewedXg=[...new Set(draft.observations.flatMap(x=>x.videoFact?.input.metric==='xg'?[x.videoFact.sourceKey]:[]))];
+  return { state: 'draft', jobKey: prepared.jobKey, ...(usedReviewedXg.length?{usedReviewedXg}:{}), ...(usedReviewedFacts.length?{usedReviewedFacts}:{}), ...(draft.attributionRecovered ? { attributionRecovered: true } : {}), ...(draft.scoringRecovered ? { scoringRecovered: true } : {}), ...(usedVerifiedFallback ? { usedVerifiedFallback: true } : {}), ...(unsupportedShotsRecovered ? {unsupportedShotsRecovered:true} : {}), draft: {
     headline: names(draft.headline),
-    observations: draft.observations.map(({scope, text, evidenceIds, goalFact, comparison}) => ({
-      text: `${chronicleScopeLabels[scope]}: ${names(text)}${goalFact
+    observations: draft.observations.map(({scope, text, evidenceIds, goalFact, comparison,videoFact}) => ({
+      text: `${chronicleScopeLabels[scope]}: ${videoFact?names(text).replace('{{'+videoFact.input.id+'}}',()=>videoFact.text):names(text)}${goalFact
         ? ` (${prepared.displayNames.get(goalFact.player) ?? goalFact.player}: ${goalFact.total} ${goalFact.total === 1 ? 'gol registrado' : 'goles registrados'}.)`
         : ''}${comparison ? renderComparison(comparison) : ''}`,
       evidenceIds,

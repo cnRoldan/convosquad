@@ -12,7 +12,7 @@ with target as materialized (
     and c.club_id='48cd1cb9-52e7-4486-aa75-15479d2c407f'::uuid
     and c.status in ('open','closed') and private.has_club_premium(c.club_id)
 ), fixtures as (
-  select m.id,m.match_id,m.played_at,
+  select m.id,m.match_id,m.played_at, o.data->'details'->>'name' as rival,
     private.ea_stat_number(coalesce(m.payload->'clubs'->m.ea_club_id->>'score',m.payload->'clubs'->m.ea_club_id->>'goals')) as gf,
     private.ea_stat_number(coalesce(o.data->>'score',o.data->>'goals')) as ga
   from target t join private.ea_countable_matches m on m.id=any(t.ids) and m.club_id=t.club_id
@@ -23,7 +23,7 @@ with target as materialized (
   ) o
   where m.match_type='friendlyMatch' and m.payload->'clubs' ? m.ea_club_id
 ), rows as (
-  select f.match_id id,f.played_at at,v.stage,v.catalog_version,v.evidence,
+  select f.match_id id,f.id match_row_id,f.played_at at,v.stage,v.catalog_version,v.evidence,
     count(*) over (partition by f.id,v.stage) as source_count
   from fixtures f join private.reviewed_match_video_stats v on v.match_row_id=f.id
   where v.catalog_version=1
@@ -36,7 +36,18 @@ with target as materialized (
 )
 select coalesce(jsonb_agg(to_jsonb(d) order by d.at,d.id,d.stage='full_time' desc),'[]'::jsonb)
 from (
-  select id,at,stage,catalog_version,evidence from rows where source_count<=3
+  select id,match_row_id,at,stage,catalog_version,evidence from rows where source_count<=3
+  union all
+  -- The team's OCR worker writes structured evidence to a different reviewed
+  -- table. Project it only for claimed, exact archive fixtures. A half-time
+  -- cut without an independently observed score retains a null score.
+  select f.match_id, f.id, f.played_at, t.stage, 1::smallint,
+    jsonb_build_object('source_kind','team_ocr','rival',f.rival,
+      'score',case when t.stage='full_time' then jsonb_build_array(f.gf,f.ga) else 'null'::jsonb end,
+      'team',t.metrics,'players','[]'::jsonb)
+  from fixtures f join private.ea_history_team_video_evidence t on t.match_row_id=f.id
+  where f.rival is not null and f.gf=trunc(f.gf) and f.ga=trunc(f.ga)
+    and f.gf between 0 and 99 and f.ga between 0 and 99
 ) d
 $$;
 revoke all on function public.read_chronicle_reviewed_video(uuid) from public,anon,authenticated,service_role;

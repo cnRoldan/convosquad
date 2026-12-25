@@ -284,3 +284,48 @@ club deben verificarse primero de forma autorizada. Este paso solo descubre
 metadatos automáticamente, no obtiene fotogramas ni genera crónicas. Para esos
 pasos aún falta un acceso autorizado a la grabación y asociar las estadísticas
 al partido, con control de cobertura/revisión.
+
+## Piloto Twitch: enlace del extractor con el cronista
+
+El procesador de una grabación propia/autorizada y su inventario de partidos,
+sin marcar minutos ni seguir un orden de pestañas:
+
+```sh
+cd workers/video-team
+python process_authorized_twitch.py original.mp4 manifest.json --review-output reviewed.json
+node reviewed-import.mjs CLUB_UUID reviewed.json
+```
+
+El manifiesto debe proceder del servidor, después de comprobar el canal
+vinculado, su presencia en el once oficial, la ventana temporal y la fuente de
+vídeo permitida. Incluye clubId, clubName, provider (twitch), videoId, createdAt
+UTC y fixtures con clubId, matchRowId, matchId, type, rival, playedAt UTC y score
+en orden club/rival. El OCR lee tablas con el catálogo fijo, sin convertir
+ausencias en ceros. Nombres de ambos equipos corroborados, periodo, marcador y
+ventana deben apuntar a exactamente una fila histórica; si hay dos candidatas
+o falta un rótulo, queda pendiente y no se escribe. Dos fotogramas deben
+confirmar cada cifra. La salida genera una propuesta de importación privada;
+todavía requiere revisar la fiabilidad del OCR en Clubes Pro antes de activar
+escrituras desatendidas.
+
+Las dos estructuras de evidencias se importan de forma atómica; el lector
+privado del cronista usa exclusivamente los partidos de la convocatoria
+reclamada. La entrada a Workers AI contiene hechos numéricos anónimos por
+partido y corte (xG, posesión, pases, tiros y otros campos del catálogo,
+incluido el marcador por fases cuando se verificó). Las referencias se
+validan y las cifras se insertan del lado del servidor. Si el modelo propone
+una referencia inválida, el worker puede guardar un borrador de respaldo
+verificado, sin publicar ni realizar una segunda llamada. El descanso no es
+el final ni se suma a él. El chat conserva el histórico básico EA cuando solo
+se ha verificado el marcador del vídeo.
+
+**Bloqueo de transporte real:** la API pública Get Videos de Twitch da
+metadatos, no un archivo VOD íntegro. No usa endpoints privados, scraping de
+medios ni creación de clips públicos. Para operar automáticamente con una
+emisión se necesita una fuente audiovisual del creador (por ejemplo, copia
+automática de señal propia autorizada) o acceso expresamente autorizado por
+Twitch. Una descarga oficial del creador puede servir para validar el OCR de
+punta a punta, sin pedir recortes ni minutos. No se debe presentar la
+detección de VOD como extracción automatizada. Véanse
+[Get Videos](https://dev.twitch.tv/docs/api/videos/) y
+[Video Producer](https://help.twitch.tv/s/article/video-on-demand).

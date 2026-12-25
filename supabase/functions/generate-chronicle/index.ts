@@ -54,17 +54,17 @@ Deno.serve(async request => {
         try {
           const rows = await database.rpc('read_chronicle_reviewed_video', {p_token:job.data.token})
             .abortSignal(AbortSignal.timeout(6_000));
-          if (!rows.error) return reviewedChronicleParagraphs(rows.data);
+          if (!rows.error) return rows.data;
         } catch { /* Missing video does not invalidate EA evidence. */ }
         console.warn('chronicle_reviewed_video_unavailable');
         return [];
       })(),
     ]);
     const result = await requestChronicleDraft(job.data.session, Date.now(), write, {
-      useVerifiedScoringFallback:true, useVerifiedUnsupportedShotsFallback:true, teamProgress:team, opponentContext:chronicleOpponentEvidence(opponents),
+      useVerifiedScoringFallback:true, useVerifiedUnsupportedShotsFallback:true,useVerifiedVideoFallback:true, teamProgress:team,reviewedVideo, opponentContext:chronicleOpponentEvidence(opponents),
     });
     if (result.state === 'draft') {
-      state = 'draft'; draft = appendChronicleProgress(result.draft,job.data.session,team,chronicleOpponentText(opponents),reviewedVideo);
+      state = 'draft'; draft = appendChronicleProgress(result.draft,job.data.session,team,chronicleOpponentText(opponents),reviewedChronicleParagraphs(reviewedVideo,result.usedReviewedFacts));
       attributionRecovered = result.attributionRecovered === true;
       scoringRecovered = result.scoringRecovered === true;
       usedVerifiedFallback = result.usedVerifiedFallback === true;

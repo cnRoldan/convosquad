@@ -44,9 +44,10 @@ export function mergeReviewedVideo(base:readonly ChatMatch[], records:unknown):C
     const [a,b]=Array.isArray(e.score)?e.score:[];
     const score=count(a)!==undefined&&count(b)!==undefined?[a as number,b as number] as const:undefined;
     const id=row.provider==='youtube'?video(row.video_id):undefined;
+    const twitch=row.provider==='twitch'&&typeof row.video_id==='string'&&/^\d{1,30}$/.test(row.video_id)?row.video_id:undefined;
     const stageLabel=e.leg==='ida'?'Ida':e.leg==='vuelta'?'Vuelta':'Partido';
     const cup=bounded(e.competition)?e.competition:winterSession(row.id)?'Winter Cup':'Partido revisado';
-    const cut:ChatCut={team,rival,players,...(score?{score}:{}),...(id?{source:'https://www.youtube.com/watch?v='+id}:{})};
+    const cut:ChatCut={team,rival,players:players.length?players:existing?.[phase]?.players??[],...(score?{score}:{}),...(id?{source:'https://www.youtube.com/watch?v='+id}:twitch?{source:'https://www.twitch.tv/videos/'+twitch}:{})};
     // Keep distinct full/half records. The reviewed final does not borrow incomplete cells from halftime.
     matchById.set(row.id,{...existing,id:row.id,at:row.at,name:cup+' · '+stageLabel+' · '+e.rival,...session(row.id),[phase]:cut});
     found.add(row.id+'/'+phase);

@@ -234,6 +234,21 @@ def group_screen_runs(candidates, max_gap=8, max_span=65):
     return [g for g in groups if len(g) >= 2]
 
 
+def screen_identity(path: Path) -> tuple[str, str] | None:
+    # The names flank the fixed 16:9 EA stats header. OCR is deliberately
+    # conservative: fuzzy names and abbreviations cannot confirm a match.
+    with Image.open(path) as im:
+        left = norm(text(im, (275, 29, 584, 72)))
+        right = norm(text(im, (697, 29, 1000, 72)))
+    if not left or not right or left == right or len(left) > 80 or len(right) > 80:
+        return None
+    return left, right
+
+
+def stable_identity(readings) -> tuple[str, str] | None:
+    votes = [r for r in readings if r is not None]
+    return votes[0] if len(votes) >= 2 and len(set(votes)) == 1 else None
+
 def analyze_all(video: Path) -> dict:
     if not video.is_file():
         raise ValueError('Provide a local file obtained with the owner/platform authorization.')
@@ -277,7 +292,8 @@ def analyze_all(video: Path) -> dict:
                         chosen.extend(items)
                     metrics, disputed = consensus([x for part in pool.map(scan_frame, chosen) for x in part])
                     if metrics:
-                        found.append({'stage': stage_for_clock(clock),'gameClock':clock,'score':score,
+                        identity = stable_identity(pool.map(screen_identity, [frames[sec] for sec,_,_ in group[:5]]))
+                        found.append({**({'leftTeam':identity[0],'rightTeam':identity[1]} if identity else {}),'stage': stage_for_clock(clock),'gameClock':clock,'score':score,
                                       'startSecond':group[0][0],'endSecond':group[-1][0],
                                       'metrics':metrics,'disputed':disputed,'screens':sorted(by_panel)})
     return {'schemaVersion':1,'observations':found}

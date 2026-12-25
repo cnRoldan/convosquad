@@ -59,21 +59,24 @@ export function workersAiChronicle(
   config: { accountId?: string; token?: string; mode?: string },
   fetcher: typeof fetch = fetch,
 ): Writer {
-  return async ({editorBrief, evidence, editorialNotes, teamProgress, opponentContext}) => {
+  return async ({editorBrief, evidence, editorialNotes, teamProgress, opponentContext,reviewedVideoFacts}) => {
     const {accountId, token, mode} = config;
     // Explicit opt-in; the deployment must use a dedicated Workers Free account.
     // The string is a local switch, not verification of the account's plan.
     if (mode !== 'workers-free' || !accountId || !/^[a-f0-9]{32}$/i.test(accountId) || !token) {
       throw new ChronicleProviderError('paused');
     }
+    const responseSchema = reviewedVideoFacts?.length ? {...schema,properties:{...schema.properties,observations:{...schema.properties.observations,
+      items:{...schema.properties.observations.items,properties:{...schema.properties.observations.items.properties,
+        videoEvidenceId:{type:['string','null'],pattern:'^V[1-9][0-9]*$'}}}}}} : schema;
     const notes = editorialNotes ? { editorialPreferences: editorialNotes } : {};
     const serialize = (data: object, includeOpponents = true) => JSON.stringify({
       model: chronicleModel,
       messages: [
         { role: 'system', content: editorBrief },
-        { role: 'user', content: JSON.stringify({ ...data, ...notes, ...(teamProgress ? {teamProgress} : {}), ...(includeOpponents && opponentContext ? {opponentContext} : {}) }) },
+        { role: 'user', content: JSON.stringify({ ...data, ...notes,...(reviewedVideoFacts?.length?{reviewedVideoFacts}:{}), ...(teamProgress ? {teamProgress} : {}), ...(includeOpponents && opponentContext ? {opponentContext} : {}) }) },
       ],
-      response_format: { type: 'json_schema', json_schema: { name: 'chronicle', schema } },
+      response_format: { type: 'json_schema', json_schema: { name: 'chronicle', schema:responseSchema } },
       temperature: 0.3, max_completion_tokens: 1600, stream: false, store: false,
       options: { rejectIfBusy: true },
     });
