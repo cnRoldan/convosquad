@@ -11,11 +11,14 @@ export const availabilityStates = ['available', 'unavailable', 'backup', 'unansw
 export const availabilityIcons = { available: '✅', unavailable: '❌', backup: '🟡', unanswered: '⏳' } as const;
 export const filterLabels = { all: 'Todos', available: 'Disponibles', unavailable: 'No disponibles', backup: 'Backup', unanswered: 'Pendientes' } as const;
 
-export function callUpList(players: readonly CallUpPlayer[], filter: AvailabilityFilter) {
+export function callUpList(players: readonly CallUpPlayer[], filter: AvailabilityFilter, confirmedGuests = 0) {
   const official = players.filter(player => isCategory(player.category));
   const visible = official.filter(player => filter === 'all' || player.availability === filter).sort(compareRoster);
+  const counts = countAvailability(official);
+  counts.available += confirmedGuests;
   return {
-    counts: countAvailability(official), total: official.length, visibleTotal: visible.length,
+    counts, total: official.length + confirmedGuests,
+    visibleTotal: visible.length + (filter === 'all' || filter === 'available' ? confirmedGuests : 0),
     groups: categories.map(category => ({ category, players: visible.filter(player => player.category === category),
       total: official.filter(player => player.category === category).length,
       counts: countAvailability(official.filter(player => player.category === category)),

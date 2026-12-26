@@ -1,5 +1,5 @@
 import { t, useLanguage } from '@/features/i18n/runtime';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { IconButton } from '@/components/icon-button';
@@ -10,7 +10,7 @@ import { backendErrorMessage } from '@/lib/backend-result';
 import { colors } from '@/theme';
 import type { Tables } from '@/types/database';
 import { removeCallUpTrial } from './service';
-export function CallUpTrialActions({ trial, phone, editable, disabled, onSaved }: { trial: Tables<'call_up_trials'>; phone: string; editable: boolean; disabled: boolean; onSaved: () => void }) {
+export function CallUpTrialActions({ trial, phone, editable, disabled, availability, onSaved }: { trial: Tables<'call_up_trials'>; phone: string; editable: boolean; disabled: boolean; availability: ReactNode; onSaved: () => void }) {
   useLanguage();
   const [busy, setBusy] = useState(false); const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState('');
@@ -39,6 +39,7 @@ export function CallUpTrialActions({ trial, phone, editable, disabled, onSaved }
           void (async () => { try { await Linking.openURL(whatsappUrl(phone)); } catch { setMessage("No se pudo abrir WhatsApp. Revisa el número e inténtalo de nuevo."); } })();
         }} />
       </View>
+      {availability}
     </View>
     {trial.notes_snapshot ? <Text style={styles.notes}>{trial.notes_snapshot}</Text> : null}
     {message ? <Message error>{message}</Message> : null}
@@ -47,8 +48,8 @@ export function CallUpTrialActions({ trial, phone, editable, disabled, onSaved }
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  name: { flex: 1, minWidth: 0, color: colors.text, fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  name: { flex: 1, minWidth: 92, color: colors.text, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   actions: { flexDirection: 'row', gap: 4, flexShrink: 0 },
   notes: { color: colors.muted, fontSize: 12, lineHeight: 18 },
 });

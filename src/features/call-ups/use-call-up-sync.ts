@@ -4,7 +4,7 @@ import { requireSupabase } from '@/lib/supabase';
 import { startCallUpSync } from './realtime-sync';
 import type { SyncStatus } from './realtime-sync';
 
-export function useCallUpSync(scope: string, clubId: string | undefined, enabled: boolean, reload: () => void) {
+export function useCallUpSync(scope: string, clubId: string | undefined, enabled: boolean, reload: () => void, guestsSupported = false) {
   const latest = useRef(reload);
   useEffect(() => { latest.current = reload; }, [reload]);
   const [state, setState] = useState<{ scope: string; status: SyncStatus } | null>(null);
@@ -22,7 +22,10 @@ export function useCallUpSync(scope: string, clubId: string | undefined, enabled
           .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'call_up_players', filter: `club_id=eq.${clubId}` }, change)
           .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'call_up_aids', filter: `club_id=eq.${clubId}` }, change)
           .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'call_up_aids', filter: `club_id=eq.${clubId}` }, change)
-          .subscribe(status);
+          .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'call_up_trials', filter: `club_id=eq.${clubId}` }, change);
+        if (guestsSupported) channel.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'call_up_guest_votes', filter: `club_id=eq.${clubId}` }, change)
+          .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'call_up_guest_votes', filter: `club_id=eq.${clubId}` }, change);
+        channel.subscribe(status);
         return () => { void client.removeChannel(channel).catch(() => undefined); };
       },
     });
@@ -41,6 +44,6 @@ export function useCallUpSync(scope: string, clubId: string | undefined, enabled
         document.removeEventListener('visibilitychange', onVisible);
       }
     };
-  }, [scope, clubId, enabled]);
+  }, [scope, clubId, enabled, guestsSupported]);
   return state?.scope === scope ? state.status : 'connecting';
 }

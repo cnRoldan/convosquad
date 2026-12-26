@@ -24,7 +24,7 @@ test('Todos conserva categorías vacías; un filtro sin coincidencias produce es
   assert.equal(callUpList([], 'available').groups.length, 0);
   assert.equal(callUpList(players.filter(row => row.availability !== 'backup'), 'backup').visibleTotal, 0);
 });
-test('PRUEBAS y AYUDAS quedan fuera de filtros y contadores incluso ante entradas incorrectas', () => {
+test('entradas de PRUEBAS y AYUDAS no se cuentan como votos oficiales', () => {
   const mixed = [...players, player('trial', 'trials', 'available'), player('aid', 'aids', 'unanswered')];
   assert.deepEqual(callUpList(mixed, 'all'), callUpList(players, 'all'));
   assert.deepEqual(callUpList(mixed, 'unanswered'), callUpList(players, 'unanswered'));
@@ -69,4 +69,18 @@ test('tras el cierre solo se permite No disponible o Backup para la ficha propia
       for (const status of ['cancelled', 'draft']) assert.equal(canRespondToPlayer({ userId: 'own' }, 'own', { ...call, status }, base.local_date, false, now, response), false);
     }
   }
+});
+
+test('solo invitados confirmados incrementan Todos y Disponibles, sin modificar otros votos', () => {
+  for (const n of [0, 1, 2]) {
+    const total = callUpList(players, 'all', n);
+    assert.deepEqual(total.counts, { available: 2+n, unavailable: 1, backup: 1, unanswered: 2 });
+    assert.equal(total.total, 6+n);
+    assert.equal(total.visibleTotal, 6+n);
+    assert.equal(callUpList(players, 'available', n).visibleTotal, 2+n);
+    assert.equal(callUpList(players, 'unanswered', n).visibleTotal, 2);
+    assert.equal(callUpList(players, 'backup', n).visibleTotal, 1);
+    assert.deepEqual(total.groups,callUpList(players,'all').groups);
+  }
+  assert.equal(callUpList([], 'available', 1).visibleTotal, 1);
 });
