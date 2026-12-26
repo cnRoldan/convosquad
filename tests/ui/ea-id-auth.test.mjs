@@ -2255,6 +2255,51 @@ test('EA rankings hide unnamed players before assigning rank numbers', async () 
   } finally { await f.close(); }
 });
 
+test('EA statistical rankings show linked player thumbnails, preserve anonymous rows and update metrics without new photo requests', async () => {
+  const f = await fixture({clubRole:'player'});
+  const {page} = f;
+  const own = f.players[0].user_id, peer = f.players[1].user_id;
+  const photos = new Map([[own,'/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/2wBDAQMDAwQDBAgEBAgQCwkLEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBD/wAARCAACAAIDAREAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAACP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAVAQEBAAAAAAAAAAAAAAAAAAAHCf/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/ADoDFU3/2Q=='],[peer,'/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/2wBDAQMDAwQDBAgEBAgQCwkLEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBD/wAARCAACAAIDAREAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAVAQEBAAAAAAAAAAAAAAAAAAAGCf/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AD3VTB3/2Q==']]);
+  const reads = [];
+  try {
+    await page.setViewportSize({width:320,height:700});
+    await page.route('**/rest/v1/profile_avatars?*', route => {
+      const url = new URL(route.request().url()), filter = url.searchParams.get('user_id') ?? '';
+      reads.push(filter);
+      assert.equal(url.searchParams.get('select'),'user_id,jpeg_base64');
+      return route.fulfill({json:[...photos].flatMap(([user_id,jpeg_base64]) => filter.includes(user_id) ? [{user_id,jpeg_base64}] : [])});
+    });
+    const eaPlayers = [
+      {player_id:'ea-own',name:'ea-player_9',goals:3,assists:1,matches:2,mvp:0,rating:7},
+      {player_id:'ea-peer',name:'Candidate',goals:2,assists:4,matches:3,mvp:1,rating:8},
+      {player_id:'player-0',name:'Otro jugador',goals:1,assists:2,matches:1,mvp:0,rating:7},
+    ];
+    await page.route('**/rest/v1/rpc/read_ea_club_history', route => route.fulfill({json:{
+      eaClubId:'16306',totalMatches:3,active:true,players:eaPlayers,
+      goalkeepers:[{player_id:'ea-own',name:'ea-player_9',keeper_matches:2,saves:5,clean_sheets:1}],
+      callUps:[],sources:[],matches:[],
+    }}));
+    await page.goto(origin+'/club-history?view=stats&tab=players');
+    const card = (name) => page.getByText(name,{exact:true}).first().locator('../..');
+    const avatar = row => row.getByTestId('profile-avatar');
+    await avatar(card('ea-player_9')).locator('img[src^="data:image/jpeg;base64,"]').waitFor();
+    assert.equal(await avatar(card('ea-player_9')).locator('img').getAttribute('src'),'data:image/jpeg;base64,'+photos.get(own));
+    await avatar(card('Candidate')).locator('img[src^="data:image/jpeg;base64,"]').waitFor();
+    assert.equal(await avatar(card('Candidate')).locator('img').getAttribute('src'),'data:image/jpeg;base64,'+photos.get(peer));
+    await avatar(card('Otro jugador')).waitFor();
+    assert.equal(await avatar(card('Otro jugador')).locator('img').count(),0);
+    const keeper = page.getByRole('table',{name:'Porterías a cero y paradas',exact:true});
+    await keeper.getByTestId('profile-avatar').locator('img[src^="data:image/jpeg;base64,"]').waitFor();
+    assert.equal(await keeper.getByTestId('profile-avatar').locator('img').getAttribute('src'),'data:image/jpeg;base64,'+photos.get(own));
+    assert.ok(reads.some(filter=>filter.includes(own)&&filter.includes(peer)), 'all ranking thumbnails share one batched request');
+    const before = reads.length;
+    await page.getByRole('button',{name:'Asistentes',exact:true}).click();
+    assert.ok((await card('Candidate').boundingBox()).y < (await card('Otro jugador').boundingBox()).y);
+    assert.equal(reads.length,before);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  } finally { await f.close(); }
+});
+
 test('EA player rankings show passing accuracy and tackle totals without inventing missing values', async () => {
   const f = await fixture({ clubRole: 'player' });
   const { page } = f;
