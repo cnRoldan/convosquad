@@ -1569,5 +1569,9 @@
   "Las pruebas y ayudas tendrán que confirmarse de nuevo.": "Las pruebas y ayudas tendrán que confirmarse de nuevo.",
   "Si cambias el día, tendrás que volver a confirmar las pruebas y ayudas.": "Si cambias el día, tendrás que volver a confirmar las pruebas y ayudas.",
   "Pruebas: {{v0}}/{{v1}}": "Pruebas: {{v0}}/{{v1}}",
-  "Ayudas: {{v0}}/{{v1}}": "Ayudas: {{v0}}/{{v1}}"
+  "Ayudas: {{v0}}/{{v1}}": "Ayudas: {{v0}}/{{v1}}",
+  "Ampliar foto de {{v0}}": "Ampliar foto de {{v0}}",
+  "No se pudo cargar la foto. Inténtalo de nuevo.": "No se pudo cargar la foto. Inténtalo de nuevo.",
+  "Esta foto solo se guardó como miniatura. Para verla con más detalle, hay que volver a subirla.": "Esta foto solo se guardó como miniatura. Para verla con más detalle, hay que volver a subirla.",
+  "Foto no disponible.": "Foto no disponible."
 }

@@ -3,18 +3,18 @@ import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, View } f
 import { Body, Button, Card, Message } from '@/components/ui';
 import { t, useLanguage } from '@/features/i18n/runtime';
 import { ProfileAvatar } from './profile-avatar';
-import { pickProfileAvatar, renderProfileAvatar, saveProfileAvatar } from './service';
+import { pickProfileAvatar, renderProfileAvatar, saveProfileAvatar, type AvatarImages } from './service';
 import { AvatarCrop } from './avatar-crop';
 import type { AvatarSource, CropPose } from './crop-geometry';
 
 export function AvatarEditor({ userId, name, existing, close }: { userId: string; name: string; existing: string | undefined; close: () => void }) {
   useLanguage();
-  const [draft, setDraft] = useState<string | null | undefined>(undefined);
+  const [draft, setDraft] = useState<AvatarImages | null | undefined>(undefined);
   const [source, setSource] = useState<AvatarSource | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
-  const current = draft === undefined ? existing : draft;
+  const current = draft === undefined ? existing : draft?.thumbnail ?? null;
   function dismiss() { if (!lock.current) { if (source) { setSource(null); setError(''); } else close(); } }
 
   async function choose() {

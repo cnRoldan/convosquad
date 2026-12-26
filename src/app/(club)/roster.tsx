@@ -90,7 +90,7 @@ export default function RosterScreen() {
       const group = displayed.filter(player => player.category === category);
       return <Card key={category} title={t(categoryLabels[category])}>
         {category === 'backups' ? <Body>{t("Miembros habituales de la plantilla. Su categoría no determina su respuesta a una convocatoria.")}</Body> : null}
-        {group.map((player, index) => <PlayerCard key={player.id} player={player} avatar={player.userId ? avatarRows.data?.[player.userId] : undefined}
+        {group.map((player, index) => <PlayerCard key={`${scope}:${player.id}`} player={player} avatar={player.userId ? avatarRows.data?.[player.userId] : undefined}
           notificationBadge={admin && !isDemo ? <RosterNotificationBadge key={`${scope}:${player.id}`} name={player.eaId} value={notifications.data?.find(value => value.player_id === player.id)} /> : undefined}
           {...(admin ? { actions: {
             first: index === 0, last: index === group.length - 1,

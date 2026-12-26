@@ -1569,5 +1569,9 @@
   "Las pruebas y ayudas tendrán que confirmarse de nuevo.": "Les joueurs à l’essai et les renforts devront être reconfirmés.",
   "Si cambias el día, tendrás que volver a confirmar las pruebas y ayudas.": "Si vous changez la date, reconfirmez les joueurs à l’essai et les renforts.",
   "Pruebas: {{v0}}/{{v1}}": "Essais: {{v0}}/{{v1}}",
-  "Ayudas: {{v0}}/{{v1}}": "Renforts: {{v0}}/{{v1}}"
+  "Ayudas: {{v0}}/{{v1}}": "Renforts: {{v0}}/{{v1}}",
+  "Ampliar foto de {{v0}}": "Agrandir la photo de {{v0}}",
+  "No se pudo cargar la foto. Inténtalo de nuevo.": "Impossible de charger la photo. Réessaie.",
+  "Esta foto solo se guardó como miniatura. Para verla con más detalle, hay que volver a subirla.": "Cette photo a été enregistrée uniquement en miniature. Téléverse-la à nouveau pour une meilleure résolution.",
+  "Foto no disponible.": "Photo indisponible."
 }

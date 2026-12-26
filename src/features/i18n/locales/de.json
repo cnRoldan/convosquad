@@ -1569,5 +1569,9 @@
   "Las pruebas y ayudas tendrán que confirmarse de nuevo.": "Probespieler und Aushilfen müssen erneut bestätigt werden.",
   "Si cambias el día, tendrás que volver a confirmar las pruebas y ayudas.": "Wenn du das Datum änderst, bestätige Probespieler und Aushilfen erneut.",
   "Pruebas: {{v0}}/{{v1}}": "Probetrainings: {{v0}}/{{v1}}",
-  "Ayudas: {{v0}}/{{v1}}": "Aushilfen: {{v0}}/{{v1}}"
+  "Ayudas: {{v0}}/{{v1}}": "Aushilfen: {{v0}}/{{v1}}",
+  "Ampliar foto de {{v0}}": "Foto von {{v0}} vergrößern",
+  "No se pudo cargar la foto. Inténtalo de nuevo.": "Foto konnte nicht geladen werden. Versuche es erneut.",
+  "Esta foto solo se guardó como miniatura. Para verla con más detalle, hay que volver a subirla.": "Dieses Foto wurde nur als Miniatur gespeichert. Lade es für eine schärfere Ansicht erneut hoch.",
+  "Foto no disponible.": "Foto nicht verfügbar."
 }

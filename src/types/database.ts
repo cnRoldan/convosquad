@@ -1264,14 +1264,17 @@ export type Database = {
         Row: {
           user_id: string;
           jpeg_base64: string;
+          detail_jpeg_base64: string | null;
         };
         Insert: {
           user_id: string;
           jpeg_base64: string;
+          detail_jpeg_base64?: string | null;
         };
         Update: {
           user_id?: string;
           jpeg_base64?: string;
+          detail_jpeg_base64?: string | null;
         };
         Relationships: [
           { foreignKeyName: 'profile_avatars_user_id_fkey'; columns: ["user_id"]; isOneToOne: true; referencedRelation: 'profiles'; referencedColumns: ["id"]; },

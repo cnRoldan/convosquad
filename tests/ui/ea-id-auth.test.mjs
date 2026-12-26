@@ -34,7 +34,7 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await new Promise(resolve => server?.close(resolve)); });
 
-async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRoster = false, logoutFailure = false, deletionBlocked = false, deletionRace = false, confirmed = true, available = true, clubRole = null, creator = false, wrongPassword = false, failCrestUploadOnce = false, rosterTrials = false, failTrialContacts = false, failTrialPromotion = false, performance = false, ratingFuture = false, ratingAgeHours = 1, multipleRatingCalls = false, ratingConflict = false, ratingsVisibility = 'captains', seedRatings = false, pendingJoinRequests = false, ratingAvailability = ['available', 'available'], ratingStarters = [0,1], ratingPublished = true, browserLanguage = 'es-ES', profileLanguage = null, renameAccount = false, renameError = null, inactiveLinkedPlayer = false, staleUnlinkOnce = false, hasTouch = false } = {}) {
+async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRoster = false, logoutFailure = false, deletionBlocked = false, deletionRace = false, confirmed = true, available = true, clubRole = null, creator = false, wrongPassword = false, failCrestUploadOnce = false, rosterTrials = false, failTrialContacts = false, failTrialPromotion = false, performance = false, ratingFuture = false, ratingAgeHours = 1, multipleRatingCalls = false, ratingConflict = false, ratingsVisibility = 'captains', seedRatings = false, pendingJoinRequests = false, ratingAvailability = ['available', 'available'], ratingStarters = [0,1], ratingPublished = true, browserLanguage = 'es-ES', profileLanguage = null, renameAccount = false, renameError = null, inactiveLinkedPlayer = false, staleUnlinkOnce = false, hasTouch = false, avatarDetailBackendMissing = false } = {}) {
   const context = await browser.newContext({ locale: browserLanguage, viewport: { width: 390, height: 844 }, hasTouch });
   const userId = '00000000-0000-4000-8000-000000000901';
   const candidateId = '00000000-0000-4000-8000-000000000902';
@@ -92,6 +92,7 @@ async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRos
   const ratings = seedRatings ? ratingPlayers.map((entry,index)=>({call_up_player_id:entry.id,call_up_id:ratingCall.id,club_id:club.id,player_id:entry.source_player_id,player_name:entry.ea_id_snapshot,score:index?4:8,not_selected:false,updated_at:matchAt})) : [];
   let accountName = 'EA-Player_9';
   const avatars = new Map();
+  const avatarDetails = new Map();
   let preferredLanguage = profileLanguage;
   let recurringRule = null;
   let voteNotifications = true;
@@ -115,11 +116,12 @@ async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRos
     requests.push({ endpoint, body, ...(endpoint === 'logout' ? { scope: url.searchParams.get('scope') } : {}) });
     if (endpoint === 'profile_avatars') {
       const filter = url.searchParams.get('user_id');
-      requests.push({ endpoint: 'avatar-operation', method: req.method(), filter, body });
+      requests.push({ endpoint: 'avatar-operation', method: req.method(), filter, select:url.searchParams.get('select'), body });
+      if(avatarDetailBackendMissing && (url.searchParams.get('select')?.includes('detail_jpeg_base64') || body?.detail_jpeg_base64 !== undefined)) return route.fulfill({status:400,json:{code:'PGRST204',message:'Missing detail column'}});
       if (req.method() === 'GET') return route.fulfill({ json: [...avatars].flatMap(([id, jpeg_base64]) =>
-        filter.includes(id) ? [{user_id:id,jpeg_base64}] : []) });
-      if (req.method() === 'POST') { assert.equal(body.user_id,userId); avatars.set(userId,body.jpeg_base64); }
-      else { assert.equal(req.method(),'DELETE'); assert.equal(filter,`eq.${userId}`); avatars.delete(userId); }
+        filter.includes(id) ? [{user_id:id,jpeg_base64,...(url.searchParams.get('select')?.includes('detail_jpeg_base64') ? {detail_jpeg_base64:avatarDetails.get(id)??null} : {})}] : []) });
+      if (req.method() === 'POST') { assert.equal(body.user_id,userId); avatars.set(userId,body.jpeg_base64); avatarDetails.set(userId,body.detail_jpeg_base64??null); }
+      else { assert.equal(req.method(),'DELETE'); assert.equal(filter,`eq.${userId}`); avatars.delete(userId); avatarDetails.delete(userId); }
       return route.fulfill({status: req.method() === 'POST' ? 201 : 204});
     }
     if (endpoint === 'read_club_ea_link') return route.fulfill({json:null});
@@ -317,7 +319,7 @@ async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRos
     if (['clubs', 'club_members', 'search_clubs', 'join_requests', 'club_directory'].includes(endpoint)) return route.fulfill({ json: [] });
     throw new Error(`Unexpected fixture endpoint: ${endpoint}`);
   });
-  return { page, requests, players, club, ratingCall, joinRequests, emitRequest, crestFixture: transparentPng, async close() { assert.deepEqual(errors, []); await context.close(); } };
+  return { page, requests, players, club, ratingCall, joinRequests, emitRequest, seedAvatar: data=>avatars.set(userId,data), crestFixture: transparentPng, async close() { assert.deepEqual(errors, []); await context.close(); } };
 }
 
 test('registro móvil: dos campos, sesión inmediata y navegación a clubes sin confirmar correo', async () => {
@@ -2847,6 +2849,16 @@ for (const input of ['mouse', 'touch']) test(`own avatar crops with ${input}, sa
       return [img.width,img.height];
     },sent.jpeg_base64);
     assert.deepEqual(size,[128,128]);
+    assert.ok(sent.detail_jpeg_base64 && sent.detail_jpeg_base64.length < 393216);
+    const detailSize=await page.evaluate(async data=>{const img=new Image();img.src='data:image/jpeg;base64,'+data;await img.decode();return [img.width,img.height];},sent.detail_jpeg_base64);
+    assert.ok(detailSize[0]>128 && detailSize[0]===detailSize[1] && detailSize[0]<=768);
+    // Opening the roster image must fetch the detail, not stretch the thumbnail.
+    await button('Ampliar foto de EA-Player_9').click();
+    const expanded=page.getByTestId('expanded-profile-avatar');
+    await expanded.waitFor();
+    await page.waitForFunction(expected=>{const node=document.querySelector('[data-testid=expanded-profile-avatar]');return (node?.tagName==='IMG'?node:node?.querySelector('img'))?.getAttribute('src')===expected;},'data:image/jpeg;base64,'+sent.detail_jpeg_base64);
+    await button('Cerrar').click();
+    await expanded.waitFor({state:'hidden'});
     const pixel = await page.evaluate(async data => {
       const img = new Image(); img.src = 'data:image/jpeg;base64,'+data; await img.decode();
       const canvas = document.createElement('canvas'); canvas.width=128; canvas.height=128;
@@ -2871,6 +2883,26 @@ for (const input of ['mouse', 'touch']) test(`own avatar crops with ${input}, sa
   } finally { await f.close(); }
 });
 
+
+for(const avatarDetailBackendMissing of [false,true]) test(`legacy roster avatar opens at thumbnail size without artificial upscaling (old backend: ${avatarDetailBackendMissing})`,async()=>{
+ const f=await fixture({clubRole:'admin',avatarDetailBackendMissing});
+ try {
+  await f.page.goto(origin+'/roster');
+  const data=await f.page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;const ctx=canvas.getContext('2d');ctx.fillStyle='#ff8040';ctx.fillRect(0,0,128,128);return canvas.toDataURL('image/jpeg').split(',')[1]});
+  f.seedAvatar(data);
+  await f.page.reload();
+  const tap=f.page.getByRole('button',{name:'Ampliar foto de EA-Player_9',exact:true});
+  await tap.waitFor();
+  assert.equal(f.requests.some(r=>r.endpoint==='avatar-operation' && r.method==='GET' && r.select?.includes('detail_jpeg_base64')),false);
+  await tap.click();
+  const viewer=f.page.getByTestId('expanded-profile-avatar');
+  await viewer.waitFor();
+  await f.page.getByText('Esta foto solo se guardó como miniatura. Para verla con más detalle, hay que volver a subirla.',{exact:true}).waitFor();
+  assert.ok((await viewer.boundingBox()).width<=128);
+  await f.page.getByRole('button',{name:'Cerrar',exact:true}).click();
+  await viewer.waitFor({state:'hidden'});
+ } finally {await f.close();}
+});
 
 test('a captain can add, edit and clear the optional trial date', async()=>{
   const f=await fixture({clubRole:'admin'});
