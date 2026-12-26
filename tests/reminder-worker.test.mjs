@@ -107,3 +107,18 @@ test('trial notice is captain-scoped, expires quickly and never includes private
   assert.equal((await dispatchReminders(store,send)).attempted,0);
   assert.equal(attempts,1);
 });
+
+test('missing lineup reminder is translated, has no vote actions and expires at kickoff',async()=>{
+ const start='2035-01-03T22:00:00Z',titles=new Set();
+ for(const language of ['es','en','de','fr','it','pt']){
+  const msg=pushMessage({clubId:'club',callUpId:'call',eventKey:'lineup-missing',kind:'lineup_missing',clubName:'Wabi Sabi',scheduledStart:start},'token','captain',true,language);
+  assert.match(msg.body,/Wabi Sabi/);assert.equal('categoryId' in msg,false);
+  assert.equal(msg.expiration,Math.floor(Date.parse(start)/1000));
+  assert.deepEqual(msg.data,{type:'call_up',clubId:'club',callUpId:'call',kind:'lineup_missing',userId:'captain'});
+  titles.add(msg.title);
+ }
+ assert.equal(titles.size,6);
+ let sent;
+ await dispatchReminders({async prepare(){},async events(){return [{id:'e',club_id:'club',call_up_id:'call',event_key:'lineup-missing',kind:'lineup_missing',club_name_snapshot:'Wabi Sabi',scheduled_start:start}]},async claim(){return [{id:'d',token_snapshot:'token',user_id:'captain',preferred_language:'es',can_vote:false}]},async finish(){}},async msgs=>{sent=msgs[0];return {data:[{status:'ok',id:'ticket'}]};});
+ assert.equal(sent.title,'El 11 aún no está publicado');assert.equal(sent.expiration,Math.floor(Date.parse(start)/1000));
+});

@@ -24,8 +24,21 @@ export function trialReminderCopy(language: string, name: string) {
 }
 export function pushCopy(language: string | null | undefined) { return copy[language === 'en' || language === 'de' || language === 'fr' || language === 'it' || language === 'pt' ? language : 'es']; }
 
+const missingLineupCopy = {
+  es: { title: 'El 11 aún no está publicado', body: 'La convocatoria está a punto de empezar. Entra y publica la alineación.' },
+  en: { title: 'Starting XI not published yet', body: 'The call-up is about to start. Open it and publish the lineup.' },
+  de: { title: 'Startelf noch nicht veröffentlicht', body: 'Das Aufgebot beginnt gleich. Öffne es und veröffentliche die Aufstellung.' },
+  fr: { title: 'Onze de départ non publié', body: 'La convocation va bientôt commencer. Ouvre-la et publie la composition.' },
+  it: { title: 'Formazione non ancora pubblicata', body: 'La convocazione sta per iniziare. Aprila e pubblica la formazione.' },
+  pt: { title: 'Onze inicial ainda não publicado', body: 'A convocatória está prestes a começar. Abre-a e publica o onze.' },
+} as const;
+export function missingLineupReminderCopy(language: string, clubName: string | null | undefined) {
+  const match = missingLineupCopy[language === 'en' || language === 'de' || language === 'fr' || language === 'it' || language === 'pt' ? language : 'es'];
+  return { title: match.title, body: clubName ? clubName.slice(0,100) + ': ' + match.body : match.body };
+}
+
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export type PushEventInput = { clubId: string; callUpId: string | null; eventKey: string; kind: 'published' | 'pending' | 'reminder' | 'vote' | 'cancelled' | 'evaluation' | 'evaluation_deadline' | 'club_approved' | 'club_join_request' | 'lineup_review' | 'lineup_suggestion' | 'lineup_selected' | 'lineup_not_selected' | 'lineup_instruction' | 'trial_reminder'; clubName?: string | null; actorEaId?: string | null; availability?: string | null; lineupDraftId?: string | null; lineupDraftTitle?: string | null };
+export type PushEventInput = { clubId: string; callUpId: string | null; eventKey: string; kind: 'published' | 'pending' | 'reminder' | 'vote' | 'cancelled' | 'evaluation' | 'evaluation_deadline' | 'club_approved' | 'club_join_request' | 'lineup_review' | 'lineup_suggestion' | 'lineup_selected' | 'lineup_not_selected' | 'lineup_instruction' | 'trial_reminder' | 'lineup_missing'; scheduledStart?: string | null; clubName?: string | null; actorEaId?: string | null; availability?: string | null; lineupDraftId?: string | null; lineupDraftTitle?: string | null };
 export function parsePushEvent(data: unknown): PushEventInput | null {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
   if (Object.keys(data).some(key => !['clubId','callUpId','eventKey','kind'].includes(key))) return null;
@@ -40,6 +53,12 @@ export function authorizedWorker(header: string | null, secret: string | undefin
 }
 export function pushMessage(event: PushEventInput, token: string, recipientUserId?: string | null, canVote = true, language = 'es') {
   const text = pushCopy(language);
+  if (event.kind === 'lineup_missing') return {
+    to: token, ...missingLineupReminderCopy(language, event.clubName), channelId: 'call-ups', sound: 'default',
+    // Expire at kickoff rather than delivering a delayed prompt for a past call-up.
+    expiration: Math.floor(Date.parse(event.scheduledStart ?? '') / 1000) || Math.floor(Date.now() / 1000),
+    data: { type: 'call_up', clubId: event.clubId, callUpId: event.callUpId, kind: 'lineup_missing', ...(recipientUserId ? { userId: recipientUserId } : {}) },
+  };
   if (event.kind === 'trial_reminder') return {
     to: token, ...trialReminderCopy(language, event.actorEaId?.slice(0, 64) || text.player),
     channelId: 'call-ups', sound: 'default', ttl: 900,
@@ -84,7 +103,7 @@ export function pushMessage(event: PushEventInput, token: string, recipientUserI
   };
 }
 
-type Event = { id: string; club_id: string; call_up_id: string | null; event_key: string; kind?: 'published' | 'pending' | 'reminder' | 'vote' | 'cancelled' | 'evaluation' | 'evaluation_deadline' | 'club_approved' | 'club_join_request' | 'lineup_review' | 'lineup_suggestion' | 'lineup_selected' | 'lineup_not_selected' | 'lineup_instruction' | 'trial_reminder'; club_name_snapshot?: string | null; actor_ea_id?: string | null; vote_availability?: string | null; lineup_draft_id?: string | null; lineup_draft_title?: string | null };
+type Event = { id: string; club_id: string; call_up_id: string | null; event_key: string; kind?: 'published' | 'pending' | 'reminder' | 'vote' | 'cancelled' | 'evaluation' | 'evaluation_deadline' | 'club_approved' | 'club_join_request' | 'lineup_review' | 'lineup_suggestion' | 'lineup_selected' | 'lineup_not_selected' | 'lineup_instruction' | 'trial_reminder' | 'lineup_missing'; scheduled_start?: string | null; club_name_snapshot?: string | null; actor_ea_id?: string | null; vote_availability?: string | null; lineup_draft_id?: string | null; lineup_draft_title?: string | null };
 type Delivery = { id: string; token_snapshot: string; user_id?: string | null; can_vote?: boolean; preferred_language?: string | null };
 type State = 'sent' | 'failed' | 'unknown';
 export type ReminderStore = {
@@ -103,7 +122,7 @@ export async function dispatchReminders(store: ReminderStore, submit: (messages:
     counts.attempted += deliveries.length;
     let tickets: unknown[] = [];
     try {
-      const response = await submit(deliveries.map(delivery => pushMessage({ clubId: event.club_id, callUpId: event.call_up_id, eventKey: event.event_key, kind: event.kind ?? 'reminder', actorEaId: event.actor_ea_id ?? null, availability: event.vote_availability ?? null, clubName: event.club_name_snapshot ?? null, lineupDraftId: event.lineup_draft_id ?? null, lineupDraftTitle: event.lineup_draft_title ?? null }, delivery.token_snapshot, delivery.user_id, delivery.can_vote ?? true, delivery.preferred_language ?? 'es')));
+      const response = await submit(deliveries.map(delivery => pushMessage({ clubId: event.club_id, callUpId: event.call_up_id, eventKey: event.event_key, kind: event.kind ?? 'reminder', scheduledStart: event.scheduled_start ?? null, actorEaId: event.actor_ea_id ?? null, availability: event.vote_availability ?? null, clubName: event.club_name_snapshot ?? null, lineupDraftId: event.lineup_draft_id ?? null, lineupDraftTitle: event.lineup_draft_title ?? null }, delivery.token_snapshot, delivery.user_id, delivery.can_vote ?? true, delivery.preferred_language ?? 'es')));
       if (response && typeof response === 'object' && 'data' in response && Array.isArray(response.data) && response.data.length === deliveries.length) tickets = response.data;
     } catch { /* Una respuesta ambigua nunca se reenvía automáticamente. */ }
     for (const [index, delivery] of deliveries.entries()) {
@@ -136,7 +155,7 @@ Deno.serve(async request => {
       if (trials.error) console.error('Trial reminders could not be prepared');
     },
     async events() {
-      const { data, error } = await client.from('push_events').select('id,club_id,call_up_id,event_key,kind,club_name_snapshot,actor_ea_id,vote_availability,lineup_draft_id,lineup_draft_title,push_deliveries!inner(state)')
+      const { data, error } = await client.from('push_events').select('id,club_id,call_up_id,event_key,kind,scheduled_start,club_name_snapshot,actor_ea_id,vote_availability,lineup_draft_id,lineup_draft_title,push_deliveries!inner(state)')
         .eq('push_deliveries.state', 'pending').order('created_at').limit(10);
       if (error || !data) throw new Error('No se pudo consultar la cola');
       return data;

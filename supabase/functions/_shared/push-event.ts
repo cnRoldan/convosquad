@@ -1,7 +1,7 @@
-import { pushCopy, trialReminderCopy } from './push-language.ts';
+import { pushCopy, trialReminderCopy, missingLineupReminderCopy } from './push-language.ts';
 import { createHash, timingSafeEqual } from 'node:crypto';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export type PushEventInput = { clubId: string; callUpId: string | null; eventKey: string; kind: 'published' | 'pending' | 'reminder' | 'vote' | 'cancelled' | 'evaluation' | 'evaluation_deadline' | 'club_approved' | 'club_join_request' | 'lineup_review' | 'lineup_suggestion' | 'lineup_selected' | 'lineup_not_selected' | 'lineup_instruction' | 'trial_reminder'; clubName?: string | null; actorEaId?: string | null; availability?: string | null; lineupDraftId?: string | null; lineupDraftTitle?: string | null };
+export type PushEventInput = { clubId: string; callUpId: string | null; eventKey: string; kind: 'published' | 'pending' | 'reminder' | 'vote' | 'cancelled' | 'evaluation' | 'evaluation_deadline' | 'club_approved' | 'club_join_request' | 'lineup_review' | 'lineup_suggestion' | 'lineup_selected' | 'lineup_not_selected' | 'lineup_instruction' | 'trial_reminder' | 'lineup_missing'; scheduledStart?: string | null; clubName?: string | null; actorEaId?: string | null; availability?: string | null; lineupDraftId?: string | null; lineupDraftTitle?: string | null };
 export function parsePushEvent(data: unknown): PushEventInput | null {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
   if (Object.keys(data).some(key => !['clubId','callUpId','eventKey','kind'].includes(key))) return null;
@@ -16,6 +16,12 @@ export function authorizedWorker(header: string | null, secret: string | undefin
 }
 export function pushMessage(event: PushEventInput, token: string, recipientUserId?: string | null, canVote = true, language = 'es') {
   const text = pushCopy(language);
+  if (event.kind === 'lineup_missing') return {
+    to: token, ...missingLineupReminderCopy(language, event.clubName), channelId: 'call-ups', sound: 'default',
+    // Expire at kickoff rather than delivering a delayed prompt for a past call-up.
+    expiration: Math.floor(Date.parse(event.scheduledStart ?? '') / 1000) || Math.floor(Date.now() / 1000),
+    data: { type: 'call_up', clubId: event.clubId, callUpId: event.callUpId, kind: 'lineup_missing', ...(recipientUserId ? { userId: recipientUserId } : {}) },
+  };
   if (event.kind === 'trial_reminder') return {
     to: token, ...trialReminderCopy(language, event.actorEaId?.slice(0, 64) || text.player),
     channelId: 'call-ups', sound: 'default', ttl: 900,
