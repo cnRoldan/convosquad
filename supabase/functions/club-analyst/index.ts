@@ -1,5 +1,5 @@
 import {createClient} from '@supabase/supabase-js';
-import {analystFailureKind,analystEvidence,analystProviderRequest,callAnalystProvider,parseAnalystRequest,pilotClub,renderAnalystReply} from '../_shared/analyst-ai.ts';
+import {analystFailureKind,analystRequestAllowed,analystEvidence,analystProviderRequest,callAnalystProvider,parseAnalystRequest,pilotClub,renderAnalystReply} from '../_shared/analyst-ai.ts';
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
 const reply=(body:unknown,status=200)=>Response.json(body,{status,headers});
 Deno.serve(async request=>{
@@ -28,6 +28,7 @@ Deno.serve(async request=>{
   ]);
   // Video RPC verifies captain/admin, latest chronicle RPC also requires premium.
   if(video.error||archive.error||chronicles.error||scopedArchive.error)return reply({state:'forbidden'},403);
+  if(!analystRequestAllowed(input,video.data,archive.data,scopedArchive.data))return reply({state:'out_of_scope'});
   const evidence=analystEvidence(input.scope,video.data,archive.data,chronicles.data,scopedArchive.data);
   if(!evidence.evidence.length)return reply({state:'no_evidence'});
   if(evidence.ambiguous.length)return reply({state:'ambiguous'});

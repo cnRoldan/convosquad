@@ -2690,7 +2690,7 @@ test('Analista is the fifth main tab and is read-only for an ordinary club membe
 test('Analista chat is temporary across tab changes, app background and delayed responses',async()=>{
  const f=await fixture({clubRole:'admin'});
  const {page}=f;
- let releaseRequest, requested;
+ let releaseRequest, requested, modelCalls=0;
  const requestedPromise=new Promise(resolve=>{requested=resolve;});
  const lateResponse=new Promise(resolve=>{releaseRequest=resolve;});
  try {
@@ -2702,7 +2702,7 @@ test('Analista chat is temporary across tab changes, app background and delayed 
   await page.route('**/rest/v1/rpc/list_analyst_reviewed_video',r=>r.fulfill({json:[]}));
   await page.route('**/rest/v1/rpc/read_ea_club_history',r=>r.fulfill({json:{matches:[{id:'123456789',at:'2026-12-20T22:00:00Z',type:'friendlyMatch',club:{score:2},opponents:[{score:0,details:{name:'Rival de prueba'}}]}]}}));
   await page.route('**/functions/v1/club-analyst',async r=>{
-    const q=r.request().postDataJSON().question;
+    const q=r.request().postDataJSON().question;modelCalls++;
     if(q.includes('temporada')){requested();await lateResponse;}
     await r.fulfill({json:{state:'answer',answer:{text:q.includes('temporada')?'RESPUESTA RETRASADA':'Respuesta de prueba',sources:[]}}}).catch(()=>{});
   });
@@ -2711,6 +2711,10 @@ test('Analista chat is temporary across tab changes, app background and delayed 
   const ask=async q=>{await question.fill(q);await button('Preguntar').click();};
   await page.goto(origin+'/analyst');
   await question.waitFor();
+  await ask('¿Qué tiempo hace en Madrid?');
+  await page.getByText('Solo puedo responder preguntas sobre tu equipo, sus jugadores, partidos, estadísticas y crónicas.',{exact:true}).waitFor();
+  assert.equal(modelCalls,0);
+  await button('Limpiar conversación').click();
   const first='¿Cómo quedó el último partido?';
   await ask(first);
   await button('Copiar respuesta').waitFor();

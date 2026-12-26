@@ -5,7 +5,7 @@ import { AppState, Linking, Platform, Share, Text, View } from 'react-native';
 import { Body, Button, Card, Field, Options } from '@/components/ui';
 import { t } from '@/features/i18n/runtime';
 import { colors } from '@/theme';
-import { answerMatchChat, type Answer, type ChatDataset, type Focus } from './match-chat';
+import { answerMatchChat, ANALYST_SCOPE_REFUSAL, type Answer, type ChatDataset, type Focus } from './match-chat';
 
 const examples = ['¿Cómo quedó el último partido?','¿Quién hizo más intercepciones en la vuelta?','¿Qué dice la crónica?'];
 
@@ -77,20 +77,23 @@ function MatchChatSession({data,model}:ChatProps) {
     const follow=/^(?:¿?y\b|entonces\b|tambi[eé]n\b|lo mismo\b)/i.test(q);
     const historical=selected==='auto'&&(/hist[oó]ric[oa]|desde que|toda la temporada/i.test(q)||(follow&&modelScope?.historical===true));
     const story=selected==='auto'&&/^(?:(?:qu[eé] (?:dice|cuenta) |(?:dame|muestra|lee) )?(?:la |el )?(?:[uú]ltima |[uú]ltimo )?(?:cr[oó]nica|art[ií]culo)(?: publicad[ao])?)\??$/i.test(q.replace(/^¿/,'').trim());
-    if(model&&(!scoped.text||historical||story)){
+    if(model&&!answer.outOfScope&&!scoped.outOfScope&&(!scoped.text||historical||story)){
       try {
         const scope:ModelRequest['scope']={
           matchIds:historical||story?[]:[...(scoped.focus.matchIds??[])],phase:scoped.focus.phase??'final',
           names:[...(scoped.focus.names??[])],historical,story,
         };
-        setModelScope(scope);
-        const response=await model({question:q,instruction,thread:turns.slice(-4).map(t=>t.question),scope},controller.signal);
-        if(response.state==='answer'&&response.answer)answer={...response.answer,focus:scoped.focus};
+        const response=await model({question:q,instruction,thread:turns.filter(turn=>!turn.answer.outOfScope).slice(-4).map(t=>t.question),scope},controller.signal);
+        if(response.state==='out_of_scope')answer={text:ANALYST_SCOPE_REFUSAL,sources:[],focus:focus??{},outOfScope:true};
         else {
+          if(!controller.signal.aborted)setModelScope(scope);
+          if(response.state==='answer'&&response.answer)answer={...response.answer,focus:scoped.focus};
+          else {
           const note=response.state==='quota'?'La cuota de IA de hoy se ha agotado.':response.state==='narrow'?'Acota la pregunta a un jugador o partido para que la IA pueda consultar las fichas completas.':
             response.state==='partial'?'Faltan fichas revisadas de algunos partidos del conjunto.':response.state==='no_evidence'?'La IA no dispone de evidencia suficiente para esa pregunta.':
             'La respuesta conversacional no está disponible en este momento.';
           answer={...answer,text:t(note)+'\n\n'+answer.text};
+          }
         }
       } catch {
         answer={...answer,text:t('La respuesta conversacional no está disponible en este momento.')+'\n\n'+answer.text};
@@ -99,7 +102,7 @@ function MatchChatSession({data,model}:ChatProps) {
     if(controller.signal.aborted)return;
     pendingRequest.current=null;inFlight.current=false;setBusy(false);
     setTurns(older=>[...older.slice(-7),{question:q,answer}]);
-    setFocus(answer.focus);
+    if(!answer.outOfScope)setFocus(answer.focus);
     setQuestion('');
   };
   return <>
@@ -118,8 +121,8 @@ function MatchChatSession({data,model}:ChatProps) {
       </View>
     </Card>
     {turns.map((turn,i)=><Card key={i} title={turn.question}>
-      <View accessibilityLiveRegion="polite"><Text selectable style={{color:colors.muted,fontSize:16,lineHeight:24}}>{turn.answer.text}</Text></View>
-      <Button secondary label={t(Platform.OS==='web'?'Copiar respuesta':'Copiar o compartir respuesta')} onPress={()=>{void copyAnswer(turn.answer.text,i);}}/>
+      <View accessibilityLiveRegion="polite"><Text selectable style={{color:colors.muted,fontSize:16,lineHeight:24}}>{turn.answer.outOfScope?t(ANALYST_SCOPE_REFUSAL):turn.answer.text}</Text></View>
+      <Button secondary label={t(Platform.OS==='web'?'Copiar respuesta':'Copiar o compartir respuesta')} onPress={()=>{void copyAnswer(turn.answer.outOfScope?t(ANALYST_SCOPE_REFUSAL):turn.answer.text,i);}}/>
       {copied===i?<Body>{t('Respuesta copiada.')}</Body>:null}
       {copyError===i?<Body>{t('No se pudo copiar. Puedes seleccionar el texto de la respuesta.')}</Body>:null}
       {turn.answer.sources.length?<Text style={{color:colors.muted,fontWeight:'700'}}>{t('Fuentes')}</Text>:null}

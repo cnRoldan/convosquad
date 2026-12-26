@@ -1579,5 +1579,6 @@
   "Copiar respuesta": "Copier la réponse",
   "Copiar o compartir respuesta": "Copier ou partager la réponse",
   "Respuesta copiada.": "Réponse copiée.",
-  "No se pudo copiar. Puedes seleccionar el texto de la respuesta.": "Impossible de copier. Tu peux sélectionner le texte de la réponse."
+  "No se pudo copiar. Puedes seleccionar el texto de la respuesta.": "Impossible de copier. Tu peux sélectionner le texte de la réponse.",
+  "Solo puedo responder preguntas sobre tu equipo, sus jugadores, partidos, estadísticas y crónicas.": "Je ne peux répondre qu’aux questions sur ton équipe, ses joueurs, ses matchs, ses statistiques et ses comptes rendus."
 }

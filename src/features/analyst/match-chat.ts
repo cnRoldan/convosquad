@@ -1,3 +1,5 @@
+import {analystInstructionAllowed,analystQuestionAllowed,ANALYST_SCOPE_REFUSAL} from '../../../supabase/functions/_shared/analyst-scope.ts';
+export {ANALYST_SCOPE_REFUSAL};
 /** Read-only pilot. Missing video metrics are not inferred from a story. */
 export type Metric = 'score'|'xg'|'shots'|'possession'|'interceptions'|'keyPasses'|'goals'|'assists'|'passes'|'tackles'|'rating'|'losses'|'passAccuracy'|'defensiveDuels'|'pressurePasses';
 type Measured = Exclude<Metric,'score'>;
@@ -8,7 +10,7 @@ export type ChatMatch = { id:string; name:string; at:string; sessionId?:string; 
 export type ChatStory = { title:string; at:string; text:string; matchIds?:readonly string[] };
 export type ChatDataset = { matches:readonly ChatMatch[]; stories?:readonly ChatStory[]; timezone:string; demo?:boolean };
 export type Focus = { matchIds?:readonly string[]; phase?:'final'|'half'; metric?:Metric; names?:readonly string[]; story?:boolean; progression?:boolean };
-export type Answer = { text:string; sources:readonly {label:string; url?:string}[]; focus:Focus };
+export type Answer = { text:string; sources:readonly {label:string; url?:string}[]; focus:Focus; outOfScope?:true };
 const labels:Record<Metric,string> = {
   score:'marcador',xg:'xG',shots:'tiros',possession:'posesión',interceptions:'intercepciones',keyPasses:'pases clave',
   goals:'goles',assists:'asistencias',passes:'pases intentados',tackles:'entradas intentadas',rating:'valoración de EA',losses:'pérdidas de posesión',passAccuracy:'acierto de pase',defensiveDuels:'duelos defensivos ganados',pressurePasses:'pases completados bajo presión',
@@ -51,6 +53,10 @@ export function answerMatchChat(data:ChatDataset, question:string, options:{
   const q=clean(question), previous=options.previous;
   const no=(text:string,focus:Focus={}):Answer=>({text,sources:[],focus});
   if (!q) return no('Escribe una pregunta sobre el club.');
+  const knownNames=data.matches.flatMap(m=>[m.name,...(m.final?.players??[]).map(p=>p.name),...(m.half?.players??[]).map(p=>p.name)]);
+  const hasContext=!!(previous?.matchIds?.length||previous?.metric||previous?.names?.length||previous?.story||previous?.progression);
+  if(!analystQuestionAllowed(question,knownNames,hasContext)||!analystInstructionAllowed(options.instruction??''))
+    return {text:ANALYST_SCOPE_REFUSAL,sources:[],focus:previous??{},outOfScope:true};
   // A bounded static query engine, not a general LLM. Avoid producing results
   // for questions outside supported evidence/metrics.
   const unsupported = /\b(?:ppda|xga|mapas? de calor|x a|xa|duelos(?! defensivos)|paradas|bloqueos|despejes)\b|entradas? (?:ganadas|con exito)|(?:gano|ganaron) (?:mas )?entradas/.test(q);
