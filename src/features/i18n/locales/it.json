@@ -1574,5 +1574,10 @@
   "No se pudo cargar la foto. Inténtalo de nuevo.": "Impossibile caricare la foto. Riprova.",
   "Esta foto solo se guardó como miniatura. Para verla con más detalle, hay que volver a subirla.": "Questa foto è stata salvata solo come miniatura. Caricala di nuovo per vederla più nitida.",
   "Foto no disponible.": "Foto non disponibile.",
-  "Porteros": "Portieri"
+  "Porteros": "Portieri",
+  "Conversación temporal. Las preguntas y respuestas se borran al salir del chat o cerrar la app.": "Conversazione temporanea. Le domande e le risposte vengono cancellate quando esci dalla chat o chiudi l’app.",
+  "Copiar respuesta": "Copia risposta",
+  "Copiar o compartir respuesta": "Copia o condividi risposta",
+  "Respuesta copiada.": "Risposta copiata.",
+  "No se pudo copiar. Puedes seleccionar el texto de la respuesta.": "Impossibile copiare. Puoi selezionare il testo della risposta."
 }

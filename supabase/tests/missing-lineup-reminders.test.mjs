@@ -58,7 +58,7 @@ test('revalidate publication, cancellation, reschedule, elapsed kickoff, role an
  }
 });
 test('batch limit leaves other due events for subsequent execution and rescheduled kickoff can get a new reminder',async()=>{
- const a=await fixture(10), b=await fixture(20);
+ const a=await fixture(10); await fixture(20);
  const first=await prepare(1);assert.equal(first.length,1);
  const second=await prepare(1);assert.equal(second.length,1);
  assert.notEqual(first[0],second[0]);assert.deepEqual(await prepare(),[]);

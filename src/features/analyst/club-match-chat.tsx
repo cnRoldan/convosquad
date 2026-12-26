@@ -37,8 +37,8 @@ export function ClubMatchChat({clubId,userId,timezone}:{clubId:string;userId:str
     });
     return {matches:mergeReviewedVideo(rows,reviewed.data),stories,timezone};
   },[clubId,timezone]);
-  const model=useCallback(async(request:Parameters<NonNullable<ComponentProps<typeof MatchChatPanel>['model']>>[0])=>{
-    const {data,error}=await requireSupabase().functions.invoke('club-analyst',{body:{...request,clubId}});
+  const model=useCallback(async(request:Parameters<NonNullable<ComponentProps<typeof MatchChatPanel>['model']>>[0],signal?:AbortSignal)=>{
+    const {data,error}=await requireSupabase().functions.invoke('club-analyst',{body:{...request,clubId},...(signal?{signal}:{})});
     if(error)throw error;
     if(!data||typeof data.state!=='string')throw new Error('Analyst response invalid');
     if(data.state==='answer'&&(typeof data.answer?.text!=='string'||!Array.isArray(data.answer.sources)))throw new Error('Analyst response invalid');

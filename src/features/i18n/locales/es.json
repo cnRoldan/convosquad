@@ -1574,5 +1574,10 @@
   "No se pudo cargar la foto. Inténtalo de nuevo.": "No se pudo cargar la foto. Inténtalo de nuevo.",
   "Esta foto solo se guardó como miniatura. Para verla con más detalle, hay que volver a subirla.": "Esta foto solo se guardó como miniatura. Para verla con más detalle, hay que volver a subirla.",
   "Foto no disponible.": "Foto no disponible.",
-  "Porteros": "Porteros"
+  "Porteros": "Porteros",
+  "Conversación temporal. Las preguntas y respuestas se borran al salir del chat o cerrar la app.": "Conversación temporal. Las preguntas y respuestas se borran al salir del chat o cerrar la app.",
+  "Copiar respuesta": "Copiar respuesta",
+  "Copiar o compartir respuesta": "Copiar o compartir respuesta",
+  "Respuesta copiada.": "Respuesta copiada.",
+  "No se pudo copiar. Puedes seleccionar el texto de la respuesta.": "No se pudo copiar. Puedes seleccionar el texto de la respuesta."
 }

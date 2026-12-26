@@ -2687,6 +2687,76 @@ test('Analista is the fifth main tab and is read-only for an ordinary club membe
   } finally { await f.close(); }
 });
 
+test('Analista chat is temporary across tab changes, app background and delayed responses',async()=>{
+ const f=await fixture({clubRole:'admin'});
+ const {page}=f;
+ let releaseRequest, requested;
+ const requestedPromise=new Promise(resolve=>{requested=resolve;});
+ const lateResponse=new Promise(resolve=>{releaseRequest=resolve;});
+ try {
+  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+  await page.route('**/rest/v1/rpc/read_club_premium',r=>r.fulfill({json:true}));
+  await page.route('**/rest/v1/rpc/read_latest_published_club_chronicle',r=>r.fulfill({json:null}));
+  await page.route('**/rest/v1/rpc/read_latest_club_chronicle',r=>r.fulfill({json:null}));
+  await page.route('**/rest/v1/rpc/list_published_club_chronicles',r=>r.fulfill({json:[]}));
+  await page.route('**/rest/v1/rpc/list_analyst_reviewed_video',r=>r.fulfill({json:[]}));
+  await page.route('**/rest/v1/rpc/read_ea_club_history',r=>r.fulfill({json:{matches:[{id:'123456789',at:'2026-12-20T22:00:00Z',type:'friendlyMatch',club:{score:2},opponents:[{score:0,details:{name:'Rival de prueba'}}]}]}}));
+  await page.route('**/functions/v1/club-analyst',async r=>{
+    const q=r.request().postDataJSON().question;
+    if(q.includes('temporada')){requested();await lateResponse;}
+    await r.fulfill({json:{state:'answer',answer:{text:q.includes('temporada')?'RESPUESTA RETRASADA':'Respuesta de prueba',sources:[]}}}).catch(()=>{});
+  });
+  const button=(name)=>page.getByRole('button',{name,exact:true});
+  const question=page.getByRole('textbox',{name:'Tu pregunta',exact:true});
+  const ask=async q=>{await question.fill(q);await button('Preguntar').click();};
+  await page.goto(origin+'/analyst');
+  await question.waitFor();
+  const first='¿Cómo quedó el último partido?';
+  await ask(first);
+  await button('Copiar respuesta').waitFor();
+  await button('Copiar respuesta').click();
+  await page.getByText('Respuesta copiada.',{exact:true}).waitFor();
+  assert.ok((await page.evaluate(()=>navigator.clipboard.readText())).length>0);
+  assert.equal(await page.evaluate(text=>Object.values(localStorage).some(value=>value.includes(text)),first),false);
+  await button('Instrucciones del chat').click();
+  await page.getByRole('textbox',{name:'Cómo quieres que responda',exact:true}).fill('sé conciso');
+  await question.fill('pregunta sin enviar');
+  await page.getByRole('tab',{name:'Inicio',exact:true}).click();
+  await page.getByRole('tab',{name:'Analista',exact:true}).click();
+  await question.waitFor();
+  assert.equal(await question.inputValue(),'');
+  assert.equal(await button('Copiar respuesta').count(),0);
+  await button('Instrucciones del chat').click();
+  assert.equal(await page.getByRole('textbox',{name:'Cómo quieres que responda',exact:true}).inputValue(),'');
+  await ask(first);
+  await button('Copiar respuesta').waitFor();
+  await page.getByRole('tab',{name:'Crónicas',exact:true}).click();
+  await page.getByRole('tab',{name:'Chat',exact:true}).click();
+  await question.waitFor();
+  assert.equal(await button('Copiar respuesta').count(),0);
+  await ask(first);
+  await button('Copiar respuesta').waitFor();
+  // Simulate the real browser lifecycle without altering storage.
+  await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+  await question.waitFor({state:'hidden'});
+  await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
+  await question.waitFor();
+  assert.equal(await question.inputValue(),'');
+  assert.equal(await button('Copiar respuesta').count(),0);
+  await ask('¿Cómo ha evolucionado el equipo durante toda la temporada?');
+  await Promise.race([requestedPromise,new Promise((_,reject)=>setTimeout(()=>reject(new Error("Analyst request not observed")),10000))]);
+  await page.getByRole('tab',{name:'Inicio',exact:true}).click();
+  releaseRequest();
+  await page.getByRole('tab',{name:'Analista',exact:true}).click();
+  await question.waitFor();
+  assert.equal(await page.getByText('RESPUESTA RETRASADA',{exact:true}).count(),0);
+  assert.equal(await button('Copiar respuesta').count(),0);
+  await page.reload();
+  await question.waitFor();
+  assert.equal(await button('Copiar respuesta').count(),0);
+ } finally {releaseRequest?.();await f.close();}
+});
+
 test('ordinary members can view the active captain names, without management actions', async () => {
   const f = await fixture({ clubRole: 'player' });
   const { page } = f;
