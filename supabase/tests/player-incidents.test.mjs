@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { before, after, test } from 'node:test';
-import { createTestDatabase, asUser } from '../../scripts/database-test-utils.mjs';
+import { createTestDatabase, asUser, publishTestRatingLineup } from '../../scripts/database-test-utils.mjs';
 
 const [captain, peer, member, outsider] = [1, 2, 3, 4].map(i => `89000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
 let db, club, past, next, entries, players, first;
@@ -19,6 +19,7 @@ before(async () => {
   players = (await db.query('select * from public.players where club_id=$1 order by ea_id', [club.id])).rows;
   const before = new Date(Date.now() - 7200000).toISOString(), ended = new Date(Date.now() - 3600000).toISOString();
   past = await row(captain, "select * from public.create_call_up_with_evaluation($1,$2,null,'open',null,$3)", [club.id, before, ended]);
+  await publishTestRatingLineup(db,past);
   next = await row(captain, "select * from public.create_call_up($1,$2,'open')", [club.id, new Date(Date.now() + 86400000).toISOString()]);
   entries = (await db.query('select * from public.call_up_players where call_up_id=$1 order by ea_id_snapshot', [past.id])).rows;
 });

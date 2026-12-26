@@ -35,6 +35,7 @@ import { formatCallUpStart } from '@/lib/format';
 import { colors } from '@/theme';
 import type { Tables } from '@/types/database';
 import { LineupInstructionsButton } from '@/features/lineups/instructions';
+import { readRatingLineup } from '@/features/ratings/service';
 import { activateLineupAccess } from '@/features/lineups/service';
 
 type LateVote = {
@@ -96,6 +97,8 @@ export function CallUpScreen({ historicalRoute = false }: { historicalRoute?: bo
   } : null;
   const call = isDemo ? demoCall : snapshots.data?.call;
   const historical = historicalRoute || history === '1' || Boolean(call && callUpHasEnded(call, clock));
+  const loadRatingLineup = useCallback(() => callId ? readRatingLineup(callId) : Promise.resolve(null), [callId]);
+  const ratingLineup = useResource(`rating-lineup:${scope}:${callId}:${call?.updated_at}`, loadRatingLineup, enabled && admin && historical && Boolean(callId && call?.evaluation_at));
   function returnToCurrent() {
     if (historicalRoute) {
       if (router.canGoBack()) router.back();
@@ -110,8 +113,8 @@ export function CallUpScreen({ historicalRoute = false }: { historicalRoute?: bo
   const responseScope = `${scope}:${callId}`;
   const currentPending = pending?.scope === responseScope ? pending : null;
   const players = useMemo(() => currentPending && (currentPending.saving || currentPending.source === snapshots.data) ? sourcePlayers.map(player => player.id === currentPending.id ? { ...player, availability: currentPending.availability } : player) : sourcePlayers, [sourcePlayers, currentPending, snapshots.data]);
-  const { reload: reloadCalls } = calls; const { reload: reloadSnapshots } = snapshots; const { reload: reloadContacts } = contacts;
-  const refresh = useCallback(() => { reloadCalls(); reloadSnapshots(); reloadContacts(); setAidsRevision(value => value + 1); }, [reloadCalls, reloadSnapshots, reloadContacts]);
+  const { reload: reloadCalls } = calls; const { reload: reloadSnapshots } = snapshots; const { reload: reloadContacts } = contacts; const { reload: reloadRatingLineup } = ratingLineup;
+  const refresh = useCallback(() => { reloadCalls(); reloadSnapshots(); reloadContacts(); reloadRatingLineup(); setAidsRevision(value => value + 1); }, [reloadCalls, reloadSnapshots, reloadContacts, reloadRatingLineup]);
   const [manualRefresh, setManualRefresh] = useState(false);
   const isRefreshing = calls.isLoading || snapshots.isLoading || contacts.isLoading;
   const refreshManually = useCallback(() => {
@@ -212,7 +215,7 @@ export function CallUpScreen({ historicalRoute = false }: { historicalRoute?: bo
       <Text style={styles.date}>{formatCallUpStart(call.starts_at, call.timezone)} · {call.timezone} · <CallUpStatusLabel label={callUpStatusLabel(call, clock, historical)} /></Text>
       {admin && analytics.data === true && enabled && clubId && callUpHasEnded(call, clock) && (call.status === 'open' || call.status === 'closed')
         ? <EaMatchReview key={`${scope}:${call.id}:${openChronicle ?? ''}`} clubId={clubId} callId={call.id} timezone={call.timezone} startsAt={call.starts_at} openChronicle={historicalRoute && openChronicle === '1'} /> : null}
-      {admin && call.evaluation_at && historical ? <Button secondary label={t("Valorar jugadores")} onPress={() => router.push({ pathname: '/call-up-ratings', params: { id: call.id } })} /> : null}
+      {admin && call.evaluation_at && historical && !ratingLineup.error && ratingLineup.data?.published ? <Button secondary label={t("Valorar jugadores")} onPress={() => router.push({ pathname: '/call-up-ratings', params: { id: call.id } })} /> : null}
       {votingClosed && !historical ? <Body>{t("El plazo para marcar Disponible ha terminado. Puedes elegir No disponible o Backup.")}</Body> : null}
       {!historical && (call.status === 'open' || call.status === 'closed') ? <Button label={openingLineup ? 'Abriendo Tu 11…' : admin ? t('¡Forma tu 11!') : t('Consulta el 11')} disabled={openingLineup} onPress={() => void openLineup()} /> : null}
       <LineupInstructionsButton key={`${call.id}:${openInstructions ?? ''}`} callId={call.id} captain={admin} initiallyOpen={openInstructions === '1'} />

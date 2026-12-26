@@ -253,7 +253,7 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
     }
     else if (endpoint === 'set_lineup_position_lock') { positionLocked=body.p_locked; result=positionLocked; }
     else if (endpoint === 'read_lineup_preference') result = { playerColor: '#4C000B', jerseyColor: '#B3FF61', goalkeeperColor: '#F4A83A', positionLocked };
-    else if (endpoint === 'list_rating_call_ups') result = incidentWindowClosed ? [] : [past];
+    else if (endpoint === 'list_rating_call_ups') result = incidentWindowClosed || noPublishedLineup ? [] : [past];
     else if (endpoint === 'read_rating_lineup') { assert.equal(body.p_call_id,pastId); result={published:!noPublishedLineup,entryIds:noPublishedLineup?[]:entries.slice(0,11).map(entry=>entry.id)}; }
     else if (endpoint === 'set_preferred_language') result = null;
     else if (endpoint === 'list_player_link_requests') result = [];
@@ -655,15 +655,14 @@ test('ratings initially show published starters even when unavailable, and omit 
   } finally {await f.close();}
 });
 
-test('without a published XI, ratings explain manual selection instead of using availability',async()=>{
+test('without a published XI, ratings cannot be opened through a direct link',async()=>{
   const f=await fixture({route:'/call-up-ratings',noPublishedLineup:true});
   try {
-    await f.page.getByText('No se publicó un once para esta convocatoria. Añade manualmente a los jugadores que participaron para valorarlos.',{exact:true}).waitFor();
+    await f.page.getByText('No se publicó un once para esta convocatoria. No se puede valorar.',{exact:true}).waitFor();
     assert.equal(await f.page.getByLabel(/^Valoración de /).count(),0);
-    await f.page.getByRole('button',{name:'Añadir jugador a la valoración',exact:true}).click();
-    await f.page.getByRole('combobox',{name:'Jugador que añadir a la valoración',exact:true}).selectOption(uuid(30));
-    await f.page.getByRole('button',{name:'Añadir a la valoración',exact:true}).click();
-    await f.page.getByLabel('Valoración de Selu',{exact:true}).waitFor();
+    assert.equal(await f.page.getByRole('button',{name:'Añadir jugador a la valoración',exact:true}).count(),0);
+    assert.equal(await f.page.getByRole('button',{name:'Guardar valoraciones',exact:true}).count(),0);
+    assert.equal(f.state.ratings,0);
   } finally {await f.close();}
 });
 

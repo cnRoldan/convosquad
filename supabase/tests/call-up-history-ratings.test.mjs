@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { before, after, test } from 'node:test';
-import { createTestDatabase, asUser } from '../../scripts/database-test-utils.mjs';
+import { createTestDatabase, asUser, publishTestRatingLineup } from '../../scripts/database-test-utils.mjs';
 const [captain,second,member,outsider]=[1,2,3,4].map(n=>`99080000-0000-4000-8000-${String(n).padStart(12,'0')}`);
 let db,sequence=0;
 const query=(user,sql,args=[])=>asUser(db,user,tx=>tx.query(sql,args));
@@ -12,6 +12,7 @@ async function fixture(){
   await db.query("insert into public.club_members(club_id,user_id,role) values($1,$2,'admin'),($1,$3,'player')",[club.id,second,member]);
   for(const name of ['Player A','Player B','Player C'])await query(captain,"insert into public.players(club_id,ea_id,category) values($1,$2,'midfielders')",[club.id,name]);
   const call=(await query(captain,"select * from public.create_call_up_with_end($1,now()-interval '2 hours',now()-interval '1 hour',null,'open',null,true)",[club.id])).rows[0];
+  await publishTestRatingLineup(db,call);
   const entries=(await db.query('select * from public.call_up_players where call_up_id=$1 order by ea_id_snapshot',[call.id])).rows;
   return {club,call,entries};
 }

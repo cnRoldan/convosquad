@@ -1045,7 +1045,7 @@
   "Ya jugó aquí · 1 convocatoria": "Precedentemente giocato qui · 1 convocazione",
   "Ya jugó aquí · {{v0}} convocatorias": "Precedentemente giocato qui · {{v0}} convocazioni",
   "Se muestran los titulares del once publicado, independientemente de su voto. Puedes añadir a otros jugadores de la convocatoria si participaron a última hora.": "L'XI pubblicato a partire viene mostrato indipendentemente dai voti di disponibilità. Puoi aggiungere altri giocatori dalla call-up se hanno partecipato all'ultimo minuto.",
-  "No se publicó un once para esta convocatoria. Añade manualmente a los jugadores que participaron para valorarlos.": "Non è stato pubblicato alcun numero di partenza XI per questa call-up. Aggiungete manualmente i giocatori che hanno partecipato per valutarli.",
+  "No se publicó un once para esta convocatoria. No se puede valorar.": "Non è stata pubblicata una formazione per questa convocazione. Non è possibile assegnare valutazioni.",
   "Hay valoraciones o incidencias guardadas de jugadores fuera del once. Puedes consultarlas añadiendo al jugador a la valoración.": "Alcuni giocatori al di fuori dell'XI iniziale hanno salvato valutazioni o incidenti. Aggiungi un giocatore alla lista di valutazione per visualizzarli.",
   "Indicaciones de jugadores": "Istruzioni per il giocatore",
   "Mis indicaciones": "Le mie indicazioni",

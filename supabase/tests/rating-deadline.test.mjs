@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { before, after, afterEach, test } from 'node:test';
-import { createTestDatabase, asUser } from '../../scripts/database-test-utils.mjs';
+import { createTestDatabase, asUser, publishTestRatingLineup } from '../../scripts/database-test-utils.mjs';
 
 const [captain, second, player, outsider] = [1,2,3,4].map(n=>`7c000000-0000-4000-8000-${String(n).padStart(12,'0')}`);
 let db, sequence=0;
@@ -19,6 +19,7 @@ async function fixture(age='20 hours') {
 }
 async function create(clubId,age,enabled=true) {
  const call=(await query(captain,"select * from public.create_call_up_with_end($1,((now() at time zone 'UTC')::date-((select count(*) from public.call_ups where club_id=$1)+3)::integer)::timestamp at time zone 'UTC',now()-$2::interval,null,'open',null,$3)",[clubId,age,enabled])).rows[0];
+ await publishTestRatingLineup(db,call);
  await db.query("update public.call_ups set status='closed' where id=$1",[call.id]);return call;
 }
 const save=(user,call,entry,expected=null)=>query(user,'select public.save_player_ratings($1,$2)',[call.id,[{entry_id:entry.id,score:8,expected_updated_at:expected}]]);
@@ -106,4 +107,22 @@ test('revalida al enviar: guardar, perder el rol, cambiar hora o vencer el plazo
   assert.equal((await claim(events[0])).length,0,action);
   await db.query("update public.call_ups set status='cancelled' where id=$1",[call.id]);
  }
+});
+
+test('sin once publicado se bloquean lista, ambas escrituras y avisos, incluso con borrador',async()=>{
+ const {club,call,entry}=await fixture('1 hour');
+ await db.query('update public.call_up_lineups set published=null,published_at=null where call_up_id=$1',[call.id]);
+ assert.equal((await query(captain,'select * from public.list_rating_call_ups($1)',[club.id])).rows.length,0);
+ for(const rpc of ['save_player_ratings','save_my_player_ratings']) {
+   await assert.rejects(query(captain,`select public.${rpc}($1,$2)`,[call.id,[{entry_id:entry.id,score:8,expected_updated_at:null}]]),{code:'P0041'});
+ }
+ assert.equal((await prepare()).length,0);
+ await db.query("update public.call_ups set ends_at=now()-interval '20 hours' where id=$1",[call.id]);
+ assert.equal((await prepare()).length,0);
+ await publishTestRatingLineup(db,call);
+ const events=await prepare();
+ assert.equal(events.length,1);
+ await db.query('update public.call_up_lineups set published=null,published_at=null where call_up_id=$1',[call.id]);
+ assert.equal((await claim(events[0])).length,0);
+ assert.equal((await db.query('select count(*)::int n from public.player_ratings where call_up_id=$1',[call.id])).rows[0].n,0);
 });

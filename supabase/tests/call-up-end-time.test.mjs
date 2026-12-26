@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {before,after,test} from 'node:test';
-import {createTestDatabase,asUser} from '../../scripts/database-test-utils.mjs';
+import {createTestDatabase,asUser,publishTestRatingLineup} from '../../scripts/database-test-utils.mjs';
 const [captain,member,outsider]=[1,2,3].map(n=>`8e000000-0000-4000-8000-${String(n).padStart(12,'0')}`);
 let db,club;
 const query=(actor,sql,args=[])=>asUser(db,actor,tx=>tx.query(sql,args));
@@ -46,6 +46,7 @@ test('medianoche no archiva antes de la hora elegida; miembros ven la votación 
  await db.query('insert into public.club_members(club_id,user_id) values($1,$2)',[late.id,member]);
  await db.query("insert into public.players(club_id,user_id,ea_id,category) values($1,$2,'Late Player','midfielders')",[late.id,member]);
  const call=await row(captain,"select * from public.create_call_up_with_end($1,((now() at time zone $2)::date-1+time '21:50') at time zone $2,((now() at time zone $2)::date+time '02:00') at time zone $2,null,'open')",[late.id,zone]);
+ await publishTestRatingLineup(db,call);
  const closed=await row(captain,"select * from public.update_call_up_with_end($1,$2,'closed',$3)",[call.id,call.starts_at,call.ends_at]);
  assert.ok(closed.ends_at>new Date());
  assert.equal((await query(captain,'select * from public.list_rating_call_ups($1)',[late.id])).rows.length,0);

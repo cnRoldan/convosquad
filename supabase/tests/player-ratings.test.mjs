@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { before, after, test } from 'node:test';
-import { createTestDatabase, asUser } from '../../scripts/database-test-utils.mjs';
+import { createTestDatabase, asUser, publishTestRatingLineup } from '../../scripts/database-test-utils.mjs';
 const [admin,member,other,captain] = [1,2,3,4].map(n=>`7a000000-0000-4000-8000-${String(n).padStart(12,'0')}`);
 let db,club,foreign,calls=[],entries=[];
 const query=(user,sql,args=[])=>asUser(db,user,tx=>tx.query(sql,args));
@@ -16,7 +16,7 @@ before(async()=>{
  for(const name of ['Player A','Player B']) await row(admin,"insert into public.players(club_id,ea_id,category) values($1,$2,'midfielders') returning *",[club.id,name]);
  for(const days of [1,8,15,100,2,3]) {
   const starts=when(days);const evaluation=days===1?new Date(Date.now()-3600000).toISOString():days===2?new Date(Date.now()+3600000).toISOString():days===3?null:when(days,14);
-  const call=await row(admin,"select * from public.create_call_up_with_evaluation($1,$2,null,'open',null,$3)",[club.id,starts,evaluation]);calls.push(call);
+  const call=await row(admin,"select * from public.create_call_up_with_evaluation($1,$2,null,'open',null,$3)",[club.id,starts,evaluation]);calls.push(call); await publishTestRatingLineup(db,call);
   entries.push((await query(admin,'select * from public.call_up_players where call_up_id=$1 order by ea_id_snapshot',[call.id])).rows);
  }
 });

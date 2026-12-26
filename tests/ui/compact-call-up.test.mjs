@@ -33,7 +33,7 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await new Promise(resolve => server?.close(resolve)); });
 
-async function fixture({ width = 390, role = 'player', empty = false, status = 'open', linked = true, cooldown = false, historical = false, selectedCall = false, expandPanels = true, noCall = false, retained = false, closesAt = null, clockTime = null, endsAt = null, ratingsEnabled = false, ownAvailability = null, chronicleReview = null } = {}) {
+async function fixture({ width = 390, role = 'player', empty = false, status = 'open', linked = true, cooldown = false, historical = false, selectedCall = false, expandPanels = true, noCall = false, retained = false, closesAt = null, clockTime = null, endsAt = null, ratingsEnabled = false, ratingPublished = true, ownAvailability = null, chronicleReview = null } = {}) {
   const context = await browser.newContext({ locale: 'es-ES', viewport: { width, height: 844 } });
   const page = await context.newPage();
   if (clockTime !== null) await page.clock.install({time: clockTime});
@@ -107,6 +107,7 @@ async function fixture({ width = 390, role = 'player', empty = false, status = '
       if (endpoint === 'list_roster_helpers') return route.fulfill({json:[]});
       if (endpoint === 'list_roster_notification_status') return route.fulfill({json:[]});
       if (endpoint === 'list_rating_call_ups') return route.fulfill({json: []});
+      if (endpoint === 'read_rating_lineup') { assert.equal(role,'admin'); return route.fulfill({json:{published:ratingPublished,entryIds:[]}}); }
       if (endpoint === 'delete_cancelled_call_up') {
         assert.equal(role,'admin');assert.equal(call.status,'cancelled');
         assert.deepEqual(request.postDataJSON(),{p_call_up_id:callId,p_expected_version:call.status_version});
@@ -953,6 +954,18 @@ test('convocatoria sigue activa pasada medianoche y abre valoración al llegar a
  } finally {await f.close();}
 });
 
+
+test('una convocatoria terminada sin once publicado no muestra valoración en el historial',async()=>{
+ const date=new Date(Date.now()+86400000).toISOString().slice(0,10);
+ const end=`${date}T23:00:00Z`;
+ const f=await fixture({role:'admin',status:'closed',selectedCall:true,expandPanels:false,endsAt:end,ratingsEnabled:true,ratingPublished:false,clockTime:new Date(`${date}T22:30:00Z`)});
+ try {
+  await f.page.getByText('Votación cerrada. La convocatoria sigue activa.',{exact:true}).waitFor();
+  await f.page.clock.fastForward(30*60*1000+1000);
+  await f.page.getByText('Convocatoria finalizada.',{exact:true}).waitFor();
+  assert.equal(await f.page.getByRole('button',{name:'Valorar jugadores',exact:true}).count(),0);
+ } finally {await f.close();}
+});
 
 test('un jugador cambia su disponibilidad tras cerrar la votación y el equipo recibe las actualizaciones',async()=>{
  for(const timed of [false,true]) {

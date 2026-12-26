@@ -35,3 +35,10 @@ export async function activateTestClub(database, clubId, { premium = false } = {
     [clubId,premium],
   );
 }
+
+// Seed the official publication for disposable rating fixtures, not a local draft.
+export async function publishTestRatingLineup(database, call) {
+  const { rows } = await database.query('select source_player_id from public.call_up_players where call_up_id=$1 and source_player_id is not null order by id limit 11', [call.id]);
+  const document = {formation:'4-4-2', slots: rows.map((row,id)=>({id,x:.5,y:.5,playerId:row.source_player_id})),bench:[]};
+  await database.query('insert into public.call_up_lineups(call_up_id,club_id,draft,published,published_at) values($1,$2,$3,$3,now()) on conflict(call_up_id) do update set published=excluded.published,published_at=excluded.published_at', [call.id,call.club_id,document]);
+}

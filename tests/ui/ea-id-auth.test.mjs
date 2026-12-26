@@ -178,7 +178,7 @@ async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRos
       const visibleRatings = clubRole === 'admin' || club.ratings_visibility === 'members' ? ratings : club.ratings_visibility === 'self' ? ratings.filter(rating=>rating.player_id==='player-0') : [];
       if (['list_rating_call_ups','save_my_player_ratings'].includes(endpoint)) assert.equal(clubRole,'admin');
       else assert.ok(clubRole === 'admin' || club.ratings_visibility !== 'captains');
-      if (endpoint === 'list_rating_call_ups') return route.fulfill({json: performance ? [...(multipleRatingCalls?[{...ratingCall,id:'older-call',ends_at:new Date(Date.parse(ratingCall.ends_at)-3600000).toISOString()}]:[]),ratingCall] : []});
+      if (endpoint === 'list_rating_call_ups') return route.fulfill({json: performance && ratingPublished ? [...(multipleRatingCalls?[{...ratingCall,id:'older-call',ends_at:new Date(Date.parse(ratingCall.ends_at)-3600000).toISOString()}]:[]),ratingCall] : []});
       if (endpoint === 'player_ratings') return route.fulfill({json: visibleRatings});
       if (endpoint === 'save_my_player_ratings') {
         assert.equal(body.p_call_up_id,ratingCall.id);
@@ -958,32 +958,18 @@ test('valoraciones: solo titulares inicialmente; añadir un suplente conserva su
     assert.equal(f.requests.some(r=>['respond_to_call_up','refresh_call_up_roster'].includes(r.endpoint)),false);
   } finally {await f.close();}
 });
-test('valoraciones: sin once publicado se puede añadir manualmente a quien participó',async()=>{
-  const f=await fixture({clubRole:'admin',performance:true,ratingAvailability:['unavailable','unanswered'],ratingPublished:false});
+test('valoraciones: sin once publicado no se pide ni permite valorar',async()=>{
+  const f=await fixture({clubRole:'admin',performance:true,ratingPublished:false});
   try {
-    const {page}=f;await page.goto(`${origin}/call-up-ratings?id=00000000-0000-4000-8000-000000000906`);
-    await page.getByText('No hay jugadores que valorar.',{exact:true}).waitFor();
-    assert.equal(await page.getByRole('button',{name:'Guardar valoraciones',exact:true}).isDisabled(),true);
-    await page.getByRole('button',{name:'Añadir jugador a la valoración',exact:true}).click();
-    await page.getByLabel('Jugador que añadir a la valoración',{exact:true}).selectOption('rated-1');
-    await page.getByRole('button',{name:'Cancelar',exact:true}).click();
-    assert.equal(await page.getByLabel('Valoración de Candidate',{exact:true}).count(),0);
-    await page.getByRole('button',{name:'Añadir jugador a la valoración',exact:true}).click();
-    const picker=page.getByLabel('Jugador que añadir a la valoración',{exact:true});
-    assert.equal(await picker.inputValue(),'');
-    await picker.selectOption('rated-0');
-    await page.getByRole('button',{name:'Añadir a la valoración',exact:true}).click();
-    await selectRating(page,'EA-Player_9','0');
-    await page.getByRole('button',{name:'Guardar valoraciones',exact:true}).click();
-    await page.getByText('Valoraciones guardadas.',{exact:true}).waitFor();
-    await page.getByRole('button',{name:'Añadir jugador a la valoración',exact:true}).click();
-    await page.getByLabel('Jugador que añadir a la valoración',{exact:true}).selectOption('rated-0');
-    await page.getByRole('button',{name:'Añadir a la valoración',exact:true}).click();
-    await assertRating(page,'EA-Player_9','0');
-    assert.equal(await page.getByLabel('Valoración de Candidate',{exact:true}).count(),0);
-    assert.equal(f.requests.find(r=>r.endpoint==='save_my_player_ratings').body.p_ratings.length,1);
+    const {page}=f;
+    await page.goto(`${origin}/call-up-ratings?id=00000000-0000-4000-8000-000000000906`);
+    await page.getByText('No se publicó un once para esta convocatoria. No se puede valorar.',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Guardar valoraciones',exact:true}).count(),0);
+    assert.equal(await page.getByRole('button',{name:'Añadir jugador a la valoración',exact:true}).count(),0);
+    assert.equal(f.requests.some(r=>r.endpoint==='save_my_player_ratings'),false);
   } finally {await f.close();}
 });
+
 test('valoraciones: conserva notas previas de no disponibles y bloquea añadir antes de la hora programada',async()=>{
   const saved=await fixture({clubRole:'admin',performance:true,ratingAvailability:['unavailable','unanswered'],seedRatings:true});
   try {

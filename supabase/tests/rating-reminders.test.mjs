@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { before, after, test } from 'node:test';
-import { createTestDatabase, asUser } from '../../scripts/database-test-utils.mjs';
+import { createTestDatabase, asUser, publishTestRatingLineup } from '../../scripts/database-test-utils.mjs';
 
 const [captain, player, other] = [1,2,3].map(n=>`7b000000-0000-4000-8000-${String(n).padStart(12,'0')}`);
 let db,club,callSequence=0;
@@ -8,6 +8,7 @@ const query=(user,sql,args=[])=>asUser(db,user,tx=>tx.query(sql,args));
 const server=(sql,args=[])=>db.transaction(async tx=>{await tx.exec('set local role service_role');return tx.query(sql,args);});
 const create=async (due=true)=> {
  const call=(await query(captain,"select * from public.create_call_up_with_evaluation($1,now()-$3::interval,null,'open',null,now()+$2::interval)",[club.id,due?'-1 hour':'1 hour',`${++callSequence} days 2 hours`])).rows[0];
+ await publishTestRatingLineup(db,call);
  await db.query("update public.call_ups set status='closed' where id=$1",[call.id]);
  return call;
 };
