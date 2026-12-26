@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { before, after, test } from 'node:test';
@@ -9,9 +9,12 @@ import { posterGeometry } from '../../src/features/lineups/poster-geometry.ts';
 
 let browser, server, origin;
 const root = path.resolve('dist-ui');
+const artifactDir = path.resolve(process.env.UI_ARTIFACT_DIR || 'test-results');
+const artifactPath = name => path.join(artifactDir, name);
 const uuid = n => `99000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const userId = uuid(1), clubId = uuid(2), nextId = uuid(3), pastId = uuid(4);
 before(async () => {
+  mkdirSync(artifactDir, { recursive: true });
   server = createServer((req, res) => {
     let file = path.join(root, decodeURIComponent(new URL(req.url, 'http://localhost').pathname));
     if (existsSync(file) && statSync(file).isDirectory() && existsSync(path.join(file, 'index.html'))) file = path.join(file, 'index.html');
@@ -125,6 +128,11 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
     else if (endpoint === 'read_club_vpg_awards') result=[];
     else if (endpoint === 'read_club_premium') result=true;
     else if (endpoint === 'read_club_activation') result={activated:true,canCreateCallUps:true};
+    else if (endpoint === 'read_latest_published_club_chronicle') {
+      assert.equal(body.p_club_id,clubId); result=null;
+    } else if (endpoint === 'read_latest_club_chronicle') {
+      assert.equal(role,'admin'); assert.equal(body.p_club_id,clubId); result=null;
+    }
     else if (endpoint === 'read_club_dashboard_records') result={leaders:{},goalkeepers:[],callRank:[]};
     else if (endpoint === 'list_roster_helpers') result=rosterHelpers;
     else if (endpoint === 'remove_roster_helper') {
@@ -495,11 +503,15 @@ test('suggestions select a bench attacker, then swap an experienced midfielder i
     await page.getByRole('button',{name:'Jugador_12, dorsal 12',exact:true}).click();
     await page.getByRole('button',{name:'Mandar al banquillo',exact:true}).click();
     await page.getByRole('button',{name:'Posición vacía',exact:true}).click();
+    const finalSave=page.waitForResponse(response=>response.url().endsWith('/autosave_lineup_workspace') && response.ok()
+      && response.request().postDataJSON().p_document.slots.some(slot=>slot.id===9 && slot.playerId===uuid(14)));
     await page.getByLabel('Jugadores sugeridos',{exact:true}).getByRole('button',{name:'Elegir Jugador_5',exact:true}).click();
     await page.getByRole('button',{name:'Jugador_5, dorsal 5',exact:true}).click();
     await page.getByText('Cambiar jugador',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Cerrar',exact:true}).click();
-    assert.equal(await page.getByText('Tienes cambios sin guardar.',{exact:true}).count(),1);
+    const saved=(await finalSave).request().postDataJSON().p_document;
+    assert.equal(saved.slots.find(slot=>slot.id===4).playerId,null);
+    assert.equal(saved.slots.find(slot=>slot.id===9).playerId,uuid(14));
     assert.equal(await page.getByRole('button',{name:'Posición vacía',exact:true}).count(),1);
   } finally { await f.close(); }
 });
@@ -545,7 +557,7 @@ for(const withCrest of [false,true]) test(`generated portrait poster downloads r
     await page.getByRole('button',{name:'Generar imagen',exact:true}).click();
     const download=await pending;
     assert.equal(download.suggestedFilename(),'convosquad-once.png');
-    const file=withCrest?'/workspace/shared/lineup-field-focused-crest.png':'/workspace/shared/lineup-field-focused.png';
+    const file=withCrest?artifactPath('lineup-field-focused-crest.png'):artifactPath('lineup-field-focused.png');
     await download.saveAs(file);
     const png=readFileSync(file);
     assert.equal(png.readUInt32BE(16),posterGeometry.width);assert.equal(png.readUInt32BE(20),posterGeometry.height);
@@ -605,7 +617,7 @@ test('lineup expands on iPad and Surface, keeps editing state on resize and retu
     await page.setViewportSize({width:1032,height:1376});
     await page.waitForFunction(()=>getComputedStyle(document.querySelector('[data-testid="lineup-workspace"]')).flexDirection==='row');
     assert.equal(await page.getByRole('button',{name:'Posición vacía',exact:true}).count(),1);
-    await page.screenshot({path:'/workspace/shared/lineup-tablet-responsive.png',fullPage:true});
+    await page.screenshot({path:artifactPath('lineup-tablet-responsive.png'),fullPage:true});
   } finally { await f.close(); }
 });
 
@@ -735,7 +747,7 @@ test('rating buttons distinguish zero, ten, not rated and not selected',async()=
   assert.equal(f.state.ratingChanges[1].p_ratings[0].not_selected,true);
   assert.equal('score' in f.state.ratingChanges[1].p_ratings[0],false);
   await page.getByLabel('Valoración de Selu',{exact:true}).scrollIntoViewIfNeeded();
-  await page.screenshot({path:'/workspace/shared/rating-selector.png',fullPage:false});
+  await page.screenshot({path:artifactPath('rating-selector.png'),fullPage:false});
  }finally {await f.close();}
 });
 
@@ -773,7 +785,7 @@ test('captain sees coloured historical averages on the pitch, bench and player s
   await page.getByText('VAL MED: 49',{exact:true}).waitFor();
   await page.getByLabel('Sin valoraciones históricas para Jugador_5',{exact:true}).waitFor();
   assert.equal(await page.getByLabel('Incidencias vigentes',{exact:true}).count(),2);
-  await page.getByTestId('lineup-pitch').screenshot({path:'/workspace/shared/lineup-historical-ratings.png'});
+  await page.getByTestId('lineup-pitch').screenshot({path:artifactPath('lineup-historical-ratings.png')});
   await page.getByRole('button',{name:'Selu, dorsal 1',exact:true}).click();
   assert.equal(await page.getByLabel('Media histórica de Jugador_12: 8,25 de 10',{exact:true}).count(),2);
   await page.getByRole('button',{name:'Elegir Jugador_12',exact:true}).click();
@@ -799,7 +811,7 @@ test('published poster opens from call-up without downloading or loading the edi
   const embeddedCrest=page.getByTestId('published-lineup-image').locator('svg image');
   assert.ok((await embeddedCrest.evaluateAll(images=>images.map(img=>img.getAttribute('href')??img.getAttribute('xlink:href')??''))).some(href=>href.startsWith('data:image/png;base64,')));
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-  const screenshot=await page.getByTestId('published-lineup-image').screenshot({path:'/workspace/shared/published-lineup-view.png'});
+  const screenshot=await page.getByTestId('published-lineup-image').screenshot({path:artifactPath('published-lineup-view.png')});
   const bright=await page.evaluate(async src=>{
    const image=new Image();image.src=src;await image.decode();
    const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
@@ -960,7 +972,7 @@ test('rating toggle hides and restores player ratings and team average without e
   await page.getByLabel('Media histórica de Selu: 2,5 de 10',{exact:true}).waitFor();
   assert.equal(await page.getByText('Tienes cambios sin guardar.',{exact:true}).count(),0);
   assert.equal(f.state.instructionSaves.length,0);
-  await color.locator('..').screenshot({path:'/workspace/shared/lineup-rating-star.png'});
+  await color.locator('..').screenshot({path:artifactPath('lineup-rating-star.png')});
  }finally {await f.close();}
 });
 

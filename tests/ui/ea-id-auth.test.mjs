@@ -9,6 +9,15 @@ import { chromium } from 'playwright';
 import { swipeTouch } from './touch-gestures.mjs';
 
 let browser, server, origin;
+const ratingRadio=(page,player,score)=>page.getByRole('radio',{
+  name:score===''?`Sin valorar: ${player}`:`Nota ${score} para ${player}`,exact:true,
+});
+const selectRating=(page,player,score)=>score==='not_selected'
+  ? page.getByRole('button',{name:`No alineado: ${player}`,exact:true}).click()
+  : ratingRadio(page,player,score).click();
+const assertRating=async(page,player,score)=>{
+  assert.equal(await ratingRadio(page,player,score).getAttribute('aria-checked'),'true');
+};
 before(async () => {
   const root = path.resolve('dist-ui');
   server = createServer((req, res) => {
@@ -156,13 +165,23 @@ async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRos
     if (endpoint === 'read_rating_lineup') { assert.equal(clubRole,'admin'); return route.fulfill({json:{published:ratingPublished,entryIds:ratingPublished?ratingStarters.map(index=>ratingPlayers[index].id):[]}}); }
     if (endpoint === 'list_player_incidents') { assert.equal(clubRole,'admin'); return route.fulfill({json:[]}); }
     if (endpoint === 'list_player_link_requests') { assert.equal(clubRole,'admin'); return route.fulfill({json:[]}); }
-    if (['list_rating_call_ups','get_player_performance','get_player_rating_history','save_player_ratings','player_ratings'].includes(endpoint)) {
+    if (endpoint === 'read_my_player_ratings' || endpoint === 'read_call_up_rating_averages') {
+      assert.equal(clubRole,'admin'); assert.equal(body.p_call_up_id,ratingCall.id);
+      if (endpoint === 'read_my_player_ratings') return route.fulfill({json:ratings});
+      return route.fulfill({json:ratings.map(rating=>({
+        call_up_player_id:rating.call_up_player_id,
+        average_score:rating.not_selected?null:rating.score,
+        rating_count:rating.not_selected?0:1,
+      }))});
+    }
+    if (['list_rating_call_ups','get_player_performance','get_player_rating_history','save_my_player_ratings','player_ratings'].includes(endpoint)) {
       const visibleRatings = clubRole === 'admin' || club.ratings_visibility === 'members' ? ratings : club.ratings_visibility === 'self' ? ratings.filter(rating=>rating.player_id==='player-0') : [];
-      if (['list_rating_call_ups','save_player_ratings'].includes(endpoint)) assert.equal(clubRole,'admin');
+      if (['list_rating_call_ups','save_my_player_ratings'].includes(endpoint)) assert.equal(clubRole,'admin');
       else assert.ok(clubRole === 'admin' || club.ratings_visibility !== 'captains');
       if (endpoint === 'list_rating_call_ups') return route.fulfill({json: performance ? [...(multipleRatingCalls?[{...ratingCall,id:'older-call',ends_at:new Date(Date.parse(ratingCall.ends_at)-3600000).toISOString()}]:[]),ratingCall] : []});
       if (endpoint === 'player_ratings') return route.fulfill({json: visibleRatings});
-      if (endpoint === 'save_player_ratings') {
+      if (endpoint === 'save_my_player_ratings') {
+        assert.equal(body.p_call_up_id,ratingCall.id);
         if (ratingConflict) return route.fulfill({status:409,json:{code:'40001',message:'Changed'}});
         for (const value of body.p_ratings) {
           const entry=ratingPlayers.find(player=>player.id===value.entry_id);
@@ -873,16 +892,16 @@ test('valoraciones: capitán guarda cero y No convocado, consulta media e histor
     await page.getByRole('button',{name:'Abrir menú del club',exact:true}).click();await page.getByRole('button',{name:'Valoraciones y rendimiento',exact:true}).click();
     await page.getByRole('button',{name:/^Valorar convocatoria del /}).click();
     await page.getByText('Solo los capitanes del club pueden ver estas valoraciones.',{exact:true}).filter({visible:true}).waitFor();
-    await page.getByLabel('Valoración de EA-Player_9',{exact:true}).selectOption('0');
-    await page.getByLabel('Valoración de Candidate',{exact:true}).selectOption('not_selected');
+    await selectRating(page,'EA-Player_9','0');
+    await selectRating(page,'Candidate','not_selected');
     await page.getByRole('button',{name:'Guardar valoraciones',exact:true}).click();
     await page.getByText('Valoraciones guardadas.',{exact:true}).waitFor();
-    const saved=f.requests.find(request=>request.endpoint==='save_player_ratings');
+    const saved=f.requests.find(request=>request.endpoint==='save_my_player_ratings');
     assert.equal(saved.body.p_ratings[0].score,0);assert.equal(saved.body.p_ratings[1].not_selected,true);
     assert.equal(saved.body.p_ratings[0].expected_updated_at,null);
-    assert.equal(await page.getByLabel('Valoración de EA-Player_9',{exact:true}).inputValue(),'0');
+    await assertRating(page,'EA-Player_9','0');
     await page.getByRole('button',{name:'Ver rendimiento del club',exact:true}).click();
-    await page.getByText('Media: 0 / 10',{exact:true}).filter({visible:true}).waitFor();
+    await page.getByText('Media capitanes: 0 / 10',{exact:true}).filter({visible:true}).waitFor();
     await page.getByText('Sin media',{exact:true}).filter({visible:true}).waitFor();
     await page.getByRole('button',{name:'Ver historial de EA-Player_9',exact:true}).click();
     await page.getByText(/ · 0 \/ 10$/).filter({visible:true}).waitFor();
@@ -896,12 +915,12 @@ test('valoraciones: hora futura bloquea notas y jugadores no entran a la gestió
     assert.equal(await f.page.getByRole('button',{name:/^Valorar convocatoria del /}).count(),0);
     await f.page.goto(`${origin}/call-up-ratings?id=00000000-0000-4000-8000-000000000906`);
     await f.page.getByText('Solo puedes valorar la última convocatoria finalizada durante las 24 horas siguientes a su finalización.',{exact:true}).waitFor();
-    assert.equal(await f.page.getByLabel('Valoración de EA-Player_9',{exact:true}).isDisabled(),true);
-    assert.equal(f.requests.some(request=>request.endpoint==='save_player_ratings'),false);
+    assert.equal(await ratingRadio(f.page,'EA-Player_9','0').isDisabled(),true);
+    assert.equal(f.requests.some(request=>request.endpoint==='save_my_player_ratings'),false);
   } finally {await f.close();}
   const player=await fixture({clubRole:'player',performance:true});
   try {
-    await player.page.goto(`${origin}/performance`);await player.page.getByRole('button',{name:'Ver plantilla',exact:true}).waitFor();
+    await player.page.goto(`${origin}/performance`);await player.page.waitForURL('**/home');
     assert.equal(player.requests.some(request=>['get_player_performance','list_rating_call_ups','player_ratings'].includes(request.endpoint)),false);
     assert.equal(await player.page.getByRole('button',{name:'Valoraciones y rendimiento',exact:true}).count(),0);
   } finally {await player.close();}
@@ -912,30 +931,30 @@ test('valoraciones: solo titulares inicialmente; añadir un suplente conserva su
     const {page}=f;await page.goto(`${origin}/call-up-ratings?id=00000000-0000-4000-8000-000000000906`);
     await page.getByLabel('Valoración de EA-Player_9',{exact:true}).waitFor();
     assert.equal(await page.getByLabel('Valoración de Candidate',{exact:true}).count(),0);
-    await page.getByLabel('Valoración de EA-Player_9',{exact:true}).selectOption('8');
+    await selectRating(page,'EA-Player_9','8');
     await page.getByRole('button',{name:'Añadir jugador a la valoración',exact:true}).click();
     assert.equal(await page.getByRole('button',{name:'Añadir a la valoración',exact:true}).isDisabled(),true);
     const picker=page.getByLabel('Jugador que añadir a la valoración',{exact:true});
     assert.deepEqual(await picker.locator('option').allTextContents(),['Selecciona un jugador','Candidate']);
     await picker.selectOption('rated-1');
     await page.getByRole('button',{name:'Añadir a la valoración',exact:true}).click();
-    assert.equal(await page.getByLabel('Valoración de EA-Player_9',{exact:true}).inputValue(),'8');
-    assert.equal(await page.getByLabel('Valoración de Candidate',{exact:true}).inputValue(),'');
-    assert.equal(f.requests.some(r=>r.endpoint==='save_player_ratings'),false);
+    await assertRating(page,'EA-Player_9','8');
+    await assertRating(page,'Candidate','');
+    assert.equal(f.requests.some(r=>r.endpoint==='save_my_player_ratings'),false);
     assert.equal(await page.getByRole('button',{name:'Añadir jugador a la valoración',exact:true}).count(),0);
-    await page.getByLabel('Valoración de Candidate',{exact:true}).selectOption('7');
+    await selectRating(page,'Candidate','7');
     await page.getByRole('button',{name:'Guardar valoraciones',exact:true}).click();
     await page.getByText('Valoraciones guardadas.',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Añadir jugador a la valoración',exact:true}).click();
     await page.getByLabel('Jugador que añadir a la valoración',{exact:true}).selectOption('rated-1');
     await page.getByRole('button',{name:'Añadir a la valoración',exact:true}).click();
-    assert.equal(await page.getByLabel('Valoración de Candidate',{exact:true}).inputValue(),'7');
-    assert.deepEqual(f.requests.find(r=>r.endpoint==='save_player_ratings').body.p_ratings.map(r=>[r.entry_id,r.score]),[['rated-0',8],['rated-1',7]]);
+    await assertRating(page,'Candidate','7');
+    assert.deepEqual(f.requests.find(r=>r.endpoint==='save_my_player_ratings').body.p_ratings.map(r=>[r.entry_id,r.score]),[['rated-0',8],['rated-1',7]]);
     await page.reload();
     await page.getByRole('button',{name:'Añadir jugador a la valoración',exact:true}).click();
     await page.getByLabel('Jugador que añadir a la valoración',{exact:true}).selectOption('rated-1');
     await page.getByRole('button',{name:'Añadir a la valoración',exact:true}).click();
-    assert.equal(await page.getByLabel('Valoración de Candidate',{exact:true}).inputValue(),'7');
+    await assertRating(page,'Candidate','7');
     assert.equal(f.requests.some(r=>['respond_to_call_up','refresh_call_up_roster'].includes(r.endpoint)),false);
   } finally {await f.close();}
 });
@@ -954,15 +973,15 @@ test('valoraciones: sin once publicado se puede añadir manualmente a quien part
     assert.equal(await picker.inputValue(),'');
     await picker.selectOption('rated-0');
     await page.getByRole('button',{name:'Añadir a la valoración',exact:true}).click();
-    await page.getByLabel('Valoración de EA-Player_9',{exact:true}).selectOption('0');
+    await selectRating(page,'EA-Player_9','0');
     await page.getByRole('button',{name:'Guardar valoraciones',exact:true}).click();
     await page.getByText('Valoraciones guardadas.',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Añadir jugador a la valoración',exact:true}).click();
     await page.getByLabel('Jugador que añadir a la valoración',{exact:true}).selectOption('rated-0');
     await page.getByRole('button',{name:'Añadir a la valoración',exact:true}).click();
-    assert.equal(await page.getByLabel('Valoración de EA-Player_9',{exact:true}).inputValue(),'0');
+    await assertRating(page,'EA-Player_9','0');
     assert.equal(await page.getByLabel('Valoración de Candidate',{exact:true}).count(),0);
-    assert.equal(f.requests.find(r=>r.endpoint==='save_player_ratings').body.p_ratings.length,1);
+    assert.equal(f.requests.find(r=>r.endpoint==='save_my_player_ratings').body.p_ratings.length,1);
   } finally {await f.close();}
 });
 test('valoraciones: conserva notas previas de no disponibles y bloquea añadir antes de la hora programada',async()=>{
@@ -970,14 +989,14 @@ test('valoraciones: conserva notas previas de no disponibles y bloquea añadir a
   try {
     await saved.page.goto(`${origin}/call-up-ratings?id=00000000-0000-4000-8000-000000000906`);
     await saved.page.getByLabel('Valoración de Candidate',{exact:true}).waitFor();
-    assert.equal(await saved.page.getByLabel('Valoración de Candidate',{exact:true}).inputValue(),'4');
-    assert.equal(await saved.page.getByLabel('Valoración de EA-Player_9',{exact:true}).inputValue(),'8');
+    await assertRating(saved.page,'Candidate','4');
+    await assertRating(saved.page,'EA-Player_9','8');
   } finally {await saved.close();}
   const future=await fixture({clubRole:'admin',performance:true,ratingAvailability:['available','backup'],ratingStarters:[0],ratingFuture:true});
   try {
     await future.page.goto(`${origin}/call-up-ratings?id=00000000-0000-4000-8000-000000000906`);
     await future.page.getByRole('button',{name:'Añadir jugador a la valoración',exact:true,disabled:true}).waitFor();
-    assert.equal(future.requests.some(r=>r.endpoint==='save_player_ratings'),false);
+    assert.equal(future.requests.some(r=>r.endpoint==='save_my_player_ratings'),false);
   } finally {await future.close();}
 });
 test('crear convocatoria programa finalización tras medianoche y activa las valoraciones por defecto',async()=>{
@@ -1010,8 +1029,8 @@ test('visibilidad: por defecto privada, capitán puede compartir y el modo perso
     const f=await fixture({clubRole:'player',performance:true,ratingsVisibility:visibility,seedRatings:true});
     try {
       const {page}=f;await page.goto(`${origin}/home`);await page.getByRole('button',{name:'Abrir menú del club',exact:true}).click();await page.getByRole('button',{name:'Valoraciones y rendimiento',exact:true}).click();
-      await page.getByText('Media: 8 / 10',{exact:true}).waitFor();
-      assert.equal(await page.getByText('Media: 4 / 10',{exact:true}).count(),visibility==='self'?0:1);
+      await page.getByText('Media capitanes: 8 / 10',{exact:true}).waitFor();
+      assert.equal(await page.getByText('Media capitanes: 4 / 10',{exact:true}).count(),visibility==='self'?0:1);
       assert.equal(await page.getByRole('button',{name:'Guardar visibilidad',exact:true}).count(),0);
       assert.equal(await page.getByRole('button',{name:/^Valorar convocatoria del /}).count(),0);
     } finally {await f.close();}
@@ -1288,9 +1307,9 @@ test('valoración de 24 horas: solo una convocatoria, las vencidas se ocultan y 
    if(age===25) {
     await f.page.goto(`${origin}/call-up-ratings?id=00000000-0000-4000-8000-000000000906`);
     await f.page.getByText('Solo puedes valorar la última convocatoria finalizada durante las 24 horas siguientes a su finalización.',{exact:true}).waitFor();
-    assert.equal(await f.page.getByLabel('Valoración de EA-Player_9',{exact:true}).isDisabled(),true);
+    assert.equal(await ratingRadio(f.page,'EA-Player_9','0').isDisabled(),true);
     assert.equal(await f.page.getByRole('button',{name:'Guardar valoraciones',exact:true}).isDisabled(),true);
-    assert.equal(f.requests.some(r=>r.endpoint==='save_player_ratings'),false);
+    assert.equal(f.requests.some(r=>r.endpoint==='save_my_player_ratings'),false);
    }
   } finally {await f.close();}
  }
@@ -1301,12 +1320,12 @@ test('el editor abierto desactiva las notas al vencer las 24 horas sin tener que
  try {
   await f.page.clock.install({time:new Date()});
   await f.page.goto(`${origin}/call-up-ratings?id=00000000-0000-4000-8000-000000000906`);
-  const choice=f.page.getByLabel('Valoración de EA-Player_9',{exact:true});await choice.waitFor();
-  await choice.selectOption('8');assert.equal(await f.page.getByRole('button',{name:'Guardar valoraciones',exact:true}).isEnabled(),true);
+  const choice=ratingRadio(f.page,'EA-Player_9','8');await choice.waitFor();
+  await choice.click();assert.equal(await f.page.getByRole('button',{name:'Guardar valoraciones',exact:true}).isEnabled(),true);
   await f.page.clock.fastForward(60000);
   await f.page.getByText('Solo puedes valorar la última convocatoria finalizada durante las 24 horas siguientes a su finalización.',{exact:true}).waitFor();
   assert.equal(await choice.isDisabled(),true);assert.equal(await f.page.getByRole('button',{name:'Guardar valoraciones',exact:true}).isDisabled(),true);
-  assert.equal(f.requests.some(r=>r.endpoint==='save_player_ratings'),false);
+  assert.equal(f.requests.some(r=>r.endpoint==='save_my_player_ratings'),false);
  } finally {await f.close();}
 });
 
@@ -1318,7 +1337,7 @@ test('aviso de valoración lleva al editor de la finalizada y comprueba capitán
    await f.page.goto(`${origin}/notification?rating=1&club=${club}&call=${call}&user=${mode==='wrong-account'?'00000000-0000-4000-8000-000000000998':user}`);
    if(mode==='captain') {await f.page.waitForURL('**/call-up-ratings?*');await f.page.getByRole('button',{name:'Guardar valoraciones',exact:true}).waitFor();}
    else await f.page.getByText(mode==='player'?'Solo los capitanes de este club pueden gestionar las valoraciones.':'Este aviso pertenece a otra cuenta. Inicia sesión con la cuenta destinataria.',{exact:true}).waitFor();
-   assert.equal(f.requests.some(r=>['respond_to_call_up','save_player_ratings'].includes(r.endpoint)),false);
+   assert.equal(f.requests.some(r=>['respond_to_call_up','save_my_player_ratings'].includes(r.endpoint)),false);
   } finally {await f.close();}
  }
 });
@@ -2612,7 +2631,13 @@ test('ordinary members can view the active captain names, without management act
         { id: 'captain-2', profiles: { username: 'Capitán Bruno' } },
       ] });
     });
+    // The member home legitimately checks Premium to decide whether to show
+    // the chronicle preview. The read-only captain directory itself must not
+    // request the management quota or change a captain's role.
+    const dashboardPremium=page.waitForRequest(req=>req.url().endsWith('/read_club_premium'));
     await page.goto(origin+'/home');
+    await dashboardPremium;
+    const premiumBefore=f.requests.filter(req=>req.endpoint==='read_club_premium').length;
     await page.getByRole('button',{name:'Abrir menú del club',exact:true}).click();
     await page.getByTestId('club-side-menu').getByRole('button',{name:'Capitanes',exact:true}).click();
     await page.waitForURL('**/club-settings');
@@ -2620,7 +2645,8 @@ test('ordinary members can view the active captain names, without management act
     await page.getByText('Capitán Bruno',{exact:true}).waitFor();
     assert.ok(directoryRequests>0);
     assert.equal(await page.getByRole('button',{name:/Designar|Quitar capitanía/}).count(),0);
-    assert.equal(f.requests.some(req=>['set_club_member','read_club_premium'].includes(req.endpoint)),false);
+    assert.equal(f.requests.some(req=>req.endpoint==='set_club_member'),false);
+    assert.equal(f.requests.filter(req=>req.endpoint==='read_club_premium').length,premiumBefore);
     await page.getByRole('button',{name:'Volver',exact:true}).click();
     await page.waitForURL('**/home');
   } finally { await f.close(); }
