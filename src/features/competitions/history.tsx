@@ -97,7 +97,7 @@ const keeperTableStyles = StyleSheet.create({
 type History = { eaClubId: string | null; since: string | null; totalMatches: number; lastSync: string | null; warning: boolean; active: boolean; players: Player[]; goalkeepers?: Goalkeeper[]; callUps: CallRank[]; matches: Match[]; sources: { id: string; name: string }[] };
 const kinds = [{ value: 'all', label: 'Todos los partidos' }, { value: 'friendlyMatch', label: 'Amistosos' }, { value: 'leagueMatch', label: 'Liga de EA' }, { value: 'playoffMatch', label: 'Playoffs de EA' }];
 const sections = [
-  { value: 'matches', label: 'Partidos' }, { value: 'players', label: 'Jugadores' },
+  { value: 'matches', label: 'Partidos' }, { value: 'players', label: 'Jugadores' }, { value: 'goalkeepers', label: 'Porteros' },
 ] as const;
 const metrics = [
   { value: 'goals', label: 'Goleadores' }, { value: 'assists', label: 'Asistentes' }, { value: 'matches', label: 'Participaciones en EA' },
@@ -110,9 +110,9 @@ const advancedMetrics = new Set<Metric>(['passes_completed', 'tackles_attempted'
 const date = (value: string) => new Date(value).toLocaleString(intlLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 export function ClubHistoryScreen() {
   const { view, tab } = useLocalSearchParams<{ view?: string; tab?: string }>();
-  return view === 'awards' ? <ClubAwardsScreen /> : <ClubHistoryContent stats={view === 'stats'} initialSection={tab === 'players' ? 'players' : 'matches'} />;
+  return view === 'awards' ? <ClubAwardsScreen /> : <ClubHistoryContent stats={view === 'stats'} initialSection={tab === 'goalkeepers' ? 'goalkeepers' : tab === 'players' ? 'players' : 'matches'} />;
 }
-function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initialSection: 'matches' | 'players' }) {
+function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initialSection: (typeof sections)[number]['value'] }) {
   useLanguage();
   const [section, setSection] = useState<(typeof sections)[number]['value']>(initialSection);
   const { activeClub,currentMembership, roster } = useClub(); const { session, isDemo } = useAuth();
@@ -140,7 +140,7 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
   }).sort((a, b) => (b[metric] ?? -1) - (a[metric] ?? -1) || a.name.localeCompare(b.name));
   const keepers = (data?.goalkeepers ?? []).filter(hasEaPlayerName);
   const avatarAccounts = rankingAvatarAccounts(clubId, roster,
-    !stats || section === 'players' ? [...identifiedPlayers, ...keepers] : [],
+    !stats || section !== 'matches' ? [...identifiedPlayers, ...keepers] : [],
     !stats ? (data?.callUps ?? []).slice(0, 50).map(player => player.player_id) : []);
   const avatars = useProfileAvatars(!isDemo ? session?.user.id : undefined, `club-statistics:${clubId ?? ''}`, avatarAccounts.userIds);
   const photo = (playerId: string, local = false) => {
@@ -161,7 +161,7 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
       : 'Los primeros jugadores aparecerán cuando se registren nuevos partidos desde la vinculación.';
   return <Screen><Heading title={t(stats ? 'Estadísticas' : 'Histórico del club')} subtitle={activeClub?.name ?? ''} />
     {stats && !isDemo && clubId && session && twitchPilotEnabled(clubId) ? <TwitchPilotCard key={clubId+':'+session.user.id} clubId={clubId} userId={session.user.id} canLink={currentMembership?.role==='admin'} /> : null}
-    {stats ? <Options asTabs value={section} options={sections} onChange={setSection} /> : null}
+    {stats ? <Options asTabs fitTabs value={section} options={sections} onChange={setSection} /> : null}
     <Body>{t('Incluye todos los partidos recogidos de EA: liga, playoffs y amistosos, también Relámpagos sin comunidad.')}</Body>
     {isDemo ? <Body>{t('El histórico real está disponible en tu club al iniciar sesión.')}</Body> : null}
     {result.error ? <Card><Body>{t('No se pudo cargar el histórico.')}</Body><Button label="Reintentar" onPress={reload} /></Card> : null}
@@ -194,7 +194,7 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
           </View>
         ))}
       </Card> : null}
-      {stats && section === 'players' ? <GoalkeeperTable keepers={keepers} photo={photo} /> : null}
+      {stats && section === 'goalkeepers' ? <GoalkeeperTable keepers={keepers} photo={photo} /> : null}
       {!stats ? <Card title={t('Convocados en ConvoSquad')}><Body>{t('Según los once y suplentes de alineaciones publicadas en convocatorias finalizadas. Son registros distintos de los partidos de EA.')}</Body>
         {!data.callUps.length ? <Body>{t('Todavía no hay convocatorias finalizadas con alineación publicada en este período.')}</Body> : null}
         {data.callUps.slice(0, 50).map(player => <View key={player.player_id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 }}><ProfileAvatar name={player.name ?? t('Jugador retirado')} jpeg={photo(player.player_id, true)} size={34} /><View style={{ flex: 1, minWidth: 0, gap: 5 }}><Text style={{ color: colors.text, fontWeight: '700' }}>{player.name ?? t('Jugador retirado')}</Text><Body>{t('{{calls}} convocatorias · {{starts}} como titular · {{bench}} como suplente', player)}</Body></View></View>)}

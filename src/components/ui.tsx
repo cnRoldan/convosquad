@@ -184,19 +184,20 @@ export const styles = StyleSheet.create({
   input: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 14, padding: 16, color: colors.text, fontSize: 16, minHeight: 52 },
 });
 
-export function Options<T extends string>({ options, value, onChange, disabled = false, asTabs = false }: {
+export function Options<T extends string>({ options, value, onChange, disabled = false, asTabs = false, fitTabs = false }: {
   options: readonly { value: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
   disabled?: boolean;
   asTabs?: boolean;
+  fitTabs?: boolean;
 }) {
   useLanguage();
-  return <View accessibilityRole={asTabs ? 'tablist' : undefined} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+  return <View accessibilityRole={asTabs ? 'tablist' : undefined} style={{ flexDirection: 'row', flexWrap: fitTabs ? 'nowrap' : 'wrap', gap: 8 }}>
     {options.map((option) => <Pressable key={option.value} accessibilityRole={asTabs ? 'tab' : 'button'} aria-selected={asTabs ? value === option.value : undefined}
       disabled={disabled} accessibilityState={{ selected: value === option.value, disabled }} onPress={() => onChange(option.value)}
-      style={{ minHeight: 44, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: value === option.value ? colors.primary : colors.border, backgroundColor: colors.surface }}>
-      <Text style={{ color: value === option.value ? colors.primary : colors.text, fontWeight: '600' }}>{t(option.label)}</Text>
+      style={{ minHeight: 44, padding: 12, ...(fitTabs ? { flex: 1, minWidth: 0, maxWidth: 160, paddingHorizontal: 6, justifyContent: 'center' } : {}), borderRadius: 12, borderWidth: 1, borderColor: value === option.value ? colors.primary : colors.border, backgroundColor: colors.surface }}>
+      <Text style={{ color: value === option.value ? colors.primary : colors.text, fontWeight: '600', ...(fitTabs ? { textAlign: 'center' } : {}) }}>{t(option.label)}</Text>
     </Pressable>)}
   </View>;
 }

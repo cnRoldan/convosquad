@@ -2222,6 +2222,36 @@ test('club drawer keeps captain tools and private request reads out of the membe
   } finally { await f.close(); }
 });
 
+test('Porteros is the third statistics tab and keeps the selected match filter',async()=>{
+ const f=await fixture({clubRole:'player'});
+ try {
+  await f.page.setViewportSize({width:320,height:680});
+  await f.page.route('**/rest/v1/rpc/read_ea_club_history',r=>{
+   const {p_match_type}=r.request().postDataJSON();
+   return r.fulfill({json:{eaClubId:'1',active:true,totalMatches:1,players:[{player_id:'out',name:'Campo',matches:1,goals:1}],goalkeepers:p_match_type==='leagueMatch'?[]:[{player_id:'gk',name:'Portero de prueba',keeper_matches:3,saves:9,clean_sheets:1}],sources:[],callUps:[],matches:[]}});
+  });
+  await f.page.goto(origin+'/club-history?view=stats');
+  const tabs=f.page.getByRole('tablist').filter({has:f.page.getByRole('tab',{name:'Porteros',exact:true})});
+  await tabs.getByRole('tab',{name:'Porteros',exact:true}).waitFor();
+  assert.deepEqual(await tabs.getByRole('tab').allTextContents(),['Partidos','Jugadores','Porteros']);
+  const boxes=await tabs.getByRole('tab').evaluateAll(nodes=>nodes.map(node=>{const box=node.getBoundingClientRect();return {x:box.x,y:box.y};}));
+  assert.ok(boxes[0].x<boxes[1].x && boxes[1].x<boxes[2].x && boxes.every(box=>Math.abs(box.y-boxes[0].y)<1),'three tabs stay in one row on mobile');
+  await tabs.getByRole('tab',{name:'Jugadores',exact:true}).click();
+  await f.page.getByText('Campo',{exact:true}).waitFor();
+  assert.equal(await f.page.getByText('Portero de prueba',{exact:true}).count(),0);
+  await f.page.getByRole('button',{name:'Liga de EA',exact:true}).click();
+  await tabs.getByRole('tab',{name:'Porteros',exact:true}).click();
+  await f.page.getByText('Todavía no hay registros verificables de porteros.',{exact:true}).waitFor();
+  assert.equal(await f.page.getByRole('button',{name:'Goleadores',exact:true}).count(),0);
+  await f.page.getByRole('button',{name:'Todos los partidos',exact:true}).click();
+  await f.page.getByText('Portero de prueba',{exact:true}).waitFor();
+  assert.equal(await f.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  await f.page.goto(origin+'/club-history?view=stats&tab=goalkeepers');
+  await f.page.getByText('Portero de prueba',{exact:true}).waitFor();
+  assert.equal(await f.page.getByRole('tab',{name:'Porteros',exact:true}).getAttribute('aria-selected'),'true');
+ } finally {await f.close();}
+});
+
 test('EA rankings hide unnamed players before assigning rank numbers', async () => {
   const f = await fixture({clubRole:'player'});
   const {page} = f;
@@ -2244,14 +2274,17 @@ test('EA rankings hide unnamed players before assigning rank numbers', async () 
     await namedPlayer.getByText('Minutos por gol: —',{exact:true}).waitFor();
     assert.equal(await namedPlayer.getByText('1',{exact:true}).count(),1);
     const table = page.getByRole('table',{name:'Porterías a cero y paradas',exact:true});
-    await table.getByText('Portero identificado',{exact:true}).waitFor();
-    assert.equal(await table.getByRole('row').count(),2);
+    assert.equal(await table.count(),0);
     for(const text of ['-','77','88','99']) assert.equal(await page.getByText(text,{exact:true}).count(),0);
     for (const metric of ['Asistentes','Pases completados']) {
       await page.getByRole('button',{name:metric,exact:true}).click();
       await namedPlayer.waitFor();
       assert.equal(await page.getByText('77',{exact:true}).count(),0);
     }
+    await page.getByRole('tab',{name:'Porteros',exact:true}).click();
+    await table.getByText('Portero identificado',{exact:true}).waitFor();
+    assert.equal(await table.getByRole('row').count(),2);
+    assert.equal(await page.getByText('77',{exact:true}).count(),0);
   } finally { await f.close(); }
 });
 
@@ -2289,12 +2322,15 @@ test('EA statistical rankings show linked player thumbnails, preserve anonymous 
     await avatar(card('Otro jugador')).waitFor();
     assert.equal(await avatar(card('Otro jugador')).locator('img').count(),0);
     const keeper = page.getByRole('table',{name:'Porterías a cero y paradas',exact:true});
-    await keeper.getByTestId('profile-avatar').locator('img[src^="data:image/jpeg;base64,"]').waitFor();
-    assert.equal(await keeper.getByTestId('profile-avatar').locator('img').getAttribute('src'),'data:image/jpeg;base64,'+photos.get(own));
+    assert.equal(await keeper.count(),0);
     assert.ok(reads.some(filter=>filter.includes(own)&&filter.includes(peer)), 'all ranking thumbnails share one batched request');
     const before = reads.length;
     await page.getByRole('button',{name:'Asistentes',exact:true}).click();
     assert.ok((await card('Candidate').boundingBox()).y < (await card('Otro jugador').boundingBox()).y);
+    assert.equal(reads.length,before);
+    await page.getByRole('tab',{name:'Porteros',exact:true}).click();
+    await keeper.getByTestId('profile-avatar').locator('img[src^="data:image/jpeg;base64,"]').waitFor();
+    assert.equal(await keeper.getByTestId('profile-avatar').locator('img').getAttribute('src'),'data:image/jpeg;base64,'+photos.get(own));
     assert.equal(reads.length,before);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   } finally { await f.close(); }
@@ -2333,6 +2369,7 @@ test('EA player rankings show passing accuracy and tackle totals without inventi
     await page.getByRole('button', { name: 'Liga de EA', exact: true }).click();
     await page.getByText('No hay jugadores con registros en esta clasificación para los partidos seleccionados.', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Todos los partidos', exact: true }).click();
+    await page.getByRole('tab',{name:'Porteros',exact:true}).click();
     const keeperTable = page.getByRole('table', { name: 'Porterías a cero y paradas', exact: true });
     const cleanSheetHeading = keeperTable.getByRole('columnheader', { name: 'Porterías a cero', exact: true });
     await cleanSheetHeading.waitFor();
@@ -2354,6 +2391,7 @@ test('EA player rankings show passing accuracy and tackle totals without inventi
 
     assert.equal(await page.getByRole('button', { name: 'Porterías a cero y paradas', exact: true }).count(),0);
     assert.equal(await page.getByRole('dialog', { name: 'Porterías a cero y paradas', exact: true }).count(),0);
+    await page.getByRole('tab',{name:'Jugadores',exact:true}).click();
     await page.getByRole('button', { name: 'Expulsiones', exact: true }).click();
     await row('Pase de prueba').getByText('2', { exact: true }).waitFor();
     assert.equal(await page.getByText('Cero auténtico', { exact: true }).count(), 0);
@@ -2403,7 +2441,7 @@ for (const [language, title, keeper, full, short, saves] of [
       sources: [], callUps: [], players: [], matches: [], totalMatches: 1,
       goalkeepers: [{ player_id: '1', name: 'Francis_Dembow21', keeper_matches: 1, saves: 4, clean_sheets: 1 }],
     } }));
-    await page.goto(origin + '/club-history?view=stats&tab=players');
+    await page.goto(origin + '/club-history?view=stats&tab=goalkeepers');
     const table = page.getByRole('table', { name: title, exact: true });
     await table.getByRole('columnheader', { name: keeper, exact: true }).waitFor();
     assert.equal(await table.getByRole('columnheader', { name: full, exact: true }).textContent(), short);
@@ -2479,6 +2517,8 @@ test('Inicio preserves the next call-up, moves the EA link, shows scoped records
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     await page.getByRole('button',{name:'Ver estadísticas',exact:true}).click();
     await page.getByRole('tab',{name:'Jugadores',exact:true}).click();
+    assert.equal(await page.getByText('Porterías a cero y paradas',{exact:true}).count(),0);
+    await page.getByRole('tab',{name:'Porteros',exact:true}).click();
     await page.getByText('Porterías a cero y paradas',{exact:true}).waitFor();
     await page.getByText('Solo se cuentan las porterías a cero que EA acredita a un portero.',{exact:true}).waitFor();
     await page.getByText('Todavía no hay registros verificables de porteros.',{exact:true}).waitFor();
