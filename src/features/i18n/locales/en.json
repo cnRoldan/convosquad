@@ -1567,5 +1567,7 @@
   "No se pudo incluir la prueba en esta convocatoria.": "Could not add the trialist to this call-up.",
   "No se pudo incluir la ayuda en esta convocatoria.": "Could not add the helper to this call-up.",
   "Las pruebas y ayudas tendrán que confirmarse de nuevo.": "Trialists and helpers will need to be confirmed again.",
-  "Si cambias el día, tendrás que volver a confirmar las pruebas y ayudas.": "If you change the date, confirm trialists and helpers again."
+  "Si cambias el día, tendrás que volver a confirmar las pruebas y ayudas.": "If you change the date, confirm trialists and helpers again.",
+  "Pruebas: {{v0}}/{{v1}}": "Trials: {{v0}}/{{v1}}",
+  "Ayudas: {{v0}}/{{v1}}": "Guests: {{v0}}/{{v1}}"
 }

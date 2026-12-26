@@ -1567,5 +1567,7 @@
   "No se pudo incluir la prueba en esta convocatoria.": "No se pudo incluir la prueba en esta convocatoria.",
   "No se pudo incluir la ayuda en esta convocatoria.": "No se pudo incluir la ayuda en esta convocatoria.",
   "Las pruebas y ayudas tendrán que confirmarse de nuevo.": "Las pruebas y ayudas tendrán que confirmarse de nuevo.",
-  "Si cambias el día, tendrás que volver a confirmar las pruebas y ayudas.": "Si cambias el día, tendrás que volver a confirmar las pruebas y ayudas."
+  "Si cambias el día, tendrás que volver a confirmar las pruebas y ayudas.": "Si cambias el día, tendrás que volver a confirmar las pruebas y ayudas.",
+  "Pruebas: {{v0}}/{{v1}}": "Pruebas: {{v0}}/{{v1}}",
+  "Ayudas: {{v0}}/{{v1}}": "Ayudas: {{v0}}/{{v1}}"
 }

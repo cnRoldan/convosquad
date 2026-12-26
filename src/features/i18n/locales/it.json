@@ -1567,5 +1567,7 @@
   "No se pudo incluir la prueba en esta convocatoria.": "Impossibile aggiungere il giocatore in prova a questa convocazione.",
   "No se pudo incluir la ayuda en esta convocatoria.": "Impossibile aggiungere il rinforzo a questa convocazione.",
   "Las pruebas y ayudas tendrán que confirmarse de nuevo.": "I giocatori in prova e i rinforzi dovranno essere confermati di nuovo.",
-  "Si cambias el día, tendrás que volver a confirmar las pruebas y ayudas.": "Se cambi la data, conferma di nuovo i giocatori in prova e i rinforzi."
+  "Si cambias el día, tendrás que volver a confirmar las pruebas y ayudas.": "Se cambi la data, conferma di nuovo i giocatori in prova e i rinforzi.",
+  "Pruebas: {{v0}}/{{v1}}": "Provini: {{v0}}/{{v1}}",
+  "Ayudas: {{v0}}/{{v1}}": "Aiuti: {{v0}}/{{v1}}"
 }

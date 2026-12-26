@@ -1567,5 +1567,7 @@
   "No se pudo incluir la prueba en esta convocatoria.": "Der Probespieler konnte nicht hinzugefügt werden.",
   "No se pudo incluir la ayuda en esta convocatoria.": "Die Aushilfe konnte nicht hinzugefügt werden.",
   "Las pruebas y ayudas tendrán que confirmarse de nuevo.": "Probespieler und Aushilfen müssen erneut bestätigt werden.",
-  "Si cambias el día, tendrás que volver a confirmar las pruebas y ayudas.": "Wenn du das Datum änderst, bestätige Probespieler und Aushilfen erneut."
+  "Si cambias el día, tendrás que volver a confirmar las pruebas y ayudas.": "Wenn du das Datum änderst, bestätige Probespieler und Aushilfen erneut.",
+  "Pruebas: {{v0}}/{{v1}}": "Probetrainings: {{v0}}/{{v1}}",
+  "Ayudas: {{v0}}/{{v1}}": "Aushilfen: {{v0}}/{{v1}}"
 }

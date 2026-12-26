@@ -1567,5 +1567,7 @@
   "No se pudo incluir la prueba en esta convocatoria.": "Impossible d’ajouter le joueur à l’essai à cette convocation.",
   "No se pudo incluir la ayuda en esta convocatoria.": "Impossible d’ajouter le renfort à cette convocation.",
   "Las pruebas y ayudas tendrán que confirmarse de nuevo.": "Les joueurs à l’essai et les renforts devront être reconfirmés.",
-  "Si cambias el día, tendrás que volver a confirmar las pruebas y ayudas.": "Si vous changez la date, reconfirmez les joueurs à l’essai et les renforts."
+  "Si cambias el día, tendrás que volver a confirmar las pruebas y ayudas.": "Si vous changez la date, reconfirmez les joueurs à l’essai et les renforts.",
+  "Pruebas: {{v0}}/{{v1}}": "Essais: {{v0}}/{{v1}}",
+  "Ayudas: {{v0}}/{{v1}}": "Renforts: {{v0}}/{{v1}}"
 }

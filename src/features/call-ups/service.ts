@@ -1,5 +1,6 @@
 import { requireSupabase } from '@/lib/supabase';
 import { unwrap } from '@/lib/backend-result';
+import { summarizeHomeGuests } from './home-call-up';
 import type { Enums } from '@/types/database';
 
 export async function listCallUps(clubId: string) {
@@ -108,4 +109,15 @@ export async function listRosterAids(clubId: string) {
 export async function includeRosterAid(callUpId: string, guestId: string) {
   const { error } = await requireSupabase().rpc('include_roster_aid_in_call_up', { p_call_up_id: callUpId, p_guest_id: guestId });
   if (error) throw error;
+}
+
+// Only IDs and availability, never guest names, notes or contact details on Home.
+export async function getHomeGuestSummary(callUpId: string) {
+  const votes = await listGuestVotes(callUpId);
+  if (votes === null) return null;
+  const [trials, aids] = await Promise.all([
+    requireSupabase().from('call_up_trials').select('id').eq('call_up_id', callUpId).then(unwrap),
+    requireSupabase().from('call_up_aids').select('id').eq('call_up_id', callUpId).then(unwrap),
+  ]);
+  return summarizeHomeGuests(trials, aids, votes);
 }

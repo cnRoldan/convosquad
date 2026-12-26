@@ -1222,3 +1222,23 @@ test('old production schema keeps normal call-up and guest listings when the opt
     assert.equal(await f.page.getByText('Respuestas no disponibles.',{exact:true}).count(),0);
   } finally { await f.close(); }
 });
+
+test('dashboard home keeps roster green and guest availability separate in orange, updates remotely',async()=>{
+ const f=await fixture({role:'admin',expandPanels:false});
+ try {
+  await f.page.getByText('Inicio',{exact:true}).click();
+  await f.page.getByText('Jugadores: 6/24',{exact:true}).waitFor();
+  const trials=f.page.getByTestId('home-guest-trials'),aids=f.page.getByTestId('home-guest-aids');
+  await f.page.getByText('Pruebas: 0/1',{exact:true}).waitFor();
+  await f.page.getByText('Ayudas: 0/1',{exact:true}).waitFor();
+  assert.equal(await trials.evaluate(node=>getComputedStyle(node).color),'rgb(255, 179, 107)');
+  assert.equal(await aids.evaluate(node=>getComputedStyle(node).color),'rgb(255, 179, 107)');
+  f.emitGuestVote('trial','trial',true);f.emitGuestVote('aid','aid',true);
+  await f.page.getByText('Pruebas: 1/1',{exact:true}).waitFor();
+  await f.page.getByText('Ayudas: 1/1',{exact:true}).waitFor();
+  assert.equal(await f.page.getByText('Jugadores: 6/24',{exact:true}).count(),1);
+  f.emitGuestVote('trial','trial',false);
+  await f.page.getByText('Pruebas: 0/1',{exact:true}).waitFor();
+  assert.equal(await f.page.getByText('Jugadores: 6/24',{exact:true}).count(),1);
+ } finally {await f.close();}
+});

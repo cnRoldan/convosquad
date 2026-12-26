@@ -1567,5 +1567,7 @@
   "No se pudo incluir la prueba en esta convocatoria.": "Não foi possível adicionar o jogador à experiência a esta convocatória.",
   "No se pudo incluir la ayuda en esta convocatoria.": "Não foi possível adicionar o reforço a esta convocatória.",
   "Las pruebas y ayudas tendrán que confirmarse de nuevo.": "Os jogadores à experiência e os reforços terão de ser confirmados novamente.",
-  "Si cambias el día, tendrás que volver a confirmar las pruebas y ayudas.": "Se alterares a data, confirma novamente os jogadores à experiência e os reforços."
+  "Si cambias el día, tendrás que volver a confirmar las pruebas y ayudas.": "Se alterares a data, confirma novamente os jogadores à experiência e os reforços.",
+  "Pruebas: {{v0}}/{{v1}}": "Experiências: {{v0}}/{{v1}}",
+  "Ayudas: {{v0}}/{{v1}}": "Ajudas: {{v0}}/{{v1}}"
 }

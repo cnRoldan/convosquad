@@ -17,7 +17,8 @@ import { callUpStatusLabel } from '@/features/call-ups/lifecycle';
 import { CallUpStatusLabel } from '@/features/call-ups/status-label';
 import { clubLocalDateTime } from '@/features/call-ups/local-time';
 import type { CallUp } from '@/features/clubs/types';
-import { homeCallUpPosition } from '@/features/call-ups/home-call-up';
+import { homeCallUpPosition, type HomeGuestSummary } from '@/features/call-ups/home-call-up';
+import { getHomeGuestSummary } from '@/features/call-ups/service';
 import { useCallUpSync } from '@/features/call-ups/use-call-up-sync';
 import { colors } from '@/theme';
 import { MyPlayerNotice } from '@/features/players/my-player-notice';
@@ -51,8 +52,14 @@ export default function HomeScreen() {
   const ratingCalls = useResource(`home-rating-call:${session?.user.id}:${clubId}`, loadRatingCalls, ratingsEnabled);
   const { reload: reloadRatingCalls } = ratingCalls;
   const ratingCall = ratingCalls.error ? undefined : ratingCalls.data?.[0];
-  useFocusEffect(useCallback(() => { refreshRoster(); reloadRatingCalls(); }, [refreshRoster, reloadRatingCalls]));
-  useCallUpSync(`home:${session?.user.id}:${activeClub?.id}`, activeClub?.id, Boolean(session && activeClub && !isDemo && pathname === '/home'), refreshRoster);
+  const guestCallId = upcomingCallUp?.id;
+  const loadGuests = useCallback(() => guestCallId ? getHomeGuestSummary(guestCallId) : Promise.resolve(null), [guestCallId]);
+  const guests = useResource(`home-guests:${session?.user.id}:${clubId}:${guestCallId}`, loadGuests,
+    Boolean(session && clubId && guestCallId && !isDemo && callUpPosition !== 'ended'));
+  const { reload: reloadGuests } = guests;
+  const refreshHome = useCallback(() => { refreshRoster(); reloadGuests(); }, [refreshRoster, reloadGuests]);
+  useFocusEffect(useCallback(() => { refreshHome(); reloadRatingCalls(); }, [refreshHome, reloadRatingCalls]));
+  useCallUpSync(`home:${session?.user.id}:${activeClub?.id}`, activeClub?.id, Boolean(session && activeClub && !isDemo && pathname === '/home'), refreshHome, guests.data !== null && !guests.error);
   useEffect(() => {
     if (pathname !== '/home') return;
     const timer = setInterval(() => setClock(Date.now()), 1000);
@@ -78,7 +85,7 @@ export default function HomeScreen() {
     <Screen>
       <Heading title={activeClub?.name ?? t("Tu club")} subtitle={t("Tu rol: {{v0}}.", { v0: currentMembership?.role === 'admin' ? t("capitán") : t("jugador") })} />
       {clubId && !rosterError ? <Card title={t("Convocatoria")}>
-        {today ? <HomeCallUpDetails call={today} clock={clock} />
+        {today ? <HomeCallUpDetails call={today} clock={clock} guests={guests.error ? null : guests.data} />
           : !hasRosterData ? <Body>{t("Cargando convocatoria…")}</Body>
           : <Body>{t("No hay convocatoria disponible para hoy.")}</Body>}
       </Card> : null}
@@ -99,7 +106,7 @@ export default function HomeScreen() {
         </View> : null}
       </Card>
       {upcomingCallUp && callUpPosition === 'upcoming' ? <Card title={t("Próxima convocatoria")}>
-        <HomeCallUpDetails call={upcomingCallUp} clock={clock} />
+        <HomeCallUpDetails call={upcomingCallUp} clock={clock} guests={guests.error ? null : guests.data} />
       </Card> : null}
       {ratingsEnabled && !rosterPending && ratingCall && ratingWindowOpen(ratingCall, clock) ? (
         <Card title={t('Valoración de jugadores')}
@@ -125,7 +132,7 @@ export default function HomeScreen() {
 }
 
 
-function HomeCallUpDetails({ call, clock }: { call: CallUp; clock: number }) {
+function HomeCallUpDetails({ call, clock, guests }: { call: CallUp; clock: number; guests: HomeGuestSummary | null }) {
   return <>
     <Body>{formatCallUpStart(call.startsAt, call.timezone)} · {call.timezone}</Body>
     <Body><CallUpStatusLabel label={callUpStatusLabel({ status: call.status ?? 'open', closes_at: call.closesAt ?? null, ends_at: call.endsAt ?? null,
@@ -133,6 +140,12 @@ function HomeCallUpDetails({ call, clock }: { call: CallUp; clock: number }) {
     <Text accessibilityLiveRegion="polite" style={{ color: colors.primary, fontSize: 18, fontWeight: '700' }}>{t("Jugadores: {{v0}}/{{v1}}", {
       v0: call.responses.filter(player => player.status === 'available').length, v1: call.responses.length,
     })}</Text>
+    {guests && guests.trials.total > 0 ? <Text testID="home-guest-trials" accessibilityLiveRegion="polite" style={{ color: colors.orange, fontSize: 16, fontWeight: '700' }}>
+      {t("Pruebas: {{v0}}/{{v1}}", { v0: guests.trials.available, v1: guests.trials.total })}
+    </Text> : null}
+    {guests && guests.aids.total > 0 ? <Text testID="home-guest-aids" accessibilityLiveRegion="polite" style={{ color: colors.orange, fontSize: 16, fontWeight: '700' }}>
+      {t("Ayudas: {{v0}}/{{v1}}", { v0: guests.aids.available, v1: guests.aids.total })}
+    </Text> : null}
     <Button label={t("Ver convocatoria")} onPress={() => router.navigate({ pathname: '/call-up', params: { id: call.id } })} />
   </>;
 }
