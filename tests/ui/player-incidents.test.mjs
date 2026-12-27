@@ -29,14 +29,14 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await new Promise(resolve => server?.close(resolve)); });
 
-async function fixture({ route = '/lineup', role = 'admin', notificationStatus = 'enabled', race = false, expiresSoon = false, suggestions = false, historyError = false, posterExample = false, lineupPlayers = 11, noPublishedLineup = false, seedInstructions = false, withCrest = false, ratingMeans = false, withHistory = false, historyTeamAverage = null, incidentWindowClosed = false, benchSelection = false, readOnlyStart = false, lockedDraft = false, olderLineupBackend = false, legacyAlternative = false, publicationRace = false, rosterFixes = false, viewport = { width: 390, height: 844 } } = {}) {
+async function fixture({ route = '/lineup', role = 'admin', notificationStatus = 'enabled', race = false, expiresSoon = false, suggestions = false, historyError = false, posterExample = false, lineupPlayers = 11, noPublishedLineup = false, seedInstructions = false, withCrest = false, ratingMeans = false, withHistory = false, historyTeamAverage = null, incidentWindowClosed = false, benchSelection = false, lockedDraft = false, olderLineupBackend = false, legacyAlternative = false, publicationRace = false, rosterFixes = false, viewport = { width: 390, height: 844 } } = {}) {
   const context = await browser.newContext({ viewport, locale: 'es-ES' });
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
   const now = Date.now();
   if (expiresSoon || ratingMeans) await page.clock.install({ time: now });
   const errors = [], unexpected = [], publications = [], channels = [];
-  const state = { activityWrites: 0, unlinkedRemoved: [], incidentReads: 0, incidentDeletes: [], recorded: [], ratings: 0, ratingChanges: [], averageScore: 7.5, historicalRatingReads: 0, lineupReads: 0, lineupAccessReads: 0, publishedReads: 0, guests: [], helperRemovals: [], trialWithdrawals: [], instructionSaves: [], instructionReads: 0, instructionDeletes: [] };
+  const state = { activityWrites: 0, unlinkedRemoved: [], incidentReads: 0, incidentDeletes: [], recorded: [], ratings: 0, ratingChanges: [], averageScore: 7.5, historicalRatingReads: 0, lineupReads: 0, lineupAccessReads: 0, publishedReads: 0, guests: [], helperRemovals: [], trialWithdrawals: [], instructionSaves: [], instructionReads: 0, instructionDeletes: [], editAcquisitions: [], editReleases: [] };
   page.on('pageerror', error => errors.push(error.message));
   const club = { id: clubId, created_by: userId, name: 'Incidents club', ...(withCrest ? {crest_path:`${clubId}/crest.png`} : {}), timezone: 'Europe/Madrid', ratings_visibility: 'captains' };
   const roster = Array.from({ length: benchSelection ? 15 : 12 }, (_, i) => ({ id: uuid(10 + i), club_id: clubId, ea_id: i === 0 ? 'Selu' : `Jugador_${i + 1}`, nickname: null, jersey_number: i + 1, category: i === 0 ? 'goalkeepers' : 'midfielders', position: 'MC', sort_order: i, is_active: true, user_id: i === 0 ? userId : null }));
@@ -59,7 +59,7 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
   let draft = null, publishedDocument = role === 'player' && !noPublishedLineup ? structuredClone(document) : null, publicationRevision=publishedDocument ? 1 : 0;
   const leases=new Map();
   const alternatives=[];
-  let draftReads=0, holdAutosave;
+  let draftReads=0, holdAutosave, holdEdit;
   const draftRow=id=>[draft,...alternatives].filter(Boolean).find(row=>row.id===id);
   if(lockedDraft) {
     draft={id:uuid(90),ordinal:1,title:'Uno',document,revision:1,upVotes:0,downVotes:0,myVote:null,updatedBy:'Otra capitana',editorName:'Otra capitana'};
@@ -73,6 +73,12 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
     let unblock,arrived;
     const ready=new Promise(r=>{arrived=r;});
     holdAutosave={gate:new Promise(r=>{unblock=r;}),arrived};
+    return {ready,unblock};
+  };
+  const delayNextEdit=()=>{
+    let unblock,arrived;
+    const ready=new Promise(r=>{arrived=r;});
+    holdEdit={gate:new Promise(r=>{unblock=r;}),arrived};
     return {ready,unblock};
   };
   function refreshLineup() { return page.evaluate(() => window.dispatchEvent(new Event('focus'))); }
@@ -203,6 +209,7 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
       assert.ok([nextId,pastId].includes(body.p_call_id));
       result=publishedInstructions.filter(note=>role==='admin'||note.recipient===userId).map(({recipient:_,...note})=>note);
     } else if (endpoint === 'edit_lineup_workspace') {
+      if(!body.p_token)state.editAcquisitions.push(body.p_draft_id);
       let row=draftRow(body.p_draft_id);
       if(!body.p_draft_id || row?.legacy) {
         const legacy=row?.legacy ? row : null;
@@ -216,7 +223,9 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
       const token=body.p_token??`lease-${row.id}`;
       leases.set(row.id,token);row.editorName='Capitán';
       result={id:row.id,token,workspace:workspace()};
+      if(holdEdit){const hold=holdEdit;holdEdit=null;hold.arrived();await hold.gate;}
     } else if (endpoint === 'release_lineup_workspace') {
+      state.editReleases.push(body.p_draft_id);
       if(leases.get(body.p_draft_id)===body.p_token){leases.delete(body.p_draft_id);draftRow(body.p_draft_id).editorName=null;}
       result=true;
     } else if (endpoint === 'autosave_lineup_workspace') {
@@ -286,11 +295,10 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
   });
   await page.goto(`${origin}${route}${route === '/lineup' ? `?id=${nextId}` : route === '/call-up-ratings' ? `?id=${pastId}` : ''}`);
   async function close() { await context.close(); assert.deepEqual(errors, []); assert.deepEqual(unexpected, []); }
-  if (route==='/lineup' && role==='admin' && !readOnlyStart && !lockedDraft && !olderLineupBackend && !legacyAlternative) {
-    await page.getByRole('button',{name:'Editar borrador',exact:true}).click();
+  if (route==='/lineup' && role==='admin' && !lockedDraft && !olderLineupBackend && !legacyAlternative) {
     await page.getByRole('button',{name:'Terminar edición',exact:true}).waitFor();
   }
-  return { page,state,incidents,publications,close,updateAvailability,refreshLineup,unblockEditor,delayNextAutosave,draftReads:()=>draftReads, draftById:id=>structuredClone(draftRow(id)) };
+  return { page,state,incidents,publications,close,updateAvailability,refreshLineup,unblockEditor,delayNextAutosave,delayNextEdit,draftReads:()=>draftReads, draftById:id=>structuredClone(draftRow(id)) };
 }
 
 for (const [label, pathname, heading, role, entry] of [
@@ -398,7 +406,7 @@ for (const [role, action] of [['admin', '¡Forma tu 11!'], ['player', 'Consulta 
       for (const control of [menu, identity, language]) await control.waitFor();
       await page.getByRole('button', { name: action, exact: true }).click();
       await page.waitForURL('**/lineup?*');
-      if (role === 'admin') await page.getByRole('button', { name: 'Editar borrador', exact: true }).waitFor();
+      if (role === 'admin') await page.getByRole('button', { name: 'Terminar edición', exact: true }).waitFor();
       else await page.getByTestId('published-lineup-image').waitFor();
       for (const control of [menu, identity, language]) assert.equal(await control.count(), 0);
       const back = page.getByRole('button', { name: 'Convocatoria actual', exact: true });
@@ -1040,11 +1048,14 @@ test('a captain can finish editing and reopen the same saved tab',async()=>{
   await Promise.all([page.waitForResponse(r=>r.url().endsWith('/autosave_lineup_workspace')&&r.ok()),page.getByRole('button',{name:'4-3-3',exact:true}).click()]);
   await page.getByRole('button',{name:'Terminar edición',exact:true}).click();
   await page.getByRole('button',{name:'Editar borrador',exact:true}).waitFor();
+  await f.refreshLineup();
+  assert.equal(await page.getByRole('button',{name:'4-3-3',exact:true}).isDisabled(),true);
+  assert.deepEqual(f.state.editAcquisitions,[null]);
   await page.reload();
-  await page.getByRole('button',{name:'Borrador 1',exact:true}).waitFor();
-  assert.equal(await page.getByRole('button',{name:'4-3-3',exact:true}).getAttribute('aria-pressed'),'true');
-  await page.getByRole('button',{name:'Editar borrador',exact:true}).click();
   await page.getByRole('button',{name:'Terminar edición',exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'4-3-3',exact:true}).getAttribute('aria-pressed'),'true');
+  assert.deepEqual(f.state.editAcquisitions,[null,uuid(90)],'new entry automatically opens the same draft');
+  assert.equal(await page.getByRole('button',{name:'Borrador 2',exact:true}).count(),0);
  } finally{await f.close();}
 });
 
@@ -1069,7 +1080,7 @@ test('captain benches an unavailable roster player deliberately and keeps the pi
     await page.getByRole('button',{name:'Editar borrador',exact:true}).waitFor();
     await page.reload();
     await manage.waitFor();
-    await page.getByRole('button',{name:'Editar borrador',exact:true}).click();
+    await page.getByRole('button',{name:'Terminar edición',exact:true}).waitFor();
     await page.getByRole('button',{name:/^Jugador_2, dorsal/}).click();
     await page.getByRole('button',{name:'Elegir Jugador_15',exact:true}).click();
     await page.getByRole('button',{name:/^Jugador_15, dorsal/}).waitFor();
@@ -1145,6 +1156,7 @@ test('a captain can vote on a locked draft, wait, or fork an independently edita
  try {
   const {page}=f;
   await page.getByText('Otra capitana está editando este borrador.',{exact:true}).waitFor();
+  assert.deepEqual(f.state.editAcquisitions,[],'entering a locked draft does not attempt to take it');
   assert.equal(await page.getByRole('button',{name:'4-3-3',exact:true}).isDisabled(),true);
   await page.getByRole('button',{name:'Votar a favor',exact:true}).click();
   await page.getByRole('button',{name:'Votar a favor',exact:true}).and(page.locator('[aria-pressed=true]')).waitFor();
@@ -1180,6 +1192,7 @@ test('an older server exposes the new tabs as read only without bypassing the ed
  const f=await fixture({olderLineupBackend:true});
  try {
   await f.page.getByText('El editor compartido todavía no está disponible en este servidor.',{exact:true}).waitFor();
+  assert.deepEqual(f.state.editAcquisitions,[]);
   await f.page.getByRole('button',{name:'Borrador 1',exact:true}).waitFor();
   assert.equal(await f.page.getByRole('button',{name:'Editar borrador',exact:true}).count(),0);
   assert.equal(await f.page.getByRole('button',{name:'Publicar alineación',exact:true}).isDisabled(),true);
@@ -1192,6 +1205,7 @@ test('legacy drafts are copied before editing, leaving the original tab intact',
  try {
   const {page}=f;
   await page.getByRole('button',{name:'Anterior: La vieja propuesta',exact:true}).waitFor();
+  assert.deepEqual(f.state.editAcquisitions,[],'legacy drafts retain explicit copy');
   assert.equal(await page.getByRole('button',{name:'Votar a favor',exact:true}).count(),0);
   await page.getByRole('button',{name:'Copiar para editar',exact:true}).click();
   await page.getByRole('button',{name:'Borrador 1',exact:true}).and(page.locator('[aria-pressed=true]')).waitFor();
@@ -1219,5 +1233,26 @@ test('legacy publication during confirmation must be reviewed without losing the
   await confirm.click();
   await page.getByText('🎉 Once publicado',{exact:true}).waitFor();
   assert.deepEqual(f.publications.map(p=>p.p_publication_revision),[0,1]);
+ }finally{await f.close();}
+});
+
+
+test('automatic edit acquisition releases a late lock when the captain leaves the screen',async()=>{
+ const f=await fixture({route:'/call-up'});
+ try {
+  const {page}=f, held=f.delayNextEdit();
+  await page.getByRole('button',{name:'¡Forma tu 11!',exact:true}).click();
+  await page.waitForURL('**/lineup?*');
+  await held.ready;
+  await page.getByRole('button',{name:'Convocatoria actual',exact:true}).click();
+  await page.waitForURL('**/call-up');
+  const released=page.waitForResponse(r=>r.url().endsWith('/release_lineup_workspace')&&r.ok());
+  held.unblock();
+  await released;
+  assert.deepEqual(f.state.editAcquisitions,[null]);
+  assert.deepEqual(f.state.editReleases,[uuid(90)]);
+  await page.getByRole('button',{name:'¡Forma tu 11!',exact:true}).click();
+  await page.getByRole('button',{name:'Terminar edición',exact:true}).waitFor();
+  assert.deepEqual(f.state.editAcquisitions,[null,uuid(90)]);
  }finally{await f.close();}
 });

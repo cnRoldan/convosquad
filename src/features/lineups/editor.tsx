@@ -94,6 +94,10 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
   const [message, setMessage] = useState('');
   const [active,setActive]=useState(false);
   const [focused,setFocused]=useState(false);
+  const focusGeneration=useRef(0);
+  const screenFocused=useRef(false);
+  const autoEditAttempted=useRef(false);
+  const releasingOnBlur=useRef<Promise<unknown>|null>(null);
   const [autoAdjusted,setAutoAdjusted]=useState(false);
   const [dragging,setDragging]=useState(false);
   const [layoutChanged,setLayoutChanged]=useState(false);
@@ -138,14 +142,6 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
       if (Platform.OS === 'web') window.removeEventListener('beforeunload', beforeUnload);
     };
   }, [leaveGuard, captain, dirty]));
-  useFocusEffect(useCallback(() => {
-    setFocused(true);
-    return () => {
-      setFocused(false);
-      const current=leaseRef.current;
-      if(current && !pendingWrite.current) {leaseRef.current=null;setLease(null);void releaseLineupWorkspace(current).catch(()=>undefined);}
-    };
-  }, []));
   const change = useCallback((next: Lineup, remember = true) => {
     lastEdit.current=Date.now();
     refreshVersion.current++;
@@ -218,7 +214,30 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
     } catch { if(version===reloadVersion.current) setMessage(t('No se pudo cargar el once.')); }
     finally { if(version===reloadVersion.current) setBusy(false); }
   },[readWorkspace,syncData,applyRemote,applyDocument]);
-  useEffect(()=>{const timer=setTimeout(()=>void reload(),0);return()=>clearTimeout(timer);},[reload]);
+  useFocusEffect(useCallback(()=>{
+    const generation=++focusGeneration.current;
+    screenFocused.current=true;autoEditAttempted.current=false;
+    setFocused(true);
+    // On re-entry refresh the server before attempting a lock. In a retained
+    // navigation screen the prior document may still show our released editor.
+    if(!local.current.dirty && !pendingWrite.current){
+      setBusy(true);
+      void (releasingOnBlur.current??Promise.resolve()).then(()=>{
+        if(screenFocused.current&&generation===focusGeneration.current)return reload();
+      });
+    }
+    return()=>{
+      focusGeneration.current++;screenFocused.current=false;setFocused(false);
+      reloadVersion.current++;refreshVersion.current++;
+      const current=leaseRef.current;
+      if(current&&!pendingWrite.current){
+        setEditing(null);
+        const release=releaseLineupWorkspace(current).catch(()=>undefined);
+        releasingOnBlur.current=release;
+        void release.finally(()=>{if(releasingOnBlur.current===release)releasingOnBlur.current=null;});
+      }
+    };
+  },[reload,setEditing]));
 
   const refreshInBackground=useCallback(()=>{
     if (!focused || busy || saving || working.current || !document || !shared || dragging || confirmPublish) return;
@@ -327,19 +346,19 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
   useEffect(()=>{
     if(leaving && !dirty && !saving) leaveGuard.proceed();
   },[leaving,dirty,saving,leaveGuard]);
-  async function flush() {
+  const flush=useCallback(async()=>{
     // Defer switching until the acknowledged snapshot includes every local edit.
     while(local.current.dirty || pendingWrite.current) {
       if(!await persist()) return false;
     }
     return true;
-  }
-  async function endEditing() {
+  },[persist]);
+  const endEditing=useCallback(async()=>{
     const current=leaseRef.current;
     if(!current) return;
     setEditing(null);
     await releaseLineupWorkspace(current).catch(()=>undefined);
-  }
+  },[setEditing]);
   async function selectDraft(id:string) {
     if(id===selectedRef.current || working.current || busy) return;
     working.current=true;setBusy(true);
@@ -350,17 +369,25 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
       await reload();
     } finally {working.current=false;setBusy(false);}
   }
-  async function startEditing(fork=false) {
-    if(!document || !active || shared?.readOnly || working.current || busy) return;
+  const startEditing=useCallback(async(fork=false)=>{
+    if(!captain || !screenFocused.current || !document || !active || shared?.readOnly || working.current || busy) return;
+    autoEditAttempted.current=true;
+    const generation=focusGeneration.current;
+    const stillHere=()=>mounted.current&&screenFocused.current&&focusGeneration.current===generation;
     working.current=true;setBusy(true);
     try {
       const pending=local.current;
       const recoverLocal=Boolean(fork && pending.dirty && !leaseRef.current);
       if(pending.dirty && !recoverLocal && !await flush()) return;
       if(fork) await endEditing();
+      if(!stillHere())return;
       const seed=fork || !draftId ? (pending.document ?? document) : undefined;
       const result=await editLineupWorkspace(callId,fork ? null : draftId,undefined,seed);
-      if(!mounted.current){await releaseLineupWorkspace(result);return;}
+      if(!stillHere()){
+        await releaseLineupWorkspace(result).catch(()=>undefined);
+        if(mounted.current&&screenFocused.current&&!local.current.dirty)await reload();
+        return;
+      }
       refreshVersion.current++;
       lastEdit.current=Date.now(); selectedRef.current=result.id; setDraftId(result.id); setEditing({id:result.id,token:result.token});
       applyRemote(result.workspace);setLocked(false);setSaveError(false);setMessage('');
@@ -374,10 +401,19 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
         setDirty(adjusted!==row.document || !sameWorkValue(notes,row.instructions ?? {}));
       }
     } catch(e) {
-      if(codeOf(e)==='P0066') {setLocked(true);void readLineupWorkspace(callId).then(applyRemote).catch(()=>undefined);}
+      if(!stillHere())return;
+      if(codeOf(e)==='P0066') {setLocked(true);void readLineupWorkspace(callId).then(remote=>{if(stillHere())applyRemote(remote);}).catch(()=>undefined);}
       else setMessage(t('No se pudo abrir la edición del borrador.'));
-    } finally {working.current=false;setBusy(false);}
-  }
+    } finally {working.current=false;if(mounted.current)setBusy(false);}
+  },[captain,document,active,shared?.readOnly,busy,flush,endEditing,draftId,callId,setEditing,applyRemote,candidates,preference,setDirty,reload]);
+  useEffect(()=>{
+    if(!captain||!focused||!document||!shared||!active||busy||saving||working.current||autoEditAttempted.current)return;
+    // One attempt per screen entry, not per refresh. Finishing, publishing,
+    // losing a lock or selecting another tab must never silently reacquire it.
+    autoEditAttempted.current=true;
+    if(shared.readOnly||leaseRef.current||local.current.dirty||locked||activeDraft?.editorName||activeDraft?.legacy)return;
+    void startEditing();
+  },[captain,focused,document,shared,active,busy,saving,locked,activeDraft,startEditing]);
   async function finishEditing() {
     if(working.current || busy) return;
     working.current=true;setBusy(true);
