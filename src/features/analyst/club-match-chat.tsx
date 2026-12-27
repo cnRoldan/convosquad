@@ -5,6 +5,7 @@ import { useResource } from '@/hooks/use-resource';
 import { requireSupabase } from '@/lib/supabase';
 import { MatchChatPanel } from './match-chat-panel';
 import { mergeReviewedVideo } from './reviewed-video';
+import { mergeArchivePlayers } from './archive-player-data';
 import type { ChatDataset, ChatMatch, ChatStory } from './match-chat';
 
 type HistoryMatch = { id:string; at:string; type:string; club?:{score?:unknown;goals?:unknown}; opponents?:{score?:unknown;goals?:unknown;details?:{name?:string}}[] };
@@ -31,11 +32,18 @@ export function ClubMatchChat({clubId,userId,timezone}:{clubId:string;userId:str
       const a=scored(m.club?.score??m.club?.goals),b=scored(rival?.score??rival?.goals);
       return {id:m.id,at:m.at,name:`${kind(m.type)} · ${rival?.details?.name??'Rival'}`,...(a!==null&&b!==null?{final:{score:[a,b]}}:{})};
     });
+    // Existing RPC is already membership/captain/premium scoped, read-only and
+    // limits requests to twelve match IDs. Load the recent available archive in
+    // five small batches so position/rating questions do not depend on AI availability.
+    const ids=rows.map(row=>row.id).filter(id=>/^\d{1,30}$/.test(id));
+    const batches=Array.from({length:Math.ceil(ids.length/12)},(_,index)=>ids.slice(index*12,index*12+12));
+    const archivePlayers=await Promise.all(batches.map(p_match_ids=>client.rpc('read_analyst_scoped_archive',{p_club_id:clubId,p_match_ids})));
+    const players=archivePlayers.flatMap(result=>result.error||!Array.isArray(result.data)?[]:result.data);
     const stories:ChatStory[]=reports.filter(r=>typeof r.body==='string'&&typeof r.startsAt==='string').map(r=>{
       const [title,...parts]=r.body.split('\n\n');
       return {title:title||'Crónica',at:r.startsAt,text:parts.join('\n\n')||r.body};
     });
-    return {matches:mergeReviewedVideo(rows,reviewed.data),stories,timezone};
+    return {matches:mergeReviewedVideo(mergeArchivePlayers(rows,players),reviewed.data),stories,timezone};
   },[clubId,timezone]);
   const model=useCallback(async(request:Parameters<NonNullable<ComponentProps<typeof MatchChatPanel>['model']>>[0],signal?:AbortSignal)=>{
     const {data,error}=await requireSupabase().functions.invoke('club-analyst',{body:{...request,clubId},...(signal?{signal}:{})});

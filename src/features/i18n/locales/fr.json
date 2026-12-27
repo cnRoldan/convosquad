@@ -1580,5 +1580,7 @@
   "Copiar o compartir respuesta": "Copier ou partager la réponse",
   "Respuesta copiada.": "Réponse copiée.",
   "No se pudo copiar. Puedes seleccionar el texto de la respuesta.": "Impossible de copier. Tu peux sélectionner le texte de la réponse.",
-  "Solo puedo responder preguntas sobre tu equipo, sus jugadores, partidos, estadísticas y crónicas.": "Je ne peux répondre qu’aux questions sur ton équipe, ses joueurs, ses matchs, ses statistiques et ses comptes rendus."
+  "Solo puedo responder preguntas sobre tu equipo, sus jugadores, partidos, estadísticas y crónicas.": "Je ne peux répondre qu’aux questions sur ton équipe, ses joueurs, ses matchs, ses statistiques et ses comptes rendus.",
+  "Pregunta a la IA cuestiones sobre el club o el rendimiento individual de los jugadores": "Pose des questions à l’IA sur le club ou les performances individuelles des joueurs",
+  "Enviar": "Envoyer"
 }

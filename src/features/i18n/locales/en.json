@@ -1580,5 +1580,7 @@
   "Copiar o compartir respuesta": "Copy or share answer",
   "Respuesta copiada.": "Answer copied.",
   "No se pudo copiar. Puedes seleccionar el texto de la respuesta.": "Could not copy. You can select the answer text.",
-  "Solo puedo responder preguntas sobre tu equipo, sus jugadores, partidos, estadísticas y crónicas.": "I can only answer questions about your team, its players, matches, statistics and match reports."
+  "Solo puedo responder preguntas sobre tu equipo, sus jugadores, partidos, estadísticas y crónicas.": "I can only answer questions about your team, its players, matches, statistics and match reports.",
+  "Pregunta a la IA cuestiones sobre el club o el rendimiento individual de los jugadores": "Ask the AI questions about the club or the individual performance of its players",
+  "Enviar": "Send"
 }

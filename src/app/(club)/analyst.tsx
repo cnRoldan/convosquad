@@ -17,7 +17,7 @@ export default function AnalystScreen() {
   const options = <Options asTabs value={tab} onChange={setTab}
     options={[{value:'chat',label:t('Chat')},{value:'chronicles',label:t('Crónicas')}]} />;
   const access=useClubAnalyticsAccess();
-  return <Screen>
+  return <Screen fill={tab==='chat'}>
     <Heading title={t('Analista')} subtitle={activeClub?.name ?? t('Tu club')} />
     {options}
     {tab==='chat' ? (isDemo&&process.env.EXPO_PUBLIC_CHRONICLE_PREVIEW==='1' ? <MatchChatPanel data={analystDemoData} />

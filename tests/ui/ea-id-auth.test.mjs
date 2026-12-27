@@ -2701,6 +2701,7 @@ test('Analista chat is temporary across tab changes, app background and delayed 
   await page.route('**/rest/v1/rpc/list_published_club_chronicles',r=>r.fulfill({json:[]}));
   await page.route('**/rest/v1/rpc/list_analyst_reviewed_video',r=>r.fulfill({json:[]}));
   await page.route('**/rest/v1/rpc/read_ea_club_history',r=>r.fulfill({json:{matches:[{id:'123456789',at:'2026-12-20T22:00:00Z',type:'friendlyMatch',club:{score:2},opponents:[{score:0,details:{name:'Rival de prueba'}}]}]}}));
+  await page.route('**/rest/v1/rpc/read_analyst_scoped_archive',r=>r.fulfill({json:[{id:'123456789',players:[{name:'Medio A',position:'midfielder',stats:{valoracion_ea:8.7,goles:1,asistencias:1}},{name:'Medio B',position:'midfielder',stats:{valoracion_ea:7.8,goles:0,asistencias:1}},{name:'Delantero',position:'forward',stats:{valoracion_ea:10,goles:2,asistencias:0}}]}]}));
   await page.route('**/functions/v1/club-analyst',async r=>{
     const q=r.request().postDataJSON().question;modelCalls++;
     if(q.includes('temporada')){requested();await lateResponse;}
@@ -2708,13 +2709,29 @@ test('Analista chat is temporary across tab changes, app background and delayed 
   });
   const button=(name)=>page.getByRole('button',{name,exact:true});
   const question=page.getByRole('textbox',{name:'Tu pregunta',exact:true});
-  const ask=async q=>{await question.fill(q);await button('Preguntar').click();};
+  const ask=async q=>{await question.fill(q);await button('Enviar').click();};
   await page.goto(origin+'/analyst');
   await question.waitFor();
   await ask('¿Qué tiempo hace en Madrid?');
   await page.getByText('Solo puedo responder preguntas sobre tu equipo, sus jugadores, partidos, estadísticas y crónicas.',{exact:true}).waitFor();
   assert.equal(modelCalls,0);
-  await button('Limpiar conversación').click();
+  await page.getByText('Pregunta a la IA cuestiones sobre el club o el rendimiento individual de los jugadores',{exact:true}).waitFor();
+  const composer=page.getByTestId('analyst-composer');
+  assert.equal(await composer.getByRole('textbox',{name:'Tu pregunta',exact:true}).count(),1);
+  assert.equal(await composer.getByRole('button',{name:'Enviar',exact:true}).count(),1);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  assert.equal(await button('Instrucciones del chat').count(),0);
+  assert.equal(await page.getByText('Según la pregunta',{exact:true}).count(),0);
+  await page.getByRole('tab',{name:'Inicio',exact:true}).click();
+  await page.getByRole('tab',{name:'Analista',exact:true}).click();
+  await question.waitFor();
+  await ask('Quién es el centrocampista con mejor rendimiento ?');
+  await page.getByText(/Medio A tiene la mayor valoración media de EA/).waitFor();
+  assert.equal(modelCalls,0);
+  assert.equal(await page.getByText(/Medio A.*Delantero/).count(),0);
+  await page.getByRole('tab',{name:'Inicio',exact:true}).click();
+  await page.getByRole('tab',{name:'Analista',exact:true}).click();
+  await question.waitFor();
   const first='¿Cómo quedó el último partido?';
   await ask(first);
   await button('Copiar respuesta').waitFor();
@@ -2722,16 +2739,12 @@ test('Analista chat is temporary across tab changes, app background and delayed 
   await page.getByText('Respuesta copiada.',{exact:true}).waitFor();
   assert.ok((await page.evaluate(()=>navigator.clipboard.readText())).length>0);
   assert.equal(await page.evaluate(text=>Object.values(localStorage).some(value=>value.includes(text)),first),false);
-  await button('Instrucciones del chat').click();
-  await page.getByRole('textbox',{name:'Cómo quieres que responda',exact:true}).fill('sé conciso');
   await question.fill('pregunta sin enviar');
   await page.getByRole('tab',{name:'Inicio',exact:true}).click();
   await page.getByRole('tab',{name:'Analista',exact:true}).click();
   await question.waitFor();
   assert.equal(await question.inputValue(),'');
   assert.equal(await button('Copiar respuesta').count(),0);
-  await button('Instrucciones del chat').click();
-  assert.equal(await page.getByRole('textbox',{name:'Cómo quieres que responda',exact:true}).inputValue(),'');
   await ask(first);
   await button('Copiar respuesta').waitFor();
   await page.getByRole('tab',{name:'Crónicas',exact:true}).click();

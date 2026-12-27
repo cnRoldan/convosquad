@@ -31,7 +31,7 @@ test('ayer usa la fecha del club, no el último encuentro',()=>{
  assert.match(answerMatchChat(d,'¿Cómo quedamos ayer?',{now:new Date('2026-12-23T11:00:00Z')}).text,/No encuentro partidos/);
 });
 test('no mezcla estadísticas intentadas y completadas; acepta instrucciones simples',()=>{
- assert.match(answerMatchChat(d,'¿Quién completó más pases?').text,/no puedo consultar/);
+ assert.match(answerMatchChat(d,'¿Quién completó más pases?').text,/No hay datos individuales de pases completados/);
  const a=answerMatchChat(d,'¿Quién hizo más intercepciones?',{instruction:'Sé breve'});
  assert.match(a.text,/Central/);assert.doesNotMatch(a.text,/Medio/);
 });

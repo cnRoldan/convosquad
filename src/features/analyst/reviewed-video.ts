@@ -38,7 +38,8 @@ export function mergeReviewedVideo(base:readonly ChatMatch[], records:unknown):C
         }
       };
       read(basicKeys,player.basic);read(advancedKeys,player.advanced);
-      players.push({name:player.player,stats});
+      const position=player.position??player.posicion;
+      players.push({name:player.player,...(bounded(position)?{position}:{}),stats});
     }
     const existing=matchById.get(row.id);
     const [a,b]=Array.isArray(e.score)?e.score:[];
@@ -47,7 +48,16 @@ export function mergeReviewedVideo(base:readonly ChatMatch[], records:unknown):C
     const twitch=row.provider==='twitch'&&typeof row.video_id==='string'&&/^\d{1,30}$/.test(row.video_id)?row.video_id:undefined;
     const stageLabel=e.leg==='ida'?'Ida':e.leg==='vuelta'?'Vuelta':'Partido';
     const cup=bounded(e.competition)?e.competition:winterSession(row.id)?'Winter Cup':'Partido revisado';
-    const cut:ChatCut={team,rival,players:players.length?players:existing?.[phase]?.players??[],...(score?{score}:{}),...(id?{source:'https://www.youtube.com/watch?v='+id}:twitch?{source:'https://www.twitch.tv/videos/'+twitch}:{})};
+    const archived=existing?.[phase]?.players??[];
+    const merged=archived.length?archived.map(p=>{
+      const candidates=players.filter(v=>v.name.toLowerCase()===p.name.toLowerCase());
+      if(candidates.length!==1)return p;
+      const reviewed=candidates[0]!;
+      // EA position and rating are canonical for comparisons across archived fixtures.
+      const position=p.position??reviewed.position;
+      return {...p,...(position?{position}:{}),stats:{...p.stats,...reviewed.stats,...(p.stats.rating!==undefined?{rating:p.stats.rating}:{})}};
+    }).concat(players.filter(v=>!archived.some(p=>p.name.toLowerCase()===v.name.toLowerCase()))):players;
+    const cut:ChatCut={team,rival,players:merged,...(score?{score}:{}),...(id?{source:'https://www.youtube.com/watch?v='+id}:twitch?{source:'https://www.twitch.tv/videos/'+twitch}:{})};
     // Keep distinct full/half records. The reviewed final does not borrow incomplete cells from halftime.
     matchById.set(row.id,{...existing,id:row.id,at:row.at,name:cup+' · '+stageLabel+' · '+e.rival,...session(row.id),[phase]:cut});
     found.add(row.id+'/'+phase);
