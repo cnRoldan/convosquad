@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { appendChronicleProgress, ChronicleValidationError, requestChronicleDraft } from '../_shared/chronicle-ai.ts';
+import { appendChronicleProgress, ChronicleValidationError, reconcileChronicleSamples, requestChronicleDraft } from '../_shared/chronicle-ai.ts';
 import { ChronicleProviderError, workersAiChronicle } from '../_shared/chronicle-workers-ai.ts';
 import { chronicleOpponentEvidence, chronicleOpponentText, collectChronicleOpponents } from '../_shared/chronicle-opponents.ts';
 import { reviewedChronicleParagraphs } from '../_shared/chronicle-reviewed-video.ts';
@@ -60,11 +60,12 @@ Deno.serve(async request => {
         return [];
       })(),
     ]);
-    const result = await requestChronicleDraft(job.data.session, Date.now(), write, {
+    const session = reconcileChronicleSamples(job.data.session,reviewedVideo);
+    const result = await requestChronicleDraft(session, Date.now(), write, {
       useVerifiedScoringFallback:true, useVerifiedUnsupportedShotsFallback:true,useVerifiedVideoFallback:true, teamProgress:team,reviewedVideo, opponentContext:chronicleOpponentEvidence(opponents),
     });
     if (result.state === 'draft') {
-      state = 'draft'; draft = appendChronicleProgress(result.draft,job.data.session,team,chronicleOpponentText(opponents),reviewedChronicleParagraphs(reviewedVideo,result.usedReviewedFacts));
+      state = 'draft'; draft = appendChronicleProgress(result.draft,session,team,chronicleOpponentText(opponents),reviewedChronicleParagraphs(reviewedVideo,result.usedReviewedFacts));
       attributionRecovered = result.attributionRecovered === true;
       scoringRecovered = result.scoringRecovered === true;
       usedVerifiedFallback = result.usedVerifiedFallback === true;

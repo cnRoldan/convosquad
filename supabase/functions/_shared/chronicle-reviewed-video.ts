@@ -49,6 +49,22 @@ function teamText(rows:Row[],phase:Stage,omitXg=false,omitCollective=false):stri
     const pair=teamPair(rows,key);
     if(pair&&pair.some(n=>n>0))items.push(collectiveLabels[key]+': '+pair.join('–'));
   }
+  // A verified squad summary may exist even when the opponent panel was
+  // skipped. It supports a one-sided statement, never a comparison or zero.
+  if(!omitCollective) {
+    const squad=(key:string,max=9999)=>consistent(rows,r=>number(obj(r.evidence.teamPlayerSummary)[key],max));
+    const totalShots=squad('tiros'), shotPct=squad('tiros_precision_pct',100);
+    const totalPasses=squad('pases'), passPct=squad('pases_precision_pct',100);
+    const attempted=squad('entradas'), tacklePct=squad('entradas_exito_pct',100);
+    const gains=squad('posesion_ganada'), losses=squad('posesion_perdida');
+    if(!shots&&totalShots!==undefined)items.push(totalShots+' tiros propios');
+    if(shotPct!==undefined&&totalShots!==undefined&&totalShots>0)items.push(shotPct+'% de precisión de tiro');
+    if(!passes&&totalPasses!==undefined)items.push(totalPasses+' pases propios intentados');
+    if(passPct!==undefined&&totalPasses!==undefined&&totalPasses>0)items.push(passPct+'% de acierto de pase');
+    if(attempted!==undefined&&attempted>0&&tacklePct!==undefined)items.push(tacklePct+'% de éxito en '+attempted+' entradas intentadas');
+    if(gains!==undefined)items.push(gains+' recuperaciones propias');
+    if(losses!==undefined)items.push(losses+' pérdidas propias');
+  }
   if (!items.length) return '';
   // User's Clubes Pro thresholds apply to full matches only, never half-time.
   if (phase==='full_time'&&xg&&!omitXg) {
@@ -99,6 +115,9 @@ function playerHighlights(rows:Row[]):string {
       && normalWon+aggressiveWon<=tackleAttempts ? normalWon+aggressiveWon:undefined;
     const pa=stat('advanced','pases_bajo_presion'), pc=stat('advanced','pases_completados_bajo_presion');
     const items:string[]=[];
+    const goals=stat('basic','goles'), assists=stat('basic','asistencias');
+    if(goals!==undefined&&goals>0)items.push(goals+' '+(goals===1?'gol':'goles'));
+    if(assists!==undefined&&assists>0)items.push(assists+' '+(assists===1?'asistencia':'asistencias'));
     const count=(n:number|undefined,min:number)=>n!==undefined&&n>=min;
     if ((def||mid)&&count(gained,6)) items.push(`${gained} recuperaciones`);
     else if ((def||mid)&&gained!==undefined&&gained<3&&underPressure)
@@ -151,7 +170,7 @@ export function reviewedChronicleParagraphs(input:unknown,usedXg:readonly string
     const f=teamText(final,'full_time',usedXg.includes(id+':full_time'),usedXg.includes(id+':full_time:collective')), h=teamText(half,'half_time',usedXg.includes(id+':half_time'),usedXg.includes(id+':half_time:collective'));
     if (f||h) paragraphs.push(`${prefix}: ${f?'Final: '+f+'. ':''}${h?'Al descanso: '+h+'.':''}`.trim());
     // Scoreboard observations supplement the EA result without inventing tactics.
-    if (!usedXg.includes(id+':timeline')&&all.some(r=>obj(r.evidence.videoTimeline).kind==='final_scoreboard')){
+    if (!usedXg.includes(id+':timeline')){
       const t=timeline(all,rival,'');if(t)paragraphs.push(t.text);
     }
     // Player comparisons against partial half-time data would be misleading.

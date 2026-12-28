@@ -557,3 +557,42 @@ test('worker can recover the observed unsupported shots-on-target failure withou
   await assert.rejects(requestChronicleDraft(fixture,due,async()=>{throw new Error('provider');},
     {useVerifiedScoringFallback:true,useVerifiedUnsupportedShotsFallback:true}),/provider/);
 });
+
+test('administrative-result conflict replaces EA counters without inventing exact counts or missing keeper saves',async()=>{
+  const {reconcileChronicleSamples}=await import('../supabase/functions/_shared/chronicle-ai.ts');
+  const field={...current,displayName:'Jugador',position:'midfielder',scope:'friendlyMatch',goals:0,assists:0,passesMade:2,passesAttempted:3,tacklesMade:1,tacklesAttempted:2,shots:0};
+  const keeper={...field,playerKey:'keeper',displayName:'Portero',position:'goalkeeper',saves:0};
+  const raw={...session,current:[field,keeper]};
+  const row={match_row_id:field.matchId,stage:'full_time',catalog_version:1,evidence:{scoreConflict:true,score:[2,2],archiveScore:[3,0],players:[
+    {player:'Jugador',position:'MVD',basic:{goles:2,asistencias:1,pases:17,pases_precision_pct:82,entradas:7,entradas_exito_pct:57,tiros:3,minutos:92},advanced:{}},
+    {player:'Portero',position:'POR',basic:{goles:0,asistencias:0},advanced:{}},
+  ]}};
+  const reconciled=reconcileChronicleSamples(raw,[row]);
+  assert.equal(reconciled.current[0].goals,2);
+  assert.equal(reconciled.current[0].passesAttempted,17);
+  assert.equal(reconciled.current[0].passesMade,null);
+  assert.equal(reconciled.current[0].tacklesMade,null);
+  assert.equal(reconciled.current[0].seconds,5520);
+  assert.equal(reconciled.current[1].saves,null);
+  assert.equal(reconciled.current[1].passesAttempted,null);
+  assert.equal(raw.current[0].goals,0);
+  assert.deepEqual(reconcileChronicleSamples(raw,[{...row,stage:'half_time'}]),raw);
+  const prepared=prepareChronicle(reconciled,due);
+  assert.equal(prepared.evidence[0].current.goals.total,2);
+  assert.equal(prepared.evidence[0].current.passing,null);
+});
+
+test('reviewed individual metrics reach the writer by alias and exact fixture, never source URLs or names',async()=>{
+  const player={...current,displayName:'Nombre privado',scope:'friendlyMatch'};
+  const s={...session,current:[player]};
+  const row={match_row_id:player.matchId,stage:'full_time',catalog_version:1,evidence:{players:[{player:player.displayName,basic:{posesion_ganada:8,posesion_perdida:2,pases:17,pases_precision_pct:82,kilometros:20.5},sources:{fuente_resumen:'https://example.com/private'}}]}};
+  const result=await requestChronicleDraft(s,due,async payload=>{
+    assert.equal(payload.reviewedPlayerFacts.length,1);
+    assert.deepEqual(payload.reviewedPlayerFacts[0].metrics,{passesAttempted:17,passAccuracyPct:82,recoveries:8,losses:2,distanceKm:20.5});
+    assert.equal(payload.reviewedPlayerFacts[0].evidenceId,'E1');
+    assert.equal(payload.reviewedPlayerFacts[0].player,'P1');
+    assert.doesNotMatch(JSON.stringify(payload),/Nombre privado|example.com|current-match/);
+    return {headline:'Más control con balón',observations:[{scope:'friendlyMatch',text:'P1 sostuvo la recuperación y cuidó la posesión.',evidenceIds:['E1']}]};
+  },{reviewedVideo:[row],useVerifiedScoringFallback:true});
+  assert.equal(result.state,'draft');
+});

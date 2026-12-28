@@ -78,3 +78,15 @@ test('la precisión conjunta requiere numeradores exactos y nunca se infiere de 
   assert.match(b.text,/60 % \(30 intentos\)/);
   assert.match(b.text,/Media por partido, no porcentaje conjunto/);
 });
+
+test('verified conflict final never borrows incomplete archive counters',()=>{
+  const archived={id:'123',name:'Amistoso',at:'2026-12-27T22:00:00Z',final:{score:[3,0],players:[
+    {name:'Jugador',position:'midfielder',stats:{goals:0,passes:3,passCompletions:2,rating:5}},
+    {name:'Portero',position:'goalkeeper',stats:{goals:0,passes:0}},
+  ]}};
+  const reviewed={id:'123',at:archived.at,stage:'full_time',provider:'youtube',video_id:'notPrivate1',evidence:{
+    rival:'Rival',score:[2,2],scoreConflict:true,players:[{player:'Jugador',position:'MVD',basic:{goles:2,pases:17,pases_precision_pct:82,valoracion_ea:8.6}}]}};
+  const result=mergeReviewedVideo([archived],[reviewed])[0].final;
+  assert.deepEqual(result.score,[2,2]);
+  assert.deepEqual(result.players,[{name:'Jugador',position:'MVD',stats:{goals:2,passes:17,passAccuracy:82,rating:8.6}}]);
+});

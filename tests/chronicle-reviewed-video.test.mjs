@@ -64,3 +64,15 @@ test('editorial wording is neutral and the rubric gives measured context for los
   assert.doesNotMatch(controlled,/cifra baja|Lateral incompleto/);
   assert.match(controlled,/6\/9 entradas ganadas/);
 });
+
+test('the squad-only summary is kept without inventing opponent data',()=>{
+  const fixture=row('55','full_time',{},[{player:'Delantero ficticio',position:'DC',basic:{goles:2,asistencias:1}}]);
+  fixture.evidence.teamPlayerSummary={tiros:9,tiros_precision_pct:78,pases:146,pases_precision_pct:77,entradas:42,entradas_exito_pct:36,posesion_ganada:45,posesion_perdida:48};
+  const text=reviewedChronicleParagraphs([fixture]).join('\n');
+  assert.match(text,/9 tiros propios/);
+  assert.match(text,/146 pases propios intentados/);
+  assert.match(text,/45 recuperaciones propias/);
+  assert.match(text,/48 pérdidas propias/);
+  assert.match(text,/Delantero ficticio: 2 goles, 1 asistencia/);
+  assert.doesNotMatch(text,/9–0 tiros/);
+});

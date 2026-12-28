@@ -22,6 +22,43 @@ type Session = {
   status: 'open' | 'closed' | 'draft' | 'cancelled';
   premium: boolean; editorialNotes?: string; current: Sample[]; previous: Sample[];
 };
+// Only the authorised reviewed-video feed can flag an administrative score
+// conflict. For those fixtures the archived player counters are not reliable:
+// preserve identities, but replace measured data and leave absent fields null.
+export function reconcileChronicleSamples(session: Session, reviewed: unknown): Session {
+  const obj=(x:unknown):Record<string,unknown>=>x!==null&&typeof x==='object'&&!Array.isArray(x)?x as Record<string,unknown>:{};
+  const integer=(x:unknown):number|null=>typeof x==='number'&&Number.isSafeInteger(x)&&x>=0?x:null;
+  const name=(x:unknown)=>typeof x==='string'?x.trim().toLowerCase():'';
+  const byMatch=new Map<string,Record<string,unknown>[]>();
+  for(const raw of Array.isArray(reviewed)?reviewed:[]){
+    const r=obj(raw), e=obj(r.evidence);
+    if(r.stage!=='full_time'||r.catalog_version!==1||typeof r.match_row_id!=='string'||e.scoreConflict!==true)continue;
+    byMatch.set(r.match_row_id,[...(byMatch.get(r.match_row_id)??[]),e]);
+  }
+  if(!byMatch.size)return session;
+  const current=session.current.map(sample=>{
+    const candidates=byMatch.get(sample.matchId);
+    if(sample.scope!=='friendlyMatch'||sample.callId!==session.callId||!candidates)return sample;
+    const playerRows=candidates.length===1&&Array.isArray(candidates[0].players)?candidates[0].players.map(obj):[];
+    const matched=playerRows.filter(p=>name(p.player)&&name(p.player)===name(sample.displayName));
+    const uniqueArchiveName=session.current.filter(p=>p.matchId===sample.matchId&&name(p.displayName)===name(sample.displayName)).length===1;
+    const p=matched.length===1&&uniqueArchiveName?matched[0]:{}, basic=obj(p.basic), advanced=obj(p.advanced);
+    const attempts=integer(basic.entradas), passes=integer(basic.pases);
+    const regular=integer(advanced.entradas_normales_ganadas), aggressive=integer(advanced.entradas_agresivas_ganadas);
+    const made=integer(advanced.pases_completados);
+    const minutes=integer(basic.minutos);
+    const role=String(p.position??'');
+    const position=['LI','LD','DCI','DCD','DFC','CB','LB','RB','LWB','RWB'].includes(role)?'defender'
+      :['POR','GK'].includes(role)?'goalkeeper':['DC','EI','ED'].includes(role)?'forward'
+      :['MC','MCD','MVI','MVD','MOI','MOD','MCO'].includes(role)?'midfielder':sample.position;
+    return {...sample,position,seconds:minutes!==null&&minutes>0&&minutes<=120?minutes*60:sample.seconds,
+      goals:integer(basic.goles),assists:integer(basic.asistencias),shots:integer(basic.tiros),
+      passesAttempted:passes,passesMade:made!==null&&passes!==null&&made<=passes?made:null,
+      tacklesAttempted:attempts,tacklesMade:regular!==null&&aggressive!==null&&attempts!==null&&regular+aggressive<=attempts?regular+aggressive:null,
+      saves:integer(advanced.paradas),redCards:null};
+  });
+  return {...session,current};
+}
 export const chronicleScopeLabels = {
   friendlyMatch: 'Amistosos',
   leagueMatch: 'Liga EA',
@@ -199,7 +236,47 @@ export const chronicleEditorBrief = [
 
 const rivalBrief = '\nSi existe opponentContext, interpreta la dificultad solo en los amistosos cubiertos. Una división inferior tiene un número mayor; solo compares escalones de la misma competición y temporada. Un ELO del tracker es otro indicador, no una probabilidad ni una causa. No escribas nombres, divisiones, marcadores ni cifras de ELO en prosa; el servidor añade esos hechos. Sin cobertura suficiente no generalices.';
 
-type ChronicleRequest = { reviewedVideoFacts?: ReviewedVideoFact['input'][]; opponentContext?: ReturnType<typeof chronicleOpponentEvidence>; editorBrief: string; evidence: Evidence[]; editorialNotes?: string; teamProgress?: {scope: Sample['scope']; current: ScoreLine; previous: ScoreLine | null} };
+type ReviewedPlayerFact = { evidenceId:string; player:string; match:string; position:string; metrics:Record<string,number> };
+function reviewedPlayerFacts(session:Session,prepared:Extract<ReturnType<typeof prepareChronicle>,{state:'ready'}>,reviewed:unknown):ReviewedPlayerFact[]{
+  if(!Array.isArray(reviewed))return [];
+  const obj=(x:unknown):Record<string,unknown>=>x!==null&&typeof x==='object'&&!Array.isArray(x)?x as Record<string,unknown>:{};
+  const matchIds=[...new Set(session.current.filter(x=>x.scope==='friendlyMatch'&&x.callId===session.callId).sort((a,b)=>a.playedAt.localeCompare(b.playedAt)).map(x=>x.matchId))];
+  const fields={pases:'passesAttempted',pases_precision_pct:'passAccuracyPct',entradas:'tacklesAttempted',entradas_exito_pct:'tackleSuccessPct',posesion_ganada:'recoveries',posesion_perdida:'losses',kilometros:'distanceKm',kilometros_esprintados:'sprintKm',valoracion_ea:'rating',tiros_precision_pct:'shotAccuracyPct',regates:'dribblesAttempted',regates_exito_pct:'dribbleSuccessPct'} as const;
+  const advanced={intercepciones:'interceptions',pases_clave:'keyPasses',bloqueos:'blocks',despejes:'clearances',xg_sin_penaltis:'nonPenaltyXg',xa:'expectedAssists',duelos_defensivos:'defensiveDuels',duelos_defensivos_ganados:'defensiveDuelsWon'} as const;
+  const result:ReviewedPlayerFact[]=[];
+  for(const [index,matchId] of matchIds.entries()){
+    const cuts=reviewed.map(obj).filter(r=>r.match_row_id===matchId&&r.stage==='full_time'&&r.catalog_version===1&&Array.isArray(obj(r.evidence).players)&&(obj(r.evidence).players as unknown[]).length>0);
+    if(cuts.length!==1)continue;
+    for(const raw of obj(cuts[0]?.evidence).players as unknown[]){
+      const p=obj(raw);
+      if(typeof p.player!=='string')continue;
+      const matches=session.current.filter(x=>x.matchId===matchId&&x.scope==='friendlyMatch'&&x.displayName?.trim().toLowerCase()===String(p.player).trim().toLowerCase());
+      if(matches.length!==1)continue;
+      const playerAliases=[...prepared.displayNames].filter(([,n])=>n.trim().toLowerCase()===String(p.player).trim().toLowerCase());
+      if(playerAliases.length!==1)continue;
+      const alias=playerAliases[0]![0];
+      const e=prepared.evidence.filter(x=>!x.historicalOnly&&x.player===alias&&x.scope==='friendlyMatch'&&x.position===matches[0]!.position);
+      if(e.length!==1)continue;
+      const metrics:Record<string,number>={};
+      const read=(map:Record<string,string>,bag:unknown)=>{
+        for(const [key,output] of Object.entries(map)){
+          const value=obj(bag)[key];
+          if(typeof value==='number'&&Number.isFinite(value)&&value>=0&&value<=9999&&(!output.endsWith('Pct')||value<=100))metrics[output]=value;
+        }
+      };
+      read(fields,p.basic);read(advanced,p.advanced);
+      if(Object.keys(metrics).length)result.push({evidenceId:e[0]!.id,player:alias,match:'M'+(index+1),position:matches[0]!.position,metrics});
+    }
+  }
+  // The writer is deliberately bounded. Rotate across players before adding
+  // second/third appearances so it has context for the full team.
+  const sorted=[...result].sort((a,b)=>Number((b.metrics.losses??0)>=6||(b.metrics.recoveries??0)>=6)-Number((a.metrics.losses??0)>=6||(a.metrics.recoveries??0)>=6));
+  const seen=new Set<string>(), first:ReviewedPlayerFact[]=[], rest:ReviewedPlayerFact[]=[];
+  for(const f of sorted){if(seen.has(f.player))rest.push(f);else{seen.add(f.player);first.push(f);}}
+  return [...first,...rest].slice(0,24);
+}
+
+type ChronicleRequest = { reviewedPlayerFacts?:ReviewedPlayerFact[]; reviewedVideoFacts?: ReviewedVideoFact['input'][]; opponentContext?: ReturnType<typeof chronicleOpponentEvidence>; editorBrief: string; evidence: Evidence[]; editorialNotes?: string; teamProgress?: {scope: Sample['scope']; current: ScoreLine; previous: ScoreLine | null} };
 type Metric = 'passing' | 'tackling';
 type Observation = { scope: Evidence['scope']; text: string; alternateText?: string | null; evidenceIds: string[]; goalEvidenceId?: string | null;
   historyRef?: string | null; currentRef?: string | null; comparisonMetric?: Metric | null; videoEvidenceId?:string|null };
@@ -428,9 +505,10 @@ export async function requestChronicleDraft(
   if (prepared.state !== 'ready') return prepared;
   const editorialNotes = typeof session.editorialNotes === 'string' ? session.editorialNotes.replace(/[\p{Cc}\p{Cf}]/gu,' ').trim().slice(0,600) : undefined;
   const teamProgress = readTeamProgress(options?.teamProgress);
+  const playerFacts=reviewedPlayerFacts(session,prepared,options?.reviewedVideo);
   const videoFacts=reviewedChronicleFacts(options?.reviewedVideo,session.current.filter(x=>valid(x)&&x.callId===session.callId&&x.scope==='friendlyMatch').map(x=>x.matchId));
   const videoBrief=videoFacts.length?'\nLas reviewedVideoFacts son estadísticas colectivas y secuencias de marcador verificadas por partido M y tramo, no por toda la convocatoria. Selecciona las que expliquen el partido y el resultado; los datos de descanso no son finales. No infieras la intención de los jugadores, autor de un tanto ni la causa táctica de un cambio de marcador. Escribe esos párrafos únicamente sobre el equipo, sin nombres ni alias individuales P, goles atribuidos o comparaciones individuales; usa videoEvidenceId con el identificador V y coloca literalmente {{V1}} (o el identificador elegido) una sola vez en el texto. El servidor sustituye el marcador por el rival, tramo y valores reales. No escribas otros números en ese párrafo, no confundas xG con goles reales, no mezcles el descanso y el final ni deduzcas un resultado o una tendencia. Conserva las referencias E compatibles y scope friendlyMatch.':'';
-  const response = await writeWithModel({ ...(teamProgress ? { teamProgress } : {}), editorBrief: chronicleEditorBrief + (options?.opponentContext ? rivalBrief : '')+videoBrief, ...(videoFacts.length?{reviewedVideoFacts:videoFacts.map(x=>x.input)}:{}), ...(options?.opponentContext ? {opponentContext:options.opponentContext} : {}), evidence: prepared.evidence, ...(editorialNotes === undefined ? {} : {editorialNotes}) });
+  const response = await writeWithModel({ ...(teamProgress ? { teamProgress } : {}), editorBrief: chronicleEditorBrief + (options?.opponentContext ? rivalBrief : '')+videoBrief+(playerFacts.length?'\nLas reviewedPlayerFacts aportan métricas individuales verificadas únicamente del partido indicado. Cita su evidenceId y alias P en la misma observación. Úsalas para interpretar la relación entre pérdidas, acierto, participación, recuperaciones, esfuerzo y rol. Critica o elogia con fundamento, contraponiendo virtudes y carencias. No conviertas datos ausentes en cero ni generalices a partidos sin cobertura. Usa una lectura cualitativa; el servidor añade las cifras verificadas. No escribas la etiqueta M ni el identificador E en prosa.':''), ...(playerFacts.length?{reviewedPlayerFacts:playerFacts}:{}), ...(videoFacts.length?{reviewedVideoFacts:videoFacts.map(x=>x.input)}:{}), ...(options?.opponentContext ? {opponentContext:options.opponentContext} : {}), evidence: prepared.evidence, ...(editorialNotes === undefined ? {} : {editorialNotes}) });
   let draft: ReturnType<typeof checkDraft>;
   let usedVerifiedFallback = false;
   let unsupportedShotsRecovered = false;

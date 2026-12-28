@@ -48,7 +48,10 @@ export function mergeReviewedVideo(base:readonly ChatMatch[], records:unknown):C
     const twitch=row.provider==='twitch'&&typeof row.video_id==='string'&&/^\d{1,30}$/.test(row.video_id)?row.video_id:undefined;
     const stageLabel=e.leg==='ida'?'Ida':e.leg==='vuelta'?'Vuelta':'Partido';
     const cup=bounded(e.competition)?e.competition:winterSession(row.id)?'Winter Cup':'Partido revisado';
-    const archived=existing?.[phase]?.players??[];
+    // The EA archive may report an administrative result and truncated counters.
+    // In that case do not fill holes in the verified final with bogus zeros or
+    // earlier EA values. Unknown metrics remain unknown, including goalkeeper saves.
+    const archived=phase==='final'&&e.scoreConflict===true?[]:existing?.[phase]?.players??[];
     const merged=archived.length?archived.map(p=>{
       const candidates=players.filter(v=>v.name.toLowerCase()===p.name.toLowerCase());
       if(candidates.length!==1)return p;
