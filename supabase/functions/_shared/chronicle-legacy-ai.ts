@@ -407,26 +407,39 @@ export async function requestChronicleDraft(
   session: Session,
   now: number,
   writeWithModel: (input: ChronicleRequest) => Promise<unknown>,
-  options?: { useVerifiedScoringFallback: boolean; useVerifiedUnsupportedShotsFallback?: boolean },
+  options?: { useVerifiedScoringFallback: boolean; useVerifiedUnsupportedShotsFallback?: boolean; useVerifiedModeRecovery?: boolean },
 ) {
   const prepared = prepareChronicle(session, now);
   if (prepared.state !== 'ready') return prepared;
   const editorialNotes = typeof session.editorialNotes === 'string' ? session.editorialNotes.replace(/[\p{Cc}\p{Cf}]/gu,' ').trim().slice(0,600) : undefined;
-  const response = await writeWithModel({ editorBrief: chronicleEditorBrief, evidence: prepared.evidence, ...(editorialNotes === undefined ? {} : {editorialNotes}) });
+  const modelInput: ChronicleRequest = { editorBrief: chronicleEditorBrief, evidence: prepared.evidence, ...(editorialNotes === undefined ? {} : {editorialNotes}) };
+  const response = await writeWithModel(modelInput);
   let draft: ReturnType<typeof checkDraft>;
   let usedVerifiedFallback = false;
   let unsupportedShotsRecovered = false;
+  let modeRecovered = false;
   try {
-    draft = checkDraft(response, prepared.evidence);
+    try {
+      draft = checkDraft(response, prepared.evidence);
+    } catch (error) {
+      if (!options?.useVerifiedModeRecovery || !(error instanceof ChronicleValidationError) || error.prose?.rule !== 'mode') throw error;
+      // Discard the first draft completely. Make one fresh attempt, with the
+      // original evidence only. Never remove a possibly contradictory label.
+      const rewritten = await writeWithModel({...modelInput, editorBrief: modelInput.editorBrief + '\nCorrección obligatoria: no escribas amistoso, amistosos, liga EA, playoff, playoffs ni VPG en el titular, texto o alternativas. El campo scope identifica la competición; no la nombres en la prosa. Conserva las referencias del mismo modo y verifica cada observación antes de responder.'});
+      draft = checkDraft(rewritten, prepared.evidence);
+      modeRecovered = true;
+    }
   } catch (error) {
+    const recoverableMode = options?.useVerifiedModeRecovery === true && error instanceof ChronicleValidationError && error.prose?.rule === 'mode';
     const recoverableScoring = options?.useVerifiedScoringFallback === true
       && error instanceof ChronicleValidationError && error.prose?.area === 'observation' && error.prose.rule === 'scoring';
     const recoverableShots = options?.useVerifiedUnsupportedShotsFallback === true
       && error instanceof ChronicleValidationError && error.prose?.rule === 'shots_on_target';
     // Discard the model's unsupported prose entirely; rebuild independently.
-    if (!recoverableScoring && !recoverableShots) throw error;
+    if (!recoverableScoring && !recoverableShots && !recoverableMode) throw error;
     draft = checkDraft(verifiedScoringFallback(prepared.evidence), prepared.evidence);
     usedVerifiedFallback = true;
+    modeRecovered = recoverableMode;
     unsupportedShotsRecovered = recoverableShots;
   }
   const names = (text: string) => text.replace(/\bP[1-9]\d*\b/gi, alias => prepared.displayNames.get(alias.toUpperCase()) ?? alias.toUpperCase());
@@ -437,7 +450,7 @@ export async function requestChronicleDraft(
     const label = metric === 'passing' ? 'pases completados' : 'entradas ganadas';
     return ` Comparación histórica (${label}): ${display(current)}, ${recent.made} de ${recent.attempts} en los partidos revisados; ${display(historical)}, ${prior.made} de ${prior.attempts} en ${prior.measuredSessions} convocatorias anteriores.`;
   };
-  return { state: 'draft', jobKey: prepared.jobKey, ...(draft.attributionRecovered ? { attributionRecovered: true } : {}), ...(draft.scoringRecovered ? { scoringRecovered: true } : {}), ...(usedVerifiedFallback ? { usedVerifiedFallback: true } : {}), ...(unsupportedShotsRecovered ? {unsupportedShotsRecovered:true} : {}), draft: {
+  return { state: 'draft', jobKey: prepared.jobKey, ...(draft.attributionRecovered ? { attributionRecovered: true } : {}), ...(draft.scoringRecovered ? { scoringRecovered: true } : {}), ...(usedVerifiedFallback ? { usedVerifiedFallback: true } : {}), ...(modeRecovered ? { modeRecovered: true } : {}), ...(unsupportedShotsRecovered ? {unsupportedShotsRecovered:true} : {}), draft: {
     headline: names(draft.headline),
     observations: draft.observations.map(({scope, text, evidenceIds, goalFact, comparison}) => ({
       text: `${chronicleScopeLabels[scope]}: ${names(text)}${goalFact
