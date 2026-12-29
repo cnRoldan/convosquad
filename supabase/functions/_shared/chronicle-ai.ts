@@ -499,7 +499,7 @@ export async function requestChronicleDraft(
   session: Session,
   now: number,
   writeWithModel: (input: ChronicleRequest) => Promise<unknown>,
-  options?: { useVerifiedScoringFallback: boolean; useVerifiedUnsupportedShotsFallback?: boolean; useVerifiedVideoFallback?:boolean; reviewedVideo?:unknown; teamProgress?: unknown; opponentContext?: ReturnType<typeof chronicleOpponentEvidence> },
+  options?: { useVerifiedScoringFallback: boolean; useVerifiedUnsupportedShotsFallback?: boolean; useVerifiedModeRecovery?: boolean; useVerifiedVideoFallback?:boolean; reviewedVideo?:unknown; teamProgress?: unknown; opponentContext?: ReturnType<typeof chronicleOpponentEvidence> },
 ) {
   const prepared = prepareChronicle(session, now);
   if (prepared.state !== 'ready') return prepared;
@@ -508,13 +508,25 @@ export async function requestChronicleDraft(
   const playerFacts=reviewedPlayerFacts(session,prepared,options?.reviewedVideo);
   const videoFacts=reviewedChronicleFacts(options?.reviewedVideo,session.current.filter(x=>valid(x)&&x.callId===session.callId&&x.scope==='friendlyMatch').map(x=>x.matchId));
   const videoBrief=videoFacts.length?'\nLas reviewedVideoFacts son estadísticas colectivas y secuencias de marcador verificadas por partido M y tramo, no por toda la convocatoria. Selecciona las que expliquen el partido y el resultado; los datos de descanso no son finales. No infieras la intención de los jugadores, autor de un tanto ni la causa táctica de un cambio de marcador. Escribe esos párrafos únicamente sobre el equipo, sin nombres ni alias individuales P, goles atribuidos o comparaciones individuales; usa videoEvidenceId con el identificador V y coloca literalmente {{V1}} (o el identificador elegido) una sola vez en el texto. El servidor sustituye el marcador por el rival, tramo y valores reales. No escribas otros números en ese párrafo, no confundas xG con goles reales, no mezcles el descanso y el final ni deduzcas un resultado o una tendencia. Conserva las referencias E compatibles y scope friendlyMatch.':'';
-  const response = await writeWithModel({ ...(teamProgress ? { teamProgress } : {}), editorBrief: chronicleEditorBrief + (options?.opponentContext ? rivalBrief : '')+videoBrief+(playerFacts.length?'\nLas reviewedPlayerFacts aportan métricas individuales verificadas únicamente del partido indicado. Cita su evidenceId y alias P en la misma observación. Úsalas para interpretar la relación entre pérdidas, acierto, participación, recuperaciones, esfuerzo y rol. Critica o elogia con fundamento, contraponiendo virtudes y carencias. No conviertas datos ausentes en cero ni generalices a partidos sin cobertura. Usa una lectura cualitativa; el servidor añade las cifras verificadas. No escribas la etiqueta M ni el identificador E en prosa.':''), ...(playerFacts.length?{reviewedPlayerFacts:playerFacts}:{}), ...(videoFacts.length?{reviewedVideoFacts:videoFacts.map(x=>x.input)}:{}), ...(options?.opponentContext ? {opponentContext:options.opponentContext} : {}), evidence: prepared.evidence, ...(editorialNotes === undefined ? {} : {editorialNotes}) });
+  const modelInput: ChronicleRequest = { ...(teamProgress ? { teamProgress } : {}), editorBrief: chronicleEditorBrief + (options?.opponentContext ? rivalBrief : '')+videoBrief+(playerFacts.length?'\nLas reviewedPlayerFacts aportan métricas individuales verificadas únicamente del partido indicado. Cita su evidenceId y alias P en la misma observación. Úsalas para interpretar la relación entre pérdidas, acierto, participación, recuperaciones, esfuerzo y rol. Critica o elogia con fundamento, contraponiendo virtudes y carencias. No conviertas datos ausentes en cero ni generalices a partidos sin cobertura. Usa una lectura cualitativa; el servidor añade las cifras verificadas. No escribas la etiqueta M ni el identificador E en prosa.':''), ...(playerFacts.length?{reviewedPlayerFacts:playerFacts}:{}), ...(videoFacts.length?{reviewedVideoFacts:videoFacts.map(x=>x.input)}:{}), ...(options?.opponentContext ? {opponentContext:options.opponentContext} : {}), evidence: prepared.evidence, ...(editorialNotes === undefined ? {} : {editorialNotes}) };
+  const response = await writeWithModel(modelInput);
   let draft: ReturnType<typeof checkDraft>;
   let usedVerifiedFallback = false;
   let unsupportedShotsRecovered = false;
+  let modeRecovered = false;
   try {
-    draft = checkDraft(response, prepared.evidence,videoFacts);
+    try {
+      draft = checkDraft(response, prepared.evidence,videoFacts);
+    } catch (error) {
+      if (!options?.useVerifiedModeRecovery || !(error instanceof ChronicleValidationError) || error.prose?.rule !== 'mode') throw error;
+      // Discard the first draft completely. Make one fresh attempt, with the
+      // original evidence only. Never remove a possibly contradictory label.
+      const rewritten = await writeWithModel({...modelInput, editorBrief: modelInput.editorBrief + '\nCorrección obligatoria: no escribas amistoso, amistosos, liga EA, playoff, playoffs ni VPG en el titular, texto o alternativas. El campo scope identifica la competición; no la nombres en la prosa. Conserva las referencias del mismo modo y verifica cada observación antes de responder.'});
+      draft = checkDraft(rewritten, prepared.evidence,videoFacts);
+      modeRecovered = true;
+    }
   } catch (error) {
+    const recoverableMode = options?.useVerifiedModeRecovery === true && error instanceof ChronicleValidationError && error.prose?.rule === 'mode';
     const recoverableScoring = error instanceof ChronicleValidationError &&
       error.prose?.area === 'observation' && error.prose.rule === 'scoring';
     const recoverableContext = !!options?.opponentContext && error instanceof ChronicleValidationError &&
@@ -525,9 +537,10 @@ export async function requestChronicleDraft(
     const recoverableShots = options?.useVerifiedUnsupportedShotsFallback === true
       && error instanceof ChronicleValidationError && error.prose?.rule === 'shots_on_target';
     const recoverableVideo = options?.useVerifiedVideoFallback===true && videoFacts.length>0 && error instanceof ChronicleValidationError && error.kind==='evidence';
-    if (!recoverableShots && !recoverableVideo && (!options?.useVerifiedScoringFallback || (!recoverableScoring && !recoverableContext))) throw error;
+    if (!recoverableMode && !recoverableShots && !recoverableVideo && (!options?.useVerifiedScoringFallback || (!recoverableScoring && !recoverableContext))) throw error;
     draft = checkDraft(verifiedScoringFallback(prepared.evidence), prepared.evidence);
     usedVerifiedFallback = true;
+    modeRecovered = recoverableMode;
     unsupportedShotsRecovered = recoverableShots;
   }
   const names = (text: string) => text.replace(/\bP[1-9]\d*\b/gi, alias => prepared.displayNames.get(alias.toUpperCase()) ?? alias.toUpperCase());
@@ -551,7 +564,7 @@ export async function requestChronicleDraft(
   };
   const usedReviewedFacts=[...new Set(draft.observations.flatMap(x=>x.videoFact?[x.videoFact.sourceKey]:[]))];
   const usedReviewedXg=[...new Set(draft.observations.flatMap(x=>x.videoFact?.input.metric==='xg'?[x.videoFact.sourceKey]:[]))];
-  return { state: 'draft', jobKey: prepared.jobKey, ...(usedReviewedXg.length?{usedReviewedXg}:{}), ...(usedReviewedFacts.length?{usedReviewedFacts}:{}), ...(draft.attributionRecovered ? { attributionRecovered: true } : {}), ...(draft.scoringRecovered ? { scoringRecovered: true } : {}), ...(usedVerifiedFallback ? { usedVerifiedFallback: true } : {}), ...(unsupportedShotsRecovered ? {unsupportedShotsRecovered:true} : {}), draft: {
+  return { state: 'draft', jobKey: prepared.jobKey, ...(usedReviewedXg.length?{usedReviewedXg}:{}), ...(usedReviewedFacts.length?{usedReviewedFacts}:{}), ...(draft.attributionRecovered ? { attributionRecovered: true } : {}), ...(draft.scoringRecovered ? { scoringRecovered: true } : {}), ...(usedVerifiedFallback ? { usedVerifiedFallback: true } : {}), ...(modeRecovered ? { modeRecovered: true } : {}), ...(unsupportedShotsRecovered ? {unsupportedShotsRecovered:true} : {}), draft: {
     headline: names(draft.headline),
     observations: draft.observations.map(({scope, text, evidenceIds, goalFact, comparison,videoFact}) => ({
       text: `${chronicleScopeLabels[scope]}: ${videoFact?names(text).replace('{{'+videoFact.input.id+'}}',()=>videoFact.text):names(text)}${goalFact
