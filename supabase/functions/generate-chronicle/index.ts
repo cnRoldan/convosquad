@@ -30,6 +30,9 @@ Deno.serve(async request => {
   let scoringRecovered = false;
   let usedVerifiedFallback = false;
   let unsupportedShotsRecovered = false;
+  let modeRecovered = false;
+  // The trusted claimant supplies the club ID; no client or model input controls rollout.
+  const modeRecovery = job.data.clubId === '48cd1cb9-52e7-4486-aa75-15479d2c407f';
   try {
     // The RPC has a hard-coded Wabi Sabi club gate and validates the claimed
     // job token, revision, match and sporting score. All other clubs receive
@@ -45,7 +48,7 @@ Deno.serve(async request => {
       if(team.error) throw new Error('Pilot team progress unavailable');
       const session = reconcileChronicleSamples(job.data.session,reviewedVideo);
       const result = await requestPilotDraft(session,Date.now(),pilotWorkersAi({mode,accountId,token}),{
-        useVerifiedScoringFallback:true,useVerifiedUnsupportedShotsFallback:true,useVerifiedVideoFallback:true,
+        useVerifiedScoringFallback:true,useVerifiedUnsupportedShotsFallback:true,useVerifiedVideoFallback:true,useVerifiedModeRecovery:modeRecovery,
         teamProgress:team.data,reviewedVideo,
       });
       if(result.state==='draft'){
@@ -54,10 +57,11 @@ Deno.serve(async request => {
         scoringRecovered=result.scoringRecovered===true;
         usedVerifiedFallback=result.usedVerifiedFallback===true;
         unsupportedShotsRecovered=result.unsupportedShotsRecovered===true;
+        modeRecovered=result.modeRecovered===true;
         console.info('chronicle_wabi_reviewed_pilot_generated');
       }
     } else {
-    const result = await requestChronicleDraft(job.data.session, Date.now(), write, {useVerifiedScoringFallback:true,useVerifiedUnsupportedShotsFallback:true});
+    const result = await requestChronicleDraft(job.data.session, Date.now(), write, {useVerifiedScoringFallback:true,useVerifiedUnsupportedShotsFallback:true,useVerifiedModeRecovery:modeRecovery});
     if (result.state === 'draft') {
       let team: unknown = null;
       try {
@@ -73,6 +77,7 @@ Deno.serve(async request => {
       scoringRecovered = result.scoringRecovered === true;
       usedVerifiedFallback = result.usedVerifiedFallback === true;
       unsupportedShotsRecovered = result.unsupportedShotsRecovered === true;
+      modeRecovered = result.modeRecovered === true;
     }
     }
   } catch (e) {
@@ -90,6 +95,7 @@ Deno.serve(async request => {
   if (done.error) return Response.json({state:'save_failed'},{status:503});
   if (done.data && attributionRecovered) console.info('chronicle_attribution_recovered');
   if (done.data && scoringRecovered) console.info('chronicle_scoring_observation_omitted');
+  if (done.data && modeRecovered) console.info(usedVerifiedFallback ? 'chronicle_verified_mode_fallback_saved' : 'chronicle_mode_rewritten');
   if (done.data && unsupportedShotsRecovered) console.info('chronicle_verified_shots_fallback_saved');
   else if (done.data && usedVerifiedFallback) console.info('chronicle_verified_scoring_fallback_saved');
   return Response.json({state:done.data ? state : 'superseded'});
