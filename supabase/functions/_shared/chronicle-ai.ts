@@ -562,6 +562,41 @@ export async function requestChronicleDraft(
     return facts+` Mi lectura: me quedo con ${favorite} ${task}, no como mejor jugador en general. ${limit}`;
 
   };
+  // A review is not merely an appendix. When the writer omitted the verified
+  // match evidence (including an independently rebuilt fallback), lead with up
+  // to two grounded observations, using the same structured fact validator.
+  // Never reinterpret unsupported prose or assume a missing half-time score.
+  if(videoFacts.length&&!draft.observations.some(x=>x.videoFact)){
+    const cited=prepared.evidence.find(x=>x.scope==='friendlyMatch'&&!x.historicalOnly);
+    if(cited){
+      const relevance=(fact:ReviewedVideoFact)=>{
+        const x=fact.input;
+        if(x.metric==='xg')return 10;
+        if(x.metric==='collective')return 8+Math.min(Object.keys(x.metrics).length,2);
+        return (x.half?Math.abs(x.final[0]-x.half[0])+Math.abs(x.final[1]-x.half[1]):0)+(x.minutesFor?.length?2:0)+(x.half&&x.final[0]<x.final[1]?2:0);
+      };
+      const phrasing=(fact:ReviewedVideoFact)=>{
+        const x=fact.input;
+        if(x.metric==='xg')return 'La calidad de las ocasiones ofrece otra lectura del resultado.';
+        if(x.metric==='collective')return 'Las métricas colectivas ayudan a contextualizar el marcador.';
+        if(x.half){
+          const a=x.half[0]-x.half[1],b=x.final[0]-x.final[1];
+          if(a===0&&b>0)return 'La diferencia llegó después del descanso.';
+          if(a<0&&b<=a)return 'La desventaja ya estaba abierta al descanso y no se redujo.';
+          if(a>0&&b>0)return 'La ventaja al descanso se reflejó también en el resultado final.';
+          if(x.half[0]===x.final[0]&&x.half[1]===x.final[1])return 'El marcador no cambió tras el descanso.';
+        }
+        return 'La evolución del marcador aporta contexto.';
+      };
+      const top=[...videoFacts].filter(x=>relevance(x)>0).sort((a,b)=>relevance(b)-relevance(a)).slice(0,2);
+      if(top.length){
+        const verified=checkDraft({headline:'Lectura de los encuentros',observations:top.map(f=>({
+          scope:'friendlyMatch',text:phrasing(f)+' {{'+f.input.id+'}}',evidenceIds:[cited.id],videoEvidenceId:f.input.id,
+        }))},prepared.evidence,videoFacts);
+        draft={...draft,observations:[...verified.observations,...draft.observations].slice(0,8)};
+      }
+    }
+  }
   const usedReviewedFacts=[...new Set(draft.observations.flatMap(x=>x.videoFact?[x.videoFact.sourceKey]:[]))];
   const usedReviewedXg=[...new Set(draft.observations.flatMap(x=>x.videoFact?.input.metric==='xg'?[x.videoFact.sourceKey]:[]))];
   return { state: 'draft', jobKey: prepared.jobKey, ...(usedReviewedXg.length?{usedReviewedXg}:{}), ...(usedReviewedFacts.length?{usedReviewedFacts}:{}), ...(draft.attributionRecovered ? { attributionRecovered: true } : {}), ...(draft.scoringRecovered ? { scoringRecovered: true } : {}), ...(usedVerifiedFallback ? { usedVerifiedFallback: true } : {}), ...(modeRecovered ? { modeRecovered: true } : {}), ...(unsupportedShotsRecovered ? {unsupportedShotsRecovered:true} : {}), draft: {
