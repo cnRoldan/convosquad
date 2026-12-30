@@ -4,7 +4,7 @@ import { createTestDatabase, asUser } from '../../scripts/database-test-utils.mj
 import { pushMessage } from '../functions/_shared/push-event.ts';
 import { readNotificationResponse, notificationActions } from '../../src/features/notifications/actions.ts';
 
-test('initial creation alerts a retained green ✓ once, without changing votes, reminders or device rules', async () => {
+test('initial creation alerts every retained lock once; red mutes vote notices, without changing device or roster rules', async () => {
   const db = await createTestDatabase();
   const labels = ['captain','green','red','backup','muted','rotated','reserve','unlocked','removed','foreign'];
   const ids = Object.fromEntries(labels.map((label,i)=>[label,`2da00000-0000-4000-8000-${String(i+1).padStart(12,'0')}`]));
@@ -43,16 +43,20 @@ test('initial creation alerts a retained green ✓ once, without changing votes,
     const created = await event(next,'published');
     const before = (await db.query('select user_id,can_vote from public.push_deliveries where event_id=$1',[created.id])).rows;
     assert.ok(before.some(d=>d.user_id===ids.green&&!d.can_vote),'green retained delivers an informational notification at enqueue');
-    assert.ok(before.every(d=>![ids.red,ids.backup,ids.reserve,ids.foreign,ids.captain].includes(d.user_id)));
+    assert.ok(before.some(d=>d.user_id===ids.red&&!d.can_vote),'red lock receives informational opening');
+    assert.ok(before.some(d=>d.user_id===ids.backup&&!d.can_vote),'retained backup decision receives informational opening');
+    assert.ok(before.every(d=>![ids.reserve,ids.foreign,ids.captain].includes(d.user_id)));
     await query('muted','select public.deactivate_push_device($1)',[device('muted')]);
     await register('rotated','rotated');
     await query('captain',"select * from public.set_club_member($1,$2,'player',false)",[club.id,ids.removed]);
     const deliveries = await claim(created.id);
-    assert.deepEqual(new Set(deliveries.map(d=>d.user_id)),new Set([ids.green,ids.unlocked]));
+    assert.deepEqual(new Set(deliveries.map(d=>d.user_id)),new Set([ids.green,ids.red,ids.backup,ids.unlocked]));
     const retainedDelivery=deliveries.find(d=>d.user_id===ids.green);
     const unlockedDelivery=deliveries.find(d=>d.user_id===ids.unlocked);
     assert.equal(retainedDelivery.can_vote,false);
     assert.equal(unlockedDelivery.can_vote,true);
+    assert.equal(deliveries.find(d=>d.user_id===ids.red).can_vote,false);
+    assert.equal(deliveries.find(d=>d.user_id===ids.backup).can_vote,false);
     assert.equal((await claim(created.id)).length,0,'worker cannot claim the same event/device twice');
 
     const payload={clubId:club.id,callUpId:next.id,eventKey:created.event_key,kind:'published'};
@@ -75,6 +79,15 @@ test('initial creation alerts a retained green ✓ once, without changing votes,
     assert.equal((await entry(next,'red')).availability,'unavailable');
     assert.equal((await entry(next,'backup')).availability,'backup');
 
+    const unlockedEntry=await entry(next,'unlocked');
+    await query('unlocked','select public.respond_to_call_up($1,$2)',[unlockedEntry.id,'available']);
+    const vote=(await db.query("select * from public.push_events where call_up_id=$1 and kind='vote' and actor_user_id=$2",[next.id,ids.unlocked])).rows[0];
+    assert.ok(vote);
+    const voteDeliveries=await claim(vote.id);
+    assert.ok(voteDeliveries.some(d=>d.user_id===ids.green),'green keeps receiving vote notices');
+    assert.ok(voteDeliveries.every(d=>d.user_id!==ids.red),'red mutes vote notices');
+    const beforeVote=(await db.query('select user_id from public.push_deliveries where event_id=$1',[vote.id])).rows;
+    assert.ok(beforeVote.every(d=>d.user_id!==ids.red),'red is excluded at enqueue, not merely claim');
     const initialDraft = await create(3,'draft');
     assert.equal(await event(initialDraft,'published'),undefined);
     const changeStatus = (call,status) => row('captain','select * from public.update_call_up($1,$2,$3)',[call.id,call.starts_at,status]);
