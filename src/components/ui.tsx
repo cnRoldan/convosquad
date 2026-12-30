@@ -1,5 +1,5 @@
 import { t, useLanguage } from '@/features/i18n/runtime';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { PropsWithChildren, ReactNode } from 'react';
 import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { TextInputProps } from 'react-native';
@@ -55,15 +55,17 @@ export function Screen({ children, compact = false, wide = false, footer, onRefr
   // A chat composer cannot sit in a scrolling content container: on iOS
   // keyboard insets permit scrolling, but do not guarantee that its bottom is
   // visible. Opt this screen into a bounded layout, with its own message scroll.
-  const [keyboardVisible,setKeyboardVisible]=useState(false);
-  useEffect(()=>{
-    if(!keyboardFixed||Platform.OS==='web'){setKeyboardVisible(false);return;}
-    setKeyboardVisible(Keyboard.isVisible());
-    const show=Keyboard.addListener(Platform.OS==='ios'?'keyboardWillShow':'keyboardDidShow',()=>setKeyboardVisible(true));
-    const hide=Keyboard.addListener(Platform.OS==='ios'?'keyboardWillHide':'keyboardDidHide',()=>setKeyboardVisible(false));
+  const subscribeKeyboard=useCallback((onChange:()=>void)=>{
+    if(!keyboardFixed||Platform.OS==='web')return ()=>{};
+    const show=Keyboard.addListener('keyboardDidShow',onChange);
+    const hide=Keyboard.addListener('keyboardDidHide',onChange);
     return ()=>{show.remove();hide.remove();};
   },[keyboardFixed]);
-  const editing=keyboardFixed&&keyboardVisible;
+  const editing=useSyncExternalStore(
+    subscribeKeyboard,
+    ()=>keyboardFixed&&Platform.OS!=='web'&&Keyboard.isVisible(),
+    ()=>false,
+  );
   const contentStyle=[styles.content, fill && { flexGrow: 1 }, compact && styles.compactContent, wide && { maxWidth: 1200 }, mainTabFrame && clubTabFrame, footer ? { paddingBottom: footerHeight + 24 } : undefined];
   const frame=(
       <SafeAreaView ref={view} {...swipeHandlers} style={styles.safe} edges={hasHeader ? ['left', 'right'] : ['top', 'left', 'right']}>
