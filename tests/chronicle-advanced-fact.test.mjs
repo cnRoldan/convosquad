@@ -40,7 +40,11 @@ test('phase, exact archive row identity, missing and conflicting data remain gua
  for(const invalid of [resultFor('V999','{{V999}}'),resultFor('V1','Inventó 10 xG. {{V1}}'),resultFor('V1','P1 lideró este partido. {{V1}}'),resultFor('V1','Sin marcador'),resultFor('V1','{{V1}} y {{V2}}')])
   await assert.rejects(requestChronicleDraft(session,now,async()=>invalid,{useVerifiedScoringFallback:true,reviewedVideo:[final]}),e=>e.kind==='evidence');
  const old=await requestChronicleDraft(session,now,async()=>({headline:'Pase y control',observations:[{scope:'friendlyMatch',text:'P1 contribuyó en el pase.',evidenceIds:['E1']}]}),{useVerifiedScoringFallback:true,reviewedVideo:[final]});
- assert.equal(old.usedReviewedXg,undefined);
+ // A valid model draft that omits verified video evidence now receives a grounded lead observation.
+ assert.deepEqual(old.usedReviewedXg,['123:full_time']);
+ assert.match(old.draft.observations[0].text,/Rival ficticio \(vuelta\), al final: 3,94–0,68 xG/);
+ assert.ok(old.draft.observations.some(observation=>observation.text.includes('contribuyó en el pase.')));
+ assert.doesNotMatch(reviewedChronicleParagraphs([final],old.usedReviewedFacts).join(' '),/3,94–0,68 xG/);
 });
 test('Twitch score timeline is scoped to the same archived fixture and rendered without inventing scorer or statistics',async()=>{
  const rawFinal={...final,provider:'twitch',video_id:'2967106959',evidence:{rival:'Rival ficticio',score:[2,0],team:{},players:[],
