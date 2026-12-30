@@ -11,6 +11,7 @@ import { colors } from '@/theme';
 import { ProfileAvatar } from '@/features/avatars/profile-avatar';
 import { useProfileAvatars } from '@/features/avatars/use-profile-avatars';
 import { rankingAvatarAccounts } from './ranking-avatars';
+import { rankGoalkeepers } from './goalkeeper-ranking';
 import { ClubTournamentRecord, OfficialResultsSummary } from './tournament-record';
 import { ClubAwardsScreen, PlayerAwards } from './club-awards';
 import { TwitchPilotCard,twitchPilotEnabled } from '@/features/streaming/twitch-pilot-card';
@@ -58,6 +59,8 @@ function GoalkeeperTable({ keepers, photo }: { keepers: Goalkeeper[]; photo: (pl
   const title = t('Porterías a cero y paradas');
   const number = new Intl.NumberFormat(intlLocale());
   const show = (value: number | null) => value == null ? '—' : number.format(value);
+  const average = new Intl.NumberFormat(intlLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const rankedKeepers = rankGoalkeepers(keepers);
   return <Card title={title}>
     <Body>{t('Solo se cuentan las porterías a cero que EA acredita a un portero.')}</Body>
     {keepers.length ? <View role="table" accessibilityLabel={title}>
@@ -66,10 +69,10 @@ function GoalkeeperTable({ keepers, photo }: { keepers: Goalkeeper[]; photo: (pl
         <Text role="columnheader" accessibilityLabel={t('Porterías a cero')} style={[keeperTableStyles.header, keeperTableStyles.column, keeperTableStyles.center]}>{t('P. a cero')}</Text>
         <Text role="columnheader" style={[keeperTableStyles.header, keeperTableStyles.column, keeperTableStyles.right]}>{t('Paradas')}</Text>
       </View>
-      {keepers.map(keeper => <View role="row" key={keeper.player_id} style={keeperTableStyles.row}>
+      {rankedKeepers.map(keeper => <View role="row" key={keeper.player_id} style={keeperTableStyles.row}>
         <View role="cell" style={[keeperTableStyles.player, keeperTableStyles.playerWithAvatar]}>
           <Text numberOfLines={1} accessibilityLabel={keeper.name} style={[keeperTableStyles.value, keeperTableStyles.left]}>{keeper.name}</Text>
-          <Text style={[keeperTableStyles.detail, keeperTableStyles.left]}>{t('{{n}} registros de partido', { n: keeper.keeper_matches })}</Text>
+          <Text style={[keeperTableStyles.detail, keeperTableStyles.left]}>{t(keeper.keeper_matches === 1 ? '{{rate}} p.p en {{n}} registro de partido' : '{{rate}} p.p en {{n}} registros de partido', { rate: keeper.savesPerMatch === null ? '—' : average.format(keeper.savesPerMatch), n: keeper.keeper_matches })}</Text>
           <View style={keeperTableStyles.avatar}><ProfileAvatar name={keeper.name} jpeg={photo(keeper.player_id)} size={26} /></View>
         </View>
         <Text role="cell" style={[keeperTableStyles.value, keeperTableStyles.column, keeperTableStyles.number, keeperTableStyles.center]}>{show(keeper.clean_sheets)}</Text>
@@ -83,7 +86,7 @@ const keeperTableStyles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   header: { color: colors.muted, fontSize: 12, fontWeight: '700' },
   column: { flex: 1, minWidth: 0 },
-  player: { flex: 2.5, minWidth: 0 },
+  player: { flex: 3.1, minWidth: 0 },
   playerWithAvatar: { paddingLeft: 32, position: 'relative' },
   avatar: { position: 'absolute', left: 0, top: 0, bottom: 0, justifyContent: 'center' },
   left: { textAlign: 'left' },
@@ -91,7 +94,7 @@ const keeperTableStyles = StyleSheet.create({
   right: { textAlign: 'right' },
   number: { fontVariant: ['tabular-nums'] },
   value: { color: colors.text, fontWeight: '700' },
-  detail: { color: colors.muted, fontSize: 12 },
+  detail: { color: colors.muted, fontSize: 11 },
 });
 
 type History = { eaClubId: string | null; since: string | null; totalMatches: number; lastSync: string | null; warning: boolean; active: boolean; players: Player[]; goalkeepers?: Goalkeeper[]; callUps: CallRank[]; matches: Match[]; sources: { id: string; name: string }[] };

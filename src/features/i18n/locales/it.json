@@ -1350,6 +1350,8 @@
   "EA no devolvió datos para esta estadística en los partidos seleccionados.": "EA non ha fornito dati per questa statistica nelle partite selezionate.",
   "Los primeros jugadores aparecerán cuando se registren nuevos partidos desde la vinculación.": "I giocatori appariranno quando verranno registrate nuove partite dal collegamento.",
   "{{n}} registros de partido": "{{n}} presenze registrate",
+  "{{rate}} p.p en {{n}} registro de partido": "{{rate}} p/p in {{n}} presenza registrata",
+  "{{rate}} p.p en {{n}} registros de partido": "{{rate}} p/p in {{n}} presenze registrate",
   "Convocados en ConvoSquad": "Convocazioni ConvoSquad",
   "Según los once y suplentes de alineaciones publicadas en convocatorias finalizadas. Son registros distintos de los partidos de EA.": "In base a titolari e riserve delle formazioni pubblicate per convocazioni concluse. Sono dati distinti dalle partite EA.",
   "Todavía no hay convocatorias finalizadas con alineación publicada en este período.": "Nessuna convocazione conclusa con formazione pubblicata in questo periodo.",
