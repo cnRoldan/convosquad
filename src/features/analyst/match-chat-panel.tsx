@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useIsFocused } from 'expo-router/react-navigation';
-import { ActivityIndicator, AppState, Linking, Platform, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, AppState, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import Svg, {Path} from 'react-native-svg';
 import { Body } from '@/components/ui';
 import { useClubSwipeExclusion } from '@/components/club-swipe-exclusion';
@@ -58,6 +58,9 @@ function MatchChatSession({data,model}:ChatProps) {
   const [copied,setCopied]=useState<number|null>(null);
   const [copyError,setCopyError]=useState<number|null>(null);
   const [expandedSources,setExpandedSources]=useState<number|null>(null);
+  const history=useRef<ScrollView>(null);
+  const followTail=useRef(true);
+  const scrollToTail=()=>{if(followTail.current)history.current?.scrollToEnd({animated:false});};
   useEffect(()=>()=>{pendingRequest.current?.abort();},[]);
   async function copyAnswer(text:string,index:number){
     setCopyError(null);
@@ -69,6 +72,7 @@ function MatchChatSession({data,model}:ChatProps) {
   const ask=async(value:string)=>{
     const q=value.trim();
     if (!q || q.length>400 || inFlight.current) return;
+    followTail.current=true;
     inFlight.current=true;setBusy(true);setPendingQuestion(q);setQuestion('');setCopied(null);setCopyError(null);setExpandedSources(null);
     const controller=new AbortController();pendingRequest.current=controller;
     const instruction='';
@@ -109,19 +113,23 @@ function MatchChatSession({data,model}:ChatProps) {
   const copyLabel=t(Platform.OS==='web'?'Copiar respuesta':'Copiar o compartir respuesta');
   const bubble=(value:string)=><View style={styles.userBubble}><Text selectable style={styles.userText}>{value}</Text></View>;
   return <View style={styles.chat}>
+    <ScrollView ref={history} testID="analyst-history" style={styles.history} contentContainerStyle={styles.messages}
+      keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==='ios'?'interactive':'on-drag'}
+      automaticallyAdjustKeyboardInsets={false} onScrollBeginDrag={()=>{followTail.current=false;}} onLayout={scrollToTail} onContentSizeChange={scrollToTail}>
     <Body>{t('Pregunta a la IA cuestiones sobre el club o el rendimiento individual de los jugadores')}</Body>
     {turns.map((turn,i)=><View key={i} style={styles.turn}>
       {bubble(turn.question)}
       <View accessibilityLiveRegion="polite"><Text selectable style={styles.answerText}>{turn.answer.outOfScope?t(ANALYST_SCOPE_REFUSAL):turn.answer.text}</Text></View>
       <View style={styles.actions}>
         <Pressable accessibilityRole="button" accessibilityLabel={copyLabel} onPress={()=>{void copyAnswer(turn.answer.outOfScope?t(ANALYST_SCOPE_REFUSAL):turn.answer.text,i);}} style={styles.action}><Text style={styles.actionText}>{copyLabel}</Text></Pressable>
-        {turn.answer.sources.length?<Pressable accessibilityRole="button" accessibilityLabel={t('Fuentes')} accessibilityState={{expanded:expandedSources===i}} onPress={()=>setExpandedSources(value=>value===i?null:i)} style={styles.action}><Text style={styles.actionText}>{t('Fuentes')}</Text></Pressable>:null}
+        {turn.answer.sources.length?<Pressable accessibilityRole="button" accessibilityLabel={t('Fuentes')} accessibilityState={{expanded:expandedSources===i}} onPress={()=>{followTail.current=false;setExpandedSources(value=>value===i?null:i);}} style={styles.action}><Text style={styles.actionText}>{t('Fuentes')}</Text></Pressable>:null}
       </View>
       {copied===i?<Body>{t('Respuesta copiada.')}</Body>:null}
       {copyError===i?<Body>{t('No se pudo copiar. Puedes seleccionar el texto de la respuesta.')}</Body>:null}
       {expandedSources===i?turn.answer.sources.map((s,j)=>s.url?<Pressable key={j} accessibilityRole="link" onPress={()=>{if(s.url)void Linking.openURL(s.url).catch(()=>{});}}><Text style={styles.actionText}>{s.label}</Text></Pressable>:<Body key={j}>{s.label}</Body>):null}
     </View>)}
     {pendingQuestion?<View style={styles.turn}>{bubble(pendingQuestion)}<ActivityIndicator color={colors.primary} accessibilityLabel={t('Enviando…')} style={{alignSelf:'flex-start'}}/></View>:null}
+    </ScrollView>
     <View testID="analyst-composer" onTouchStart={cancelSwipe??undefined} style={styles.composer}>
       <TextInput accessibilityLabel={t('Tu pregunta')} placeholder={t('Tu pregunta')} placeholderTextColor={colors.muted} selectionColor={colors.primary} value={question} onChangeText={setQuestion} maxLength={400} multiline editable={!busy} style={styles.input}/>
       <Pressable accessibilityRole="button" accessibilityLabel={t(busy?'Enviando…':'Enviar')} accessibilityState={{disabled:busy||!question.trim()}} disabled={busy||!question.trim()} onPress={()=>{void ask(question);}}
@@ -132,10 +140,10 @@ function MatchChatSession({data,model}:ChatProps) {
   </View>;
 }
 const styles=StyleSheet.create({
-  chat:{flex:1,gap:16},turn:{gap:10},userBubble:{alignSelf:'flex-end',maxWidth:'90%',backgroundColor:colors.surface,borderRadius:18,paddingHorizontal:14,paddingVertical:10},
+  chat:{flex:1,minHeight:0,gap:8},history:{flex:1,minHeight:0},messages:{gap:16,paddingBottom:4},turn:{gap:10},userBubble:{alignSelf:'flex-end',maxWidth:'90%',backgroundColor:colors.surface,borderRadius:18,paddingHorizontal:14,paddingVertical:10},
   userText:{color:colors.text,fontSize:16,lineHeight:22},answerText:{color:colors.text,fontSize:16,lineHeight:24},
   actions:{flexDirection:'row',flexWrap:'wrap',gap:12},action:{minHeight:36,justifyContent:'center'},actionText:{fontSize:13,color:colors.muted,fontWeight:'600'},
-  composer:{marginTop:'auto',borderWidth:1,borderColor:colors.border,backgroundColor:colors.surface,borderRadius:23,padding:7,flexDirection:'row',alignItems:'flex-end',gap:8},
+  composer:{flexShrink:0,borderWidth:1,borderColor:colors.border,backgroundColor:colors.surface,borderRadius:23,padding:7,flexDirection:'row',alignItems:'flex-end',gap:8},
   input:{flex:1,color:colors.text,fontSize:16,lineHeight:22,minHeight:44,maxHeight:132,paddingHorizontal:10,paddingVertical:10},
   send:{width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center',backgroundColor:colors.primary},disabled:{opacity:0.4},
 });

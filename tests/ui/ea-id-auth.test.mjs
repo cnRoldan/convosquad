@@ -2774,6 +2774,48 @@ test('Analista chat is temporary across tab changes, app background and delayed 
  } finally {releaseRequest?.();await f.close();}
 });
 
+test('Analista keeps the composer in view while the conversation scrolls in a reduced viewport',async()=>{
+ const f=await fixture({clubRole:'admin'});
+ const {page}=f;
+ try {
+  await page.route('**/rest/v1/rpc/read_club_premium',r=>r.fulfill({json:true}));
+  await page.route('**/rest/v1/rpc/read_latest_published_club_chronicle',r=>r.fulfill({json:null}));
+  await page.route('**/rest/v1/rpc/read_latest_club_chronicle',r=>r.fulfill({json:null}));
+  await page.route('**/rest/v1/rpc/list_published_club_chronicles',r=>r.fulfill({json:[]}));
+  await page.route('**/rest/v1/rpc/list_analyst_reviewed_video',r=>r.fulfill({json:[]}));
+  await page.route('**/rest/v1/rpc/read_ea_club_history',r=>r.fulfill({json:{matches:[{id:'123456789',at:'2026-12-20T22:00:00Z',type:'friendlyMatch',club:{score:2},opponents:[{score:0,details:{name:'Rival de prueba'}}]}]}}));
+  await page.route('**/rest/v1/rpc/read_analyst_scoped_archive',r=>r.fulfill({json:[]}));
+  await page.setViewportSize({width:375,height:667});
+  await page.goto(origin+'/analyst');
+  const composer=page.getByTestId('analyst-composer');
+  const history=page.getByTestId('analyst-history');
+  const question=composer.getByRole('textbox',{name:'Tu pregunta',exact:true});
+  const send=composer.getByRole('button',{name:'Enviar',exact:true});
+  await question.waitFor();
+  for(let i=0;i<5;i++){
+    await question.fill('¿Cómo quedó el último partido?');
+    await send.click();
+    await history.getByRole('button',{name:'Copiar respuesta',exact:true}).nth(i).waitFor();
+  }
+  // Height change simulates the smaller space available above a keyboard.
+  // Native keyboard avoidance is specific to iOS and still requires device QA.
+  await page.setViewportSize({width:375,height:430});
+  await question.focus();
+  await question.fill('¿Cómo quedó el último partido?');
+  const before=await composer.boundingBox();
+  assert.ok(before&&before.y>=0&&before.y+before.height<=430,'the entire composer fits');
+  const sendBox=await send.boundingBox();
+  assert.ok(sendBox&&sendBox.y+sendBox.height<=430,'the send action fits');
+  assert.equal(await history.evaluate(el=>el.scrollHeight>el.clientHeight),true,'messages overflow their own scroller');
+  await history.evaluate(el=>{el.scrollTop=0;});
+  const after=await composer.boundingBox();
+  assert.ok(after&&Math.abs(after.y-before.y)<2,'scrolling messages does not move the composer');
+  await send.click();
+  await history.getByRole('button',{name:'Copiar respuesta',exact:true}).nth(5).waitFor();
+  assert.equal(await question.inputValue(),'');
+ }finally{await f.close();}
+});
+
 test('ordinary members can view the active captain names, without management actions', async () => {
   const f = await fixture({ clubRole: 'player' });
   const { page } = f;

@@ -1,7 +1,7 @@
 import { t, useLanguage } from '@/features/i18n/runtime';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PropsWithChildren, ReactNode } from 'react';
-import { ActivityIndicator, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { TextInputProps } from 'react-native';
 import { router, useSegments } from 'expo-router';
 import { useIsFocused, useRoute } from 'expo-router/react-navigation';
@@ -22,7 +22,7 @@ const clubDetailRoutes = new Set([
   'join-requests', 'invitations', 'recurring-call-ups', 'incident-history', 'lineup',
 ]);
 
-export function Screen({ children, compact = false, wide = false, footer, onRefresh, refreshing = false, scrollEnabled = true, headerShown, fill = false, webPullToRefresh = false, clubTabSwipe = true }: PropsWithChildren<{ compact?: boolean; wide?: boolean; footer?: ReactNode; onRefresh?: (() => void) | undefined; refreshing?: boolean; scrollEnabled?: boolean; headerShown?: boolean; fill?: boolean; webPullToRefresh?: boolean; clubTabSwipe?: boolean }>) {
+export function Screen({ children, compact = false, wide = false, footer, onRefresh, refreshing = false, scrollEnabled = true, headerShown, fill = false, webPullToRefresh = false, clubTabSwipe = true, keyboardFixed = false, keyboardFixedHeader }: PropsWithChildren<{ compact?: boolean; wide?: boolean; footer?: ReactNode; onRefresh?: (() => void) | undefined; refreshing?: boolean; scrollEnabled?: boolean; headerShown?: boolean; fill?: boolean; webPullToRefresh?: boolean; clubTabSwipe?: boolean; keyboardFixed?: boolean; keyboardFixedHeader?: ReactNode }>) {
   useLanguage();
   const segments = useSegments();
   const isClubDetail = clubDetailRoutes.has(segments.at(-1) ?? '');
@@ -52,16 +52,41 @@ export function Screen({ children, compact = false, wide = false, footer, onRefr
   const { handlers: swipeHandlers, cancel: cancelSwipe } = useClubMenuSwipe(view, scroll, allowSwipe, canSwipe, onSwipe);
   const [footerHeight, setFooterHeight] = useState(0);
   useWebPullToRefresh(scroll, webPullToRefresh && scrollEnabled ? onRefresh : undefined, refreshing);
-  return (
-    <ClubSwipeExclusion.Provider value={allowSwipe ? cancelSwipe : null}>
+  // A chat composer cannot sit in a scrolling content container: on iOS
+  // keyboard insets permit scrolling, but do not guarantee that its bottom is
+  // visible. Opt this screen into a bounded layout, with its own message scroll.
+  const [keyboardVisible,setKeyboardVisible]=useState(false);
+  useEffect(()=>{
+    if(!keyboardFixed||Platform.OS==='web'){setKeyboardVisible(false);return;}
+    setKeyboardVisible(Keyboard.isVisible());
+    const show=Keyboard.addListener(Platform.OS==='ios'?'keyboardWillShow':'keyboardDidShow',()=>setKeyboardVisible(true));
+    const hide=Keyboard.addListener(Platform.OS==='ios'?'keyboardWillHide':'keyboardDidHide',()=>setKeyboardVisible(false));
+    return ()=>{show.remove();hide.remove();};
+  },[keyboardFixed]);
+  const editing=keyboardFixed&&keyboardVisible;
+  const contentStyle=[styles.content, fill && { flexGrow: 1 }, compact && styles.compactContent, wide && { maxWidth: 1200 }, mainTabFrame && clubTabFrame, footer ? { paddingBottom: footerHeight + 24 } : undefined];
+  const frame=(
       <SafeAreaView ref={view} {...swipeHandlers} style={styles.safe} edges={hasHeader ? ['left', 'right'] : ['top', 'left', 'right']}>
-        {primaryClubTab ? <SessionIdentity openMenuRef={tab === '/home' ? openClubMenu : undefined} menuVisibleRef={tab ? menuVisible : undefined} /> : null}
-        <ScrollView testID={mainTabFrame ? "club-tab-scroll" : undefined} ref={scroll} scrollEnabled={scrollEnabled} alwaysBounceVertical={onRefresh ? true : undefined} refreshControl={onRefresh && Platform.OS !== 'web' ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} /> : undefined} style={{ flex: 1 }} contentContainerStyle={[styles.content, fill && { flexGrow: 1 }, compact && styles.compactContent, wide && { maxWidth: 1200 }, mainTabFrame && clubTabFrame, footer ? { paddingBottom: footerHeight + 24 } : undefined]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustContentInsets={false} contentInsetAdjustmentBehavior="never" automaticallyAdjustKeyboardInsets>
+        {primaryClubTab&&!editing ? <SessionIdentity openMenuRef={tab === '/home' ? openClubMenu : undefined} menuVisibleRef={tab ? menuVisible : undefined} /> : null}
+        {keyboardFixed ?
+          <View testID={mainTabFrame ? "club-tab-scroll" : undefined} style={styles.fixedViewport}>
+            <View style={[contentStyle, styles.fixedContent]}>
+              {!editing?keyboardFixedHeader:null}
+              {children}
+            </View>
+          </View>
+          : <ScrollView testID={mainTabFrame ? "club-tab-scroll" : undefined} ref={scroll} scrollEnabled={scrollEnabled} alwaysBounceVertical={onRefresh ? true : undefined} refreshControl={onRefresh && Platform.OS !== 'web' ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} /> : undefined} style={{ flex: 1 }} contentContainerStyle={contentStyle} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustContentInsets={false} contentInsetAdjustmentBehavior="never" automaticallyAdjustKeyboardInsets>
           {Platform.OS === 'web' && webPullToRefresh && refreshing ? <ActivityIndicator color={colors.primary} /> : null}
           {children}
-        </ScrollView>
+        </ScrollView>}
         {footer ? <View pointerEvents="box-none" style={{ position: 'absolute', bottom: 0, left: 0, right: 0 }} onLayout={event => setFooterHeight(Math.ceil(event.nativeEvent.layout.height))}>{footer}</View> : null}
       </SafeAreaView>
+  );
+  return (
+    <ClubSwipeExclusion.Provider value={allowSwipe ? cancelSwipe : null}>
+      {keyboardFixed&&Platform.OS==='ios'
+        ? <KeyboardAvoidingView style={styles.safe} behavior="padding">{frame}</KeyboardAvoidingView>
+        : frame}
     </ClubSwipeExclusion.Provider>
   );
 }
@@ -158,6 +183,8 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
 
 export const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
+  fixedViewport: { flex: 1, minHeight: 0 },
+  fixedContent: { flex: 1, minHeight: 0, paddingVertical: 12, paddingBottom: 12, gap: 12 },
   content: { paddingHorizontal: 24, paddingVertical: 24, gap: 20, width: '100%', maxWidth: 600, alignSelf: 'center', paddingBottom: 40 },
   compactContent: { paddingHorizontal: 16, paddingVertical: 16, gap: 12, maxWidth: 880 },
   heading: { gap: 12, marginVertical: 12 },

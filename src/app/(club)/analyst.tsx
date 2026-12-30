@@ -17,11 +17,14 @@ export default function AnalystScreen() {
   const options = <Options asTabs value={tab} onChange={setTab}
     options={[{value:'chat',label:t('Chat')},{value:'chronicles',label:t('Crónicas')}]} />;
   const access=useClubAnalyticsAccess();
-  return <Screen fill={tab==='chat'}>
-    <Heading title={t('Analista')} subtitle={activeClub?.name ?? t('Tu club')} />
-    {options}
-    {tab==='chat' ? (isDemo&&process.env.EXPO_PUBLIC_CHRONICLE_PREVIEW==='1' ? <MatchChatPanel data={analystDemoData} />
-    : process.env.EXPO_PUBLIC_ANALYST_ARCHIVE_PILOT==='1'&&access.data===true&&activeClub&&activeClub.id===process.env.EXPO_PUBLIC_ANALYST_PILOT_CLUB_ID&&currentMembership?.role==='admin'&&session&&!isDemo
+  const demoChat=isDemo&&process.env.EXPO_PUBLIC_CHRONICLE_PREVIEW==='1';
+  const realChat=process.env.EXPO_PUBLIC_ANALYST_ARCHIVE_PILOT==='1'&&access.data===true&&activeClub&&activeClub.id===process.env.EXPO_PUBLIC_ANALYST_PILOT_CLUB_ID&&currentMembership?.role==='admin'&&session&&!isDemo;
+  const chatLayout=tab==='chat'&&Boolean(demoChat||realChat);
+  const title=<><Heading title={t('Analista')} subtitle={activeClub?.name ?? t('Tu club')} />{options}</>;
+  return <Screen fill={tab==='chat'} keyboardFixed={chatLayout} keyboardFixedHeader={chatLayout?title:undefined}>
+    {!chatLayout?title:null}
+    {tab==='chat' ? (demoChat ? <MatchChatPanel data={analystDemoData} />
+    : realChat&&activeClub&&session
       ? <ClubMatchChat key={`${session.user.id}:${activeClub.id}`} clubId={activeClub.id} userId={session.user.id} timezone={activeClub.timezone} />
       : <Card title={t('En desarrollo')}>
       <Body>{t('Aquí podrás hacer preguntas sobre los partidos, las estadísticas y la evolución de tu equipo. El chat aún no está disponible.')}</Body>
