@@ -2785,6 +2785,9 @@ test('Analista keeps the composer in view while the conversation scrolls in a re
   await page.route('**/rest/v1/rpc/list_analyst_reviewed_video',r=>r.fulfill({json:[]}));
   await page.route('**/rest/v1/rpc/read_ea_club_history',r=>r.fulfill({json:{matches:[{id:'123456789',at:'2026-12-20T22:00:00Z',type:'friendlyMatch',club:{score:2},opponents:[{score:0,details:{name:'Rival de prueba'}}]}]}}));
   await page.route('**/rest/v1/rpc/read_analyst_scoped_archive',r=>r.fulfill({json:[]}));
+  // A sparse archive may legitimately need the model. Never let this layout
+  // regression test reach a real provider or depend on an external response.
+  await page.route('**/functions/v1/club-analyst',r=>r.fulfill({json:{state:'answer',answer:{text:'El equipo ganó 2-0. '+('Una observación de rendimiento para comprobar el desplazamiento del chat. ').repeat(8),sources:[]}}}));
   await page.setViewportSize({width:375,height:667});
   await page.goto(origin+'/analyst');
   const composer=page.getByTestId('analyst-composer');
