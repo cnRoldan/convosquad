@@ -112,6 +112,6 @@ AS $function$
       or (p.category_snapshot='backups' and p_kind='cancelled' and p.availability<>'unanswered')
     )
   ) end;
-$function$
+$function$;
 
 commit;
