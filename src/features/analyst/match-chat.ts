@@ -6,10 +6,11 @@ type Measured = Exclude<Metric,'score'>;
 type Stats = Partial<Record<Measured|'defensiveDuelsAttempted'|'pressurePassAttempts',number>>;
 export type ChatPlayer = { name:string; position?:string; archived?:true; stats:Stats };
 export type ChatCut = { score?: readonly [number,number]; team?:Stats; rival?:Stats; players?:readonly ChatPlayer[]; source?:string };
-export type ChatMatch = { id:string; name:string; at:string; sessionId?:string; sessionSize?:number; final?:ChatCut; half?:ChatCut };
+export type MatchType = 'friendlyMatch'|'leagueMatch'|'playoffMatch';
+export type ChatMatch = { id:string; name:string; at:string; matchType?:MatchType; sessionId?:string; sessionSize?:number; final?:ChatCut; half?:ChatCut };
 export type ChatStory = { title:string; at:string; text:string; matchIds?:readonly string[] };
 export type ChatDataset = { matches:readonly ChatMatch[]; stories?:readonly ChatStory[]; timezone:string; demo?:boolean };
-export type Focus = { matchIds?:readonly string[]; phase?:'final'|'half'; metric?:Metric; names?:readonly string[]; story?:boolean; progression?:boolean; performance?:Role|'all' };
+export type Focus = { matchIds?:readonly string[]; phase?:'final'|'half'; metric?:Metric; names?:readonly string[]; story?:boolean; progression?:boolean; performance?:Role|'all'; matchType?:MatchType; latestRanking?:true; rankingDirection?:'high'|'low'; unfilteredMatchIds?:readonly string[] };
 export type Answer = { text:string; sources:readonly {label:string; url?:string}[]; focus:Focus; outOfScope?:true; direct?:true };
 const labels:Record<Metric,string> = {
   score:'marcador',xg:'xG',shots:'tiros',possession:'posesión',interceptions:'intercepciones',keyPasses:'pases clave',
@@ -49,9 +50,20 @@ const metricOf=(q:string):Metric|undefined=>{
 };
 type Role='midfielder'|'defender'|'forward'|'goalkeeper';
 const roleNames:Record<Role,string>={midfielder:'centrocampistas',defender:'defensas',forward:'delanteros',goalkeeper:'porteros'};
+const matchTypeName:Record<MatchType,string>={friendlyMatch:'amistosos',leagueMatch:'Liga EA',playoffMatch:'Playoffs EA'};
+const requestedMatchType=(q:string):MatchType|undefined=>{
+  // Do not infer a competition from its display name. These words select the
+  // canonical EA match type, which survives merging the reviewed video data.
+  if(/\b(?:sin|excepto|no) amistosos?\b/.test(q))return undefined;
+  const found:MatchType[]=[];
+  if(/\bamistosos?\b/.test(q))found.push('friendlyMatch');
+  if(/\bliga ea\b/.test(q))found.push('leagueMatch');
+  if(/\bplayoffs? ea\b/.test(q))found.push('playoffMatch');
+  return found.length===1?found[0]:undefined;
+};
 const requestedRole=(q:string):Role|undefined=>{
   if(/\b(?:centrocampistas?|mediocentros?|mediocampo|centro del campo|midfielders?)\b/.test(q))return 'midfielder';
-  if(/\b(?:defensas?|defensores?|defenders?)\b/.test(q))return 'defender';
+  if(/\b(?:defensas?|defensor(?:es)?|defenders?)\b/.test(q))return 'defender';
   if(/\b(?:delanteros?|atacantes?|forwards?|strikers?)\b/.test(q))return 'forward';
   if(/\b(?:porteros?|guardametas?|goalkeepers?)\b/.test(q))return 'goalkeeper';
 };
@@ -91,8 +103,9 @@ function rankPerformance(matches:readonly ChatMatch[], role:Role|undefined, phas
   const selectedTop=requested.length?chosen[0]:top;
   const detail=selectedTop?[selectedTop.paired===selectedTop.matches.size&&selectedTop.passes>0?`${selectedTop.name} completó ${selectedTop.completed}/${selectedTop.passes} pases (${fmt(100*selectedTop.completed/selectedTop.passes)} %).`:'',selectedTop.tacklesMeasured===selectedTop.matches.size?`Ganó ${selectedTop.tacklesWon} entradas.`:''].filter(Boolean).join(' '):'';
   const ratedMatches=new Set(ranking.flatMap(row=>[...row.matches])).size;
-  const window=latest?`Muestra de los últimos ${matches.length} encuentros disponibles`:`Muestra de ${matches.length} encuentros seleccionados por la pregunta`;
-  return {text:[headline,`${window}; ${role?'solo actuaciones en esa posición':'solo actuaciones con nota'}${min>1?' (mínimo tres partidos con nota)':''}.${ratedMatches<matches.length?` Hay datos comparables en ${ratedMatches}/${matches.length} encuentros.`:''}`,...(requested.length?chosen:eligible.slice(0,3)).map(describe),...(requested.length&&!chosen.length?['No figura una valoración verificable en esa posición.']:[]),...(detail?[detail]:[]),'La nota media orienta el rendimiento, pero no mide por sí sola el aporte táctico; las muestras pueden ser de tamaños distintos.'].join('\n'),sources:[{label:`Archivo y fichas verificadas · ${matches.length} partidos · ${cutLabel(phase)}`}],focus,direct:true};
+  const type=focus.matchType?' · solo '+matchTypeName[focus.matchType]:'';
+  const window=(latest?`Muestra de los últimos ${matches.length} encuentros disponibles`:`Muestra de ${matches.length} encuentros seleccionados por la pregunta`)+type;
+  return {text:[headline,`${window}; ${role?'solo actuaciones en esa posición':'solo actuaciones con nota'}${min>1?' (mínimo tres partidos con nota)':''}.${ratedMatches<matches.length?` Hay datos comparables en ${ratedMatches}/${matches.length} encuentros.`:''}`,...(requested.length?chosen:eligible.slice(0,3)).map(describe),...(requested.length&&!chosen.length?['No figura una valoración verificable en esa posición.']:[]),...(detail?[detail]:[]),'La nota media orienta el rendimiento, pero no mide por sí sola el aporte táctico; las muestras pueden ser de tamaños distintos.'].join('\n'),sources:[{label:`Archivo y fichas verificadas · ${matches.length} ${matches.length===1?'partido':'partidos'} · ${cutLabel(phase)}${type}`}],focus,direct:true};
 }
 export function answerMatchChat(data:ChatDataset, question:string, options:{
   selectedId?:string; previous?:Focus; instruction?:string; now?:Date; scopeOnly?:boolean;
@@ -111,18 +124,28 @@ export function answerMatchChat(data:ChatDataset, question:string, options:{
     return no('Todavía no puedo consultar esa métrica de forma fiable aquí. No la voy a deducir de otra cifra.',previous);
   }
   const previousGames=/\b(?:esos|estos|aquellos|los mismos) (?:\w+ )?partidos\b/.test(q);
-  const follow=previousGames||/^(?:y\b|entonces\b|tambien\b|lo mismo\b)/.test(q);
+  const explicitType=requestedMatchType(q);
+  const follow=previousGames||/^(?:y\b|entonces\b|tambien\b|lo mismo\b)/.test(q)||!!(previous&&explicitType&&/^(?:contando|solo|solamente|unicamente)\b/.test(q));
+  const clearType=follow&&!explicitType&&/\b(?:todos los (?:partidos|tipos)|sin filtro)\b/.test(q);
+  const matchType=explicitType??(follow&&!clearType?previous?.matchType:undefined);
+  const newTypeSelection=!!(explicitType||clearType);
   const phase=/descanso|primera parte/.test(q)?'half':/final|partido completo/.test(q)?'final':follow?previous?.phase??'final':'final';
   if (/segunda parte|prorroga/.test(q))return no('Aún no puedo aislar ese tramo. Puedes preguntar por el descanso o el final.',previous);
   const metric=metricOf(q)??(follow?previous?.metric:undefined);
   const wantsStory=/cronica|articulo|se publico/.test(q)||(follow&&previous?.story&&!metric);
-  const role=requestedRole(q)??(follow&&previous?.performance!=='all'?previous?.performance:undefined);
-  const performanceRanking=!!(!wantsStory&&(!metric||metric==='rating')&&(follow&&previous?.performance||/\b(?:mejor|peor|mejores|peores|mayor|menor|destac\w*)\b/.test(q)&&(/\b(?:quien|quienes|cual|ranking|rendimiento|jugador|jugadores|nota|valoracion)\b/.test(q)||!!role)));
+  const explicitRole=requestedRole(q);
+  const role=explicitRole??(follow&&previous?.performance!=='all'?previous?.performance:undefined);
   const ordered=[...data.matches].filter(m=>Number.isFinite(Date.parse(m.at))).sort((a,b)=>a.at.localeCompare(b.at));
   const names=[...new Set(ordered.flatMap(m=>[...(m.final?.players??[]),...(m.half?.players??[])].map(p=>p.name)))];
   const aliases:Record<string,string[]>={manoliko91:['manu','manoliko'],hiimselu:['selu'],'mazo negro31':['mazo','mazo negro'],'yung-bio31':['yung','junior']};
   const directNames=names.filter(name=>[name,...(aliases[name.toLowerCase()]??[])].some(n=>matchPhrase(clean(n),q)));
   const named=directNames.length?directNames:follow?previous?.names??[]:[];
+  // Inherit the previous ranking only for genuine refinements. A different
+  // question (e.g. "¿Y por qué?") must not replay the old deterministic answer.
+  const refineRanking=!!(follow&&previous?.performance&&!/\b(?:por que|explica|explicame|que opinas)\b/.test(q)&&(newTypeSelection||explicitRole||directNames.length||previousGames||
+    /\b(?:ayer|hoy|anoche|noche|vuelta|ida|descanso|final|ultim[oa]s?|mejor|peor|mejores|peores|mayor|menor)\b|\d{4} \d{2} \d{2}/.test(q)));
+  const performanceRanking=!!(!wantsStory&&(!metric||metric==='rating')&&(refineRanking||
+    /\b(?:mejor|peor|mejores|peores|mayor|menor|destac\w*)\b/.test(q)&&(/\b(?:quien|quienes|cual|ranking|rendimiento|jugador|jugadores|nota|valoracion)\b/.test(q)||!!role)));
   let selected=ordered.filter(m=>matchPhrase(clean(m.name),q));
   const askedRival=clean(question.split(',')[0]??question).match(/\b(?:contra|ante) (.+?)(?: (?:ayer|en (?:la|el)|al descanso|a la vuelta)|$)/)?.[1];
   const directFixture = selected.length > 0;
@@ -152,8 +175,15 @@ export function answerMatchChat(data:ChatDataset, question:string, options:{
   if (!selected.length&&!cup) selected=ordered.filter(m=>archiveScope.includes(m.id));
   if (leg && !selected.some(m=>matchPhrase(leg,clean(m.name))) && !askedRival) selected=ordered;
   if (leg) selected=selected.filter(m=>matchPhrase(leg,clean(m.name)));
-  const inherited=!namedFixture&&!explicitDay&&follow&&previous?.matchIds?.length;
-  if (inherited) selected=ordered.filter(m=>previous!.matchIds!.includes(m.id));
+  // A type-only refinement of an implicit latest ranking selects the latest
+  // available matches of the newly requested type, not a subset of the old
+  // mixed fifty. Explicit date/rival/session selections keep their exact window.
+  const refreshLatest=!!(follow&&previous?.latestRanking&&newTypeSelection&&!previousGames&&!namedFixture&&!explicitDay&&!sessionQuery);
+  const inherited=!refreshLatest&&!namedFixture&&!explicitDay&&follow&&previous?.matchIds?.length;
+  if (inherited) {
+    const ids=newTypeSelection&&!previousGames?previous!.unfilteredMatchIds??previous!.matchIds!:previous!.matchIds!;
+    selected=ordered.filter(m=>ids.includes(m.id));
+  }
   const requestedCount=previousGames&&q.match(/\b(?:esos|estos|aquellos|los mismos) (dos|tres|cuatro|cinco|seis|[2-9]) partidos\b/)?.[1];
   const countWords:Record<string,number>={dos:2,tres:3,cuatro:4,cinco:5,seis:6};
   if(requestedCount&&inherited&&(countWords[requestedCount]??Number(requestedCount))!==selected.length)
@@ -183,16 +213,30 @@ export function answerMatchChat(data:ChatDataset, question:string, options:{
   }
   const roleMetricRanking=!!(role&&metric&&metric!=='score'&&/\b(?:quien|quienes|cual|mejor|mayor|mas|menos|ranking)\b/.test(q));
   const latestRanking=(performanceRanking||roleMetricRanking)&&!selected.length&&!explicitDay&&!leg&&!cup&&!inherited&&!sessionQuery&&!/\b(?:ultimo|ultima) partido\b/.test(q);
-  if(latestRanking)selected=ordered.slice(-50);
-  else if (!selected.length&&!explicitDay&&!leg&&!cup&&!inherited&&!sessionQuery) {
-    const newest=ordered.at(-1);
-    selected=newest?[newest]:[];
+  const typeMatches=(m:ChatMatch)=>!matchType||m.matchType===matchType;
+  let unfilteredMatchIds:readonly string[]|undefined;
+  if(latestRanking){
+    selected=ordered.filter(typeMatches).slice(-50);
+  } else {
+    if (!selected.length&&!explicitDay&&!leg&&!cup&&!inherited&&!sessionQuery) {
+      const newest=ordered.filter(typeMatches).at(-1);
+      selected=newest?[newest]:[];
+    }
+    // Preserve the pre-filter IDs of an explicit date/rival/session so another
+    // type qualifier can switch filters without permanently narrowing the group.
+    if(matchType&&!previousGames)unfilteredMatchIds=inherited&&!newTypeSelection?previous?.unfilteredMatchIds??selected.map(m=>m.id):selected.map(m=>m.id);
+    // For "esos cuatro partidos" the group must remain exactly what was named.
+    selected=selected.filter(typeMatches);
   }
   if (!wantsStory&&(leg||askedRival)&&selected.length>1&&!all&&!explicitDay) return no('Hay más de un partido con ese tramo de la eliminatoria. Elige el partido o indica el rival.');
   const progression=!metric&&named.length===1&&(/empeor|mejor|progres|evoluc/.test(q)||(follow&&previous?.progression));
-  const focus:Focus={matchIds:selected.map(m=>m.id),phase,...(metric?{metric}:{}),names:named,story:!!wantsStory,...(progression?{progression:true}:{}),...(performanceRanking?{performance:role??'all'}:{})};
+  const lower=/\b(?:peor|peores|menor)\b/.test(q)||!!(refineRanking&&!/\b(?:mejor|mejores|mayor)\b/.test(q)&&previous?.rankingDirection==='low');
+  const rolling=latestRanking||!!(inherited&&previous?.latestRanking&&!previousGames);
+  const focus:Focus={matchIds:selected.map(m=>m.id),phase,...(metric?{metric}:{}),names:named,story:!!wantsStory,...(progression?{progression:true}:{}),
+    ...(performanceRanking?{performance:role??'all',rankingDirection:lower?'low':'high'}:{}),...(matchType?{matchType}:{}),
+    ...(rolling?{latestRanking:true}:{}),...(unfilteredMatchIds?{unfilteredMatchIds}:{})};
   if (options.scopeOnly) return no('',focus);
-  if (performanceRanking&&(!named.length||!!previous?.performance&&follow)) return rankPerformance(selected,role,phase,focus,/\b(?:peor|peores|menor)\b/.test(q),latestRanking,named);
+  if (performanceRanking&&(!named.length||!!previous?.performance&&follow)) return rankPerformance(selected,role,phase,focus,lower,rolling,named);
   const source=(m:ChatMatch,c:ChatCut)=>({label:`${m.name} · ${cutLabel(phase)}`,...(c.source&&/^https:\/\/(?:www\.)?youtube\.com\/watch\?/.test(c.source)?{url:c.source}:{})});
   if (wantsStory) {
     const published=(data.stories??[]).filter(s=>Number.isFinite(Date.parse(s.at)));
