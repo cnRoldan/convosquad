@@ -6,7 +6,7 @@ import { requireSupabase } from '@/lib/supabase';
 import { MatchChatPanel } from './match-chat-panel';
 import { mergeReviewedVideo } from './reviewed-video';
 import { mergeArchivePlayers } from './archive-player-data';
-import type { ChatDataset, ChatMatch, ChatStory } from './match-chat';
+import type { ChatDataset, ChatMatch, ChatStory, MatchType } from './match-chat';
 
 type HistoryMatch = { id:string; at:string; type:string; club?:{score?:unknown;goals?:unknown}; opponents?:{score?:unknown;goals?:unknown;details?:{name?:string}}[] };
 type Report = { startsAt:string; body:string };
@@ -14,27 +14,35 @@ const scored=(v:unknown)=>{
   const n=typeof v==='string'&&/^\d+$/.test(v)?Number(v):v;
   return typeof n==='number'&&Number.isSafeInteger(n)&&n>=0?n:null;
 };
+const matchTypes=['friendlyMatch','leagueMatch','playoffMatch'] as const;
+const matchType=(v:unknown):MatchType|undefined=>matchTypes.find(type=>type===v);
 const kind=(v:string)=>v==='friendlyMatch'?'Amistoso':v==='leagueMatch'?'Liga EA':v==='playoffMatch'?'Playoffs EA':'Partido EA';
 export function ClubMatchChat({clubId,userId,timezone}:{clubId:string;userId:string;timezone:string}) {
   const load=useCallback(async ():Promise<ChatDataset>=>{
     // Same membership-scoped RPCs as Histórico and Crónicas. No service credentials.
     const client=requireSupabase();
-    const [archive,chronicles,reviewed]=await Promise.all([
+    const [archive,chronicles,reviewed,...typed]=await Promise.all([
       client.rpc('read_ea_club_history',{p_club_id:clubId,p_offset:0}),
       client.rpc('list_published_club_chronicles',{p_club_id:clubId}),
       client.rpc('list_analyst_reviewed_video',{p_club_id:clubId}),
+      // Each type is separately bounded to the RPC's 50-match page. A new
+      // qualifier (e.g. "Y contando solo amistosos?") can compare that type's
+      // latest available sample instead of replaying the recent mixed page.
+      ...matchTypes.map(p_match_type=>client.rpc('read_ea_club_history',{p_club_id:clubId,p_offset:0,p_match_type})),
     ]);
     if(reviewed.error)throw reviewed.error;
-    const matches=(archive.data as {matches?:HistoryMatch[]}|null)?.matches??[];
+    const history=(data:unknown)=>(data as {matches?:HistoryMatch[]}|null)?.matches??[];
+    const matches=[...new Map([...history(archive.data),...typed.flatMap(result=>result.error?[]:history(result.data))].map(match=>[match.id,match] as const)).values()];
     const reports=chronicles.error?[]:(chronicles.data??[]) as Report[];
     const rows:ChatMatch[]=matches.filter(m=>m.id&&typeof m.at==='string').reverse().map(m=>{
       const rival=m.opponents?.length===1?m.opponents[0]:undefined;
       const a=scored(m.club?.score??m.club?.goals),b=scored(rival?.score??rival?.goals);
-      return {id:m.id,at:m.at,name:`${kind(m.type)} · ${rival?.details?.name??'Rival'}`,...(a!==null&&b!==null?{final:{score:[a,b]}}:{})};
+      const type=matchType(m.type);
+      return {id:m.id,at:m.at,name:`${kind(m.type)} · ${rival?.details?.name??'Rival'}`,...(type?{matchType:type}:{}),...(a!==null&&b!==null?{final:{score:[a,b]}}:{})};
     });
     // Existing RPC is already membership/captain/premium scoped, read-only and
-    // limits requests to twelve match IDs. Load the recent available archive in
-    // five small batches so position/rating questions do not depend on AI availability.
+    // limits requests to twelve match IDs. Load unique recent fixtures in
+    // bounded batches so type/position/rating rankings do not depend on AI availability.
     const ids=rows.map(row=>row.id).filter(id=>/^\d{1,30}$/.test(id));
     const batches=Array.from({length:Math.ceil(ids.length/12)},(_,index)=>ids.slice(index*12,index*12+12));
     const archivePlayers=await Promise.all(batches.map(p_match_ids=>client.rpc('read_analyst_scoped_archive',{p_club_id:clubId,p_match_ids})));
