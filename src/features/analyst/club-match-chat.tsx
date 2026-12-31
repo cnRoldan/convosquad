@@ -30,9 +30,12 @@ export function ClubMatchChat({clubId,userId,timezone}:{clubId:string;userId:str
       // latest available sample instead of replaying the recent mixed page.
       ...matchTypes.map(p_match_type=>client.rpc('read_ea_club_history',{p_club_id:clubId,p_offset:0,p_match_type})),
     ]);
-    if(reviewed.error)throw reviewed.error;
+    // A failed page is not an empty competition. Otherwise a ranking can
+    // silently use just the friendly matches inside the mixed page.
+    const historyError=[archive,...typed,reviewed].find(result=>result.error)?.error;
+    if(historyError)throw historyError;
     const history=(data:unknown)=>(data as {matches?:HistoryMatch[]}|null)?.matches??[];
-    const matches=[...new Map([...history(archive.data),...typed.flatMap(result=>result.error?[]:history(result.data))].map(match=>[match.id,match] as const)).values()];
+    const matches=[...new Map([...history(archive.data),...typed.flatMap(result=>history(result.data))].map(match=>[match.id,match] as const)).values()];
     const reports=chronicles.error?[]:(chronicles.data??[]) as Report[];
     const rows:ChatMatch[]=matches.filter(m=>m.id&&typeof m.at==='string').reverse().map(m=>{
       const rival=m.opponents?.length===1?m.opponents[0]:undefined;
@@ -46,7 +49,11 @@ export function ClubMatchChat({clubId,userId,timezone}:{clubId:string;userId:str
     const ids=rows.map(row=>row.id).filter(id=>/^\d{1,30}$/.test(id));
     const batches=Array.from({length:Math.ceil(ids.length/12)},(_,index)=>ids.slice(index*12,index*12+12));
     const archivePlayers=await Promise.all(batches.map(p_match_ids=>client.rpc('read_analyst_scoped_archive',{p_club_id:clubId,p_match_ids})));
-    const players=archivePlayers.flatMap(result=>result.error||!Array.isArray(result.data)?[]:result.data);
+    // Do not turn a failed sheet batch into missing (or zero) player ratings.
+    // The existing retry UI reloads the full dataset before answering.
+    const playersError=archivePlayers.find(result=>result.error)?.error;
+    if(playersError)throw playersError;
+    const players=archivePlayers.flatMap(result=>Array.isArray(result.data)?result.data:[]);
     const stories:ChatStory[]=reports.filter(r=>typeof r.body==='string'&&typeof r.startsAt==='string').map(r=>{
       const [title,...parts]=r.body.split('\n\n');
       return {title:title||'Crónica',at:r.startsAt,text:parts.join('\n\n')||r.body};

@@ -2774,6 +2774,69 @@ test('Analista chat is temporary across tab changes, app background and delayed 
  } finally {releaseRequest?.();await f.close();}
 });
 
+for(const failure of ['friendlies page','ratings batch']){
+ test(`Analista refuses an incomplete ranking when a ${failure} fails and retries the full archive`,async()=>{
+  const f=await fixture({clubRole:'admin'});
+  const {page}=f;
+  let failing=true,failedRequests=0,modelCalls=0;
+  // Three recent friendly appearances plus nine league fixtures for A.
+  // Three older friendlies for B change the winner of the friendly ranking.
+  const matches=Array.from({length:15},(_,i)=>({
+    id:String(123456780+i),
+    at:new Date(Date.UTC(2026,11,1+i,22)).toISOString(),
+    type:i<6?'friendlyMatch':'leagueMatch',
+    club:{score:2},opponents:[{score:0,details:{name:'Rival de prueba'}}],
+  }));
+  const sheets=matches.map((m,i)=>({id:m.id,players:[{
+    name:i<3?'Medio Amistoso':'Medio Mixto',position:'midfielder',
+    stats:{valoracion_ea:i<3?8:i<6?6:9,goles:0,asistencias:0},
+  }]}));
+  try{
+   await page.route('**/rest/v1/rpc/read_club_premium',r=>r.fulfill({json:true}));
+   await page.route('**/rest/v1/rpc/read_latest_published_club_chronicle',r=>r.fulfill({json:null}));
+   await page.route('**/rest/v1/rpc/read_latest_club_chronicle',r=>r.fulfill({json:null}));
+   await page.route('**/rest/v1/rpc/list_published_club_chronicles',r=>r.fulfill({json:[]}));
+   await page.route('**/rest/v1/rpc/list_analyst_reviewed_video',r=>r.fulfill({json:[]}));
+   await page.route('**/rest/v1/rpc/read_ea_club_history',r=>{
+     const type=r.request().postDataJSON().p_match_type;
+     if(failing&&failure==='friendlies page'&&type==='friendlyMatch'){
+       failedRequests++;return r.fulfill({status:503,json:{message:'fixture unavailable'}});
+     }
+     return r.fulfill({json:{matches:(type?matches.filter(m=>m.type===type):matches.slice(3)).slice().reverse()}});
+   });
+   await page.route('**/rest/v1/rpc/read_analyst_scoped_archive',r=>{
+     const ids=r.request().postDataJSON().p_match_ids;
+     if(failing&&failure==='ratings batch'&&ids.includes(matches[0].id)){
+       failedRequests++;return r.fulfill({status:503,json:{message:'fixture unavailable'}});
+     }
+     return r.fulfill({json:sheets.filter(s=>ids.includes(s.id))});
+   });
+   await page.route('**/functions/v1/club-analyst',r=>{
+     modelCalls++;
+     return r.fulfill({json:{state:'answer',answer:{text:'NO DEBE INVOCAR IA',sources:[]}}});
+   });
+   await page.goto(origin+'/analyst');
+   await page.getByText('No se pudo cargar el archivo del club.',{exact:true}).waitFor();
+   assert.ok(failedRequests>0);
+   const question=page.getByRole('textbox',{name:'Tu pregunta',exact:true});
+   const send=page.getByRole('button',{name:'Enviar',exact:true});
+   assert.equal(await question.count(),0);
+   assert.equal(modelCalls,0);
+   failing=false;
+   await page.getByRole('button',{name:'Reintentar',exact:true}).click();
+   await question.waitFor();
+   await question.fill('¿Quién es el centrocampista con mejor rendimiento?');
+   await send.click();
+   await page.getByText(/Medio Mixto tiene la mayor valoración media de EA/).waitFor();
+   await question.fill('Y contando solo amistosos?');
+   await send.click();
+   await page.getByText(/Medio Amistoso tiene la mayor valoración media de EA/).waitFor();
+   await page.getByText(/Medio Amistoso: 8\/10 de valoración media en 3 partidos/).waitFor();
+   assert.equal(modelCalls,0);
+  }finally{await f.close();}
+ });
+}
+
 test('Analista keeps the composer in view while the conversation scrolls in a reduced viewport',async()=>{
  const f=await fixture({clubRole:'admin'});
  const {page}=f;
