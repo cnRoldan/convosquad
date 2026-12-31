@@ -2830,8 +2830,11 @@ for(const failure of ['friendlies page','ratings batch']){
    await page.getByText(/Medio Mixto tiene la mayor valoración media de EA/).waitFor();
    await question.fill('Y contando solo amistosos?');
    await send.click();
-   await page.getByText(/Medio Amistoso tiene la mayor valoración media de EA/).waitFor();
-   await page.getByText(/Medio Amistoso: 8\/10 de valoración media en 3 partidos/).waitFor();
+   const friendlyAnswer=page.getByText(/Medio Amistoso tiene la mayor valoración media de EA/);
+   await friendlyAnswer.waitFor();
+   const friendlyText=await friendlyAnswer.innerText();
+   assert.match(friendlyText,/Medio Amistoso: 8\/10 de valoración media en 3 partidos/);
+   assert.match(friendlyText,/solo amistosos/);
    assert.equal(modelCalls,0);
   }finally{await f.close();}
  });
