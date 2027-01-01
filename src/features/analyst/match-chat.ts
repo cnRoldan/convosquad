@@ -351,7 +351,10 @@ function answerFromData(data:ChatDataset, question:string, options:AnswerOptions
         if(metric==='passAccuracy'&&number(completed)&&completed<=attempt){r.completed+=completed;r.knownCompletions++;}
       }
       r.sum+=v;rows.set(p.name,r);
-      usedSources.push(...playerSources(m,c,p,[metric,...(attemptKey&&number(attempt)?[attemptKey]:[]),...(metric==='passAccuracy'&&number(completed)&&number(attempt)?['passCompletions' as const]:[])],phase,mode));
+      const usedKeys:(keyof Stats)[]=[metric];
+      if(attemptKey&&number(attempt))usedKeys.push(attemptKey);
+      if(metric==='passAccuracy'&&number(completed)&&number(attempt))usedKeys.push('passCompletions');
+      usedSources.push(...playerSources(m,c,p,usedKeys,phase,mode));
     }
     // Never mix pooled exact rates with averages of rounded per-match rates.
     const poolAccuracy=metric==='passAccuracy'&&rows.size>0&&[...rows.values()].every(r=>r.knownCompletions===r.ids.size&&r.attempts>0);
