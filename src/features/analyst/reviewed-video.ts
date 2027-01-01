@@ -60,7 +60,13 @@ export function mergeReviewedVideo(base:readonly ChatMatch[], records:unknown):C
       const position=p.position??reviewed.position;
       return {...p,...(position?{position}:{}),stats:{...p.stats,...reviewed.stats,...(p.stats.rating!==undefined?{rating:p.stats.rating}:{})}};
     }).concat(players.filter(v=>!archived.some(p=>p.name.toLowerCase()===v.name.toLowerCase()))):players;
-    const cut:ChatCut={team,rival,players:merged,...(score?{score}:{}),...(id?{source:'https://www.youtube.com/watch?v='+id}:twitch?{source:'https://www.twitch.tv/videos/'+twitch}:{})};
+    const sourceSecond=count(object(e.videoTimeline).sourceSecond);
+    const reviewed:ChatCut={team,rival,players,...(score?{score}:{}),...(id?{source:'https://www.youtube.com/watch?v='+id}:twitch?{source:'https://www.twitch.tv/videos/'+twitch}:{}),
+      ...(sourceSecond!==undefined&&Number.isSafeInteger(sourceSecond)?{sourceOffset:sourceSecond}:{})};
+    const archive=phase==='final'&&e.scoreConflict===true?undefined:existing?.[phase];
+    // Preserve unmerged readings for source-specific answers. A scoreboard
+    // cut must never be treated as evidence of archive-only player metrics.
+    const cut:ChatCut={...reviewed,players:merged,reviewed,...(archive?{archive}:{})};
     // Keep distinct full/half records. The reviewed final does not borrow incomplete cells from halftime.
     matchById.set(row.id,{...existing,id:row.id,at:row.at,name:cup+' · '+stageLabel+' · '+e.rival,...session(row.id),[phase]:cut});
     found.add(row.id+'/'+phase);

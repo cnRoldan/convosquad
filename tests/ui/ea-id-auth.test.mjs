@@ -2840,6 +2840,55 @@ for(const failure of ['friendlies page','ratings batch']){
  });
 }
 
+test('Analista keeps video and archive evidence distinct with AI unavailable',async()=>{
+ const f=await fixture({clubRole:'admin'});
+ const {page}=f;
+ let modelCalls=0;
+ const twitch='https://www.twitch.tv/videos/2971569764',youtube='https://www.youtube.com/watch?v=RGmMhLcOIm0';
+ const entries=[{id:'123456789',at:'2026-12-29T22:00:00Z'},{id:'123456788',at:'2026-12-28T22:00:00Z'}];
+ try{
+   await page.addInitScript(()=>{window.open=url=>{window.__analystSource=String(url);return null;};});
+   await page.route('**/rest/v1/rpc/read_club_premium',r=>r.fulfill({json:true}));
+   await page.route('**/rest/v1/rpc/read_latest_published_club_chronicle',r=>r.fulfill({json:null}));
+   await page.route('**/rest/v1/rpc/read_latest_club_chronicle',r=>r.fulfill({json:null}));
+   await page.route('**/rest/v1/rpc/list_published_club_chronicles',r=>r.fulfill({json:[]}));
+   await page.route('**/rest/v1/rpc/read_ea_club_history',r=>r.fulfill({json:{matches:entries.map((m,i)=>({...m,type:'friendlyMatch',club:{score:2},opponents:[{score:0,details:{name:i?'Otro':'Legacy'}}]}))}}));
+   await page.route('**/rest/v1/rpc/read_analyst_scoped_archive',r=>r.fulfill({json:[{id:entries[0].id,players:[{name:'manoliko91',position:'forward',stats:{pases:17,pases_completados:12}}]}]}));
+   await page.route('**/rest/v1/rpc/list_analyst_reviewed_video',r=>r.fulfill({json:entries.map((m,i)=>({...m,stage:'full_time',provider:i?'youtube':'twitch',video_id:i?'RGmMhLcOIm0':'2971569764',
+     evidence:{rival:i?'Otro':'Legacy',score:[2,0],players:[],videoTimeline:{kind:'final_scoreboard',sourceSecond:2928}}}))}));
+   await page.route('**/functions/v1/club-analyst',r=>{modelCalls++;return r.fulfill({json:{state:'paused'}});});
+   await page.goto(origin+'/analyst');
+   const question=page.getByRole('textbox',{name:'Tu pregunta',exact:true});
+   const send=page.getByRole('button',{name:'Enviar',exact:true});
+   const sources=page.getByRole('button',{name:'Fuentes',exact:true});
+   const ask=async q=>{await question.fill(q);await send.click();};
+   await question.waitFor();
+   await ask('¿Cuál fue el marcador del último partido?');
+   await page.getByText(/Legacy: 2–0/).waitFor();
+   await sources.last().waitFor();
+   assert.equal(await sources.last().getAttribute('aria-expanded'),'false');
+   await sources.last().click();
+   await page.getByRole('link',{name:/Vídeo revisado.*Legacy.*48:48/}).click();
+   await page.waitForFunction(url=>window.__analystSource===url,twitch);
+   const before=modelCalls;
+   await ask('¿Cuántos pases dio Manu solo a partir del vídeo, sin los datos de EA?');
+   await page.getByText(/No hay datos individuales de pases intentados.*vídeo revisado/).waitFor();
+   assert.equal(modelCalls,before);
+   assert.equal(await page.getByText(/manoliko91: 17/).count(),0);
+   await ask('¿Cuántos pases dio Manu según el archivo de EA?');
+   await page.getByText(/manoliko91: 17/).waitFor();
+   assert.equal(modelCalls,before);
+   await sources.last().click();
+   await page.getByText(/Archivo EA.*Legacy.*Final/).waitFor();
+   assert.equal(await page.getByRole('link',{name:/Legacy/}).count(),0);
+   await ask('¿Cuál fue el marcador del partido del 2026-12-28?');
+   await page.getByText(/Otro: 2–0/).waitFor();
+   await sources.last().click();
+   await page.getByRole('link',{name:/Vídeo revisado.*Otro/}).click();
+   await page.waitForFunction(url=>window.__analystSource===url,youtube);
+ }finally{await f.close();}
+});
+
 test('Analista keeps the composer in view while the conversation scrolls in a reduced viewport',async()=>{
  const f=await fixture({clubRole:'admin'});
  const {page}=f;
