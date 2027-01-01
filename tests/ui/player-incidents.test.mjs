@@ -196,7 +196,8 @@ async function fixture({ route = '/lineup', role = 'admin', notificationStatus =
       assert.ok(body.p_acknowledged_incidents.includes(uuid(100)));
       if (race) assert.ok(body.p_acknowledged_incidents.includes(uuid(103)));
       assert.ok(!body.p_acknowledged_incidents.includes(uuid(102)), 'bench incident must not be acknowledged');
-      row.published=true; row.editorName=null; leases.delete(row.id); publishedDocument=structuredClone(row.document); publicationRevision++;
+      for(const proposal of [draft,...alternatives].filter(Boolean))proposal.published=proposal.id===row.id;
+      row.editorName=null; leases.delete(row.id); publishedDocument=structuredClone(row.document); publicationRevision++;
       publishedInstructions=Object.entries(row.instructions??{}).filter(([id])=>row.document.slots.some(slot=>slot.playerId===id)).map(([id,text],index)=>({id:uuid(120+index),player_id:id,player_name:roster.find(p=>p.id===id).ea_id,body:text,captain_name:'Capitán',published_at:new Date().toISOString(),recipient_linked:Boolean(roster.find(p=>p.id===id).user_id),recipient:roster.find(p=>p.id===id).user_id}));
       result = workspace();
     } else if (endpoint === 'delete_lineup_instruction') {
@@ -1170,6 +1171,47 @@ test('a captain can vote on a locked draft, wait, or fork an independently edita
   await page.getByRole('button',{name:'Editar borrador',exact:true}).click();
   await page.getByRole('button',{name:'Terminar edición',exact:true}).waitFor();
   assert.equal(f.state.instructionSaves.length,0);
+ }finally{await f.close();}
+});
+
+test('the blue check marks only the official server published draft and moves on replacement',async()=>{
+ const f=await fixture();
+ try{
+  const {page}=f;
+  const badge=page.getByTestId('lineup-published-check');
+  const first=page.getByRole('button',{name:'Borrador 1',exact:true});
+  const firstPublished=page.getByRole('button',{name:'Borrador 1, Alineación publicada',exact:true});
+  const second=page.getByRole('button',{name:'Borrador 2',exact:true});
+  const secondPublished=page.getByRole('button',{name:'Borrador 2, Alineación publicada',exact:true});
+  const publish=async()=>{
+    await page.getByTestId('lineup-controls').getByRole('button',{name:'Publicar alineación',exact:true}).click();
+    await page.getByRole('dialog',{name:'Publicar alineación',exact:true}).getByRole('button',{name:'Publicar alineación',exact:true}).click();
+    await page.getByText('🎉 Once publicado',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Cerrar',exact:true}).click();
+  };
+  await first.waitFor();
+  await page.getByRole('button',{name:'Terminar edición',exact:true}).waitFor();
+  assert.equal(await badge.count(),0);
+  await publish();
+  await firstPublished.getByTestId('lineup-published-check').waitFor();
+  assert.equal(await badge.count(),1);
+  assert.equal(await badge.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(72, 169, 255)');
+  await page.getByRole('button',{name:'Crear otro borrador',exact:true}).click();
+  await second.and(page.locator('[aria-pressed=true]')).waitFor();
+  await page.getByRole('button',{name:'Terminar edición',exact:true}).waitFor();
+  assert.equal(await second.getByTestId('lineup-published-check').count(),0);
+  assert.equal(await firstPublished.getByTestId('lineup-published-check').count(),1);
+  await Promise.all([page.waitForResponse(r=>r.url().endsWith('/autosave_lineup_workspace')&&r.ok()),page.getByRole('button',{name:'4-3-3',exact:true}).click()]);
+  await page.getByText('Cambios sin publicar',{exact:true}).waitFor();
+  await publish();
+  await secondPublished.getByTestId('lineup-published-check').waitFor();
+  await first.waitFor();
+  assert.equal(await badge.count(),1);
+  assert.equal(await first.getByTestId('lineup-published-check').count(),0);
+  await page.reload();
+  await secondPublished.getByTestId('lineup-published-check').waitFor();
+  assert.equal(await badge.count(),1);
+  assert.equal(f.publications.length,2);
  }finally{await f.close();}
 });
 

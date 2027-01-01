@@ -554,9 +554,9 @@ export function LineupEditor({ clubId, clubName, crestPath, callId, captain, ini
     {message ? <Body>{message}</Body> : null}
     {shared?.readOnly ? <Body>{t('El editor compartido todavía no está disponible en este servidor.')}</Body> : null}
     {shared && document ? <>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8,paddingVertical:4}}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8,paddingTop:10,paddingBottom:4,paddingRight:10}}>
         {shared.drafts.map((draft,index)=><PresetChip key={draft.id} label={draft.legacy ? t('Anterior: {{v0}}',{v0:draft.title}) : t('Borrador {{v0}}',{v0:draft.ordinal || index+1})}
-          selected={draftId===draft.id} disabled={busy || saving} onPress={()=>void selectDraft(draft.id)} />)}
+          selected={draftId===draft.id} published={hasPublished && shared.publishedDraftId===draft.id} disabled={busy || saving} onPress={()=>void selectDraft(draft.id)} />)}
         {active && !shared.readOnly ? <Pressable accessibilityRole="button" accessibilityLabel={t('Crear otro borrador')} disabled={busy || saving}
           onPress={()=>void startEditing(true)} style={{justifyContent:'center',alignItems:'center',paddingHorizontal:16,minHeight:44,borderRadius:12,borderWidth:1,borderColor:colors.border}}>
           <Text style={{color:colors.primary,fontSize:23,fontWeight:'700'}}>+</Text>
@@ -713,9 +713,10 @@ function normalizeHex(value: string) {
   return /^#[0-9A-Fa-f]{6}$/.test(color) ? color.toUpperCase() : null;
 }
 
-function PresetChip({ label, selected, disabled, onPress }: { label: string; selected: boolean; disabled: boolean; onPress: () => void }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} aria-pressed={selected} accessibilityState={{ selected, disabled }} disabled={disabled} onPress={onPress} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: selected ? colors.primary : colors.border, backgroundColor: selected ? colors.primary : colors.surface, opacity: disabled ? 0.45 : 1 }}>
+function PresetChip({ label, selected, published = false, disabled, onPress }: { label: string; selected: boolean; published?: boolean; disabled: boolean; onPress: () => void }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={published ? `${label}, ${t('Alineación publicada')}` : label} aria-pressed={selected} accessibilityState={{ selected, disabled }} disabled={disabled} onPress={onPress} style={{ position:'relative', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: selected ? colors.primary : colors.border, backgroundColor: selected ? colors.primary : colors.surface, opacity: disabled ? 0.45 : 1 }}>
     <Text style={{ color: selected ? colors.background : colors.text, fontWeight: '700' }}>{label}</Text>
+    {published ? <View testID="lineup-published-check" pointerEvents="none" style={{ position:'absolute',top:-8,right:-8,width:22,height:22,borderRadius:11,alignItems:'center',justifyContent:'center',backgroundColor:'#48A9FF',borderWidth:2,borderColor:colors.background }}><Text style={{color:'#FFFFFF',fontSize:14,fontWeight:'900'}}>✓</Text></View> : null}
   </Pressable>;
 }
 
