@@ -2866,7 +2866,7 @@ test('Analista keeps video and archive evidence distinct with AI unavailable',as
    await ask('¿Cuál fue el marcador del último partido?');
    await page.getByText(/Legacy: 2–0/).waitFor();
    await sources.last().waitFor();
-   assert.equal(await sources.last().getAttribute('aria-expanded'),'false');
+   assert.equal(await page.getByRole('link',{name:/Vídeo revisado.*Legacy/}).count(),0,'source link remains collapsed before expanding');
    await sources.last().click();
    await page.getByRole('link',{name:/Vídeo revisado.*Legacy.*48:48/}).click();
    await page.waitForFunction(url=>window.__analystSource===url,twitch);
