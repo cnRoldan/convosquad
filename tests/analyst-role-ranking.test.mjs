@@ -102,3 +102,32 @@ test('el filtro de tipo preserva la fecha explícita y permite cambiar de tipo d
  assert.deepEqual(league.focus.matchIds,['3']);
  assert.match(league.text,/Bruno tiene la mayor/);
 });
+
+test('comparativa de delanteros nombrados en amistosos respeta rol, ventana y seguimiento sin IA',()=>{
+ const make=(i,type,players)=>({id:String(i),name:'Rival '+i,matchType:type,at:new Date(Date.UTC(2026,9,1+i,20)).toISOString(),final:{players}});
+ const mazo=(position='forward',goals=0)=>({name:'MAZO NEGRO31',position,archived:true,stats:{goals,assists:1,shots:2,rating:6}});
+ const sals=(position='forward',goals=2)=>({name:'Salsinhes',position,archived:true,stats:{goals,assists:1,shots:3,rating:9}});
+ const matches=Array.from({length:53},(_,i)=>make(i,'friendlyMatch',i===0?[mazo('forward',99)]:i<47?[]:i===47?[mazo('defender',99),sals('defender',99)]:i===48?[mazo()]:[mazo(),sals()]));
+ matches.push(make(54,'leagueMatch',[mazo('forward',99),sals('forward',99)]));
+ const data={timezone:'Europe/Madrid',matches};
+ const first=answerMatchChat(data,'Contando solo partidos amistosos, ¿quién es mejor delantero, Mazo Negro o Salsinhes?');
+ assert.equal(first.direct,true);
+ assert.match(first.text,/últimos 50 partidos disponibles/);
+ assert.match(first.text,/MAZO NEGRO31: 5 partidos.*goles: 0/);
+ assert.match(first.text,/Salsinhes: 4 partidos.*goles: 8/);
+ assert.match(first.text,/Salsinhes destaca en esta muestra/);
+ assert.equal(first.focus.performance,'forward');
+ assert.equal(first.focus.matchType,'friendlyMatch');
+ assert.equal(first.focus.matchIds.length,50);
+ const next=answerMatchChat(data,'¿Y en goles?',{previous:first.focus});
+ assert.equal(next.direct,true);
+ assert.match(next.text,/MAZO NEGRO31: 5 partidos.*goles: 0/);
+ assert.match(next.text,/Salsinhes: 4 partidos.*goles: 8/);
+ assert.deepEqual(next.focus.matchIds,first.focus.matchIds);
+ assert.equal(next.focus.performance,'forward');
+ const missing=answerMatchChat(data,'Contando solo amistosos, ¿quién es mejor delantero, Mazo Negro o Desconocido?');
+ assert.equal(missing.direct,true);assert.match(missing.text,/No encuentro los dos jugadores/);
+ const incomplete={...data,matches:matches.map(m=>m.id==='49'?{...m,final:{players:m.final.players.map(p=>p.name==='Salsinhes'?{...p,stats:{...p.stats,goals:undefined}}:p)}}:m)};
+ const partial=answerMatchChat(incomplete,'¿Quién es mejor delantero, Mazo Negro o Salsinhes, solo amistosos?');
+ assert.match(partial.text,/3\/4 con dato/);assert.match(partial.text,/No saco un ganador global/);
+});
