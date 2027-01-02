@@ -8,8 +8,13 @@ import { t, intlLocale, useLanguage } from '@/features/i18n/runtime';
 import { useResource } from '@/hooks/use-resource';
 import { requireSupabase } from '@/lib/supabase';
 import { colors } from '@/theme';
+import { ProfileAvatar } from '@/features/avatars/profile-avatar';
+import { useProfileAvatars } from '@/features/avatars/use-profile-avatars';
+import { rankingAvatarAccounts } from './ranking-avatars';
+import { rankGoalkeepers } from './goalkeeper-ranking';
 import { ClubTournamentRecord, OfficialResultsSummary } from './tournament-record';
 import { ClubAwardsScreen, PlayerAwards } from './club-awards';
+import { TwitchPilotCard,twitchPilotEnabled } from '@/features/streaming/twitch-pilot-card';
 type Player = {
   player_id: string; name: string; goals: number | null; assists: number | null; matches: number; mvp: number; rating: number | null;
   passes_completed?: number | null; pass_accuracy?: number | null; tackles_attempted?: number | null; tackles_successful?: number | null;
@@ -50,22 +55,25 @@ function SavedMatchRow({ match }: { match: Match }) {
 }
 type Goalkeeper = { player_id: string; name: string; keeper_matches: number; saves: number | null; clean_sheets: number | null };
 
-function GoalkeeperTable({ keepers }: { keepers: Goalkeeper[] }) {
+function GoalkeeperTable({ keepers, photo }: { keepers: Goalkeeper[]; photo: (playerId: string) => string | undefined }) {
   const title = t('Porterías a cero y paradas');
   const number = new Intl.NumberFormat(intlLocale());
   const show = (value: number | null) => value == null ? '—' : number.format(value);
+  const average = new Intl.NumberFormat(intlLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const rankedKeepers = rankGoalkeepers(keepers);
   return <Card title={title}>
     <Body>{t('Solo se cuentan las porterías a cero que EA acredita a un portero.')}</Body>
     {keepers.length ? <View role="table" accessibilityLabel={title}>
       <View role="row" style={keeperTableStyles.row}>
-        <Text role="columnheader" style={[keeperTableStyles.header, keeperTableStyles.player, keeperTableStyles.left]}>{t('Portero')}</Text>
+        <Text role="columnheader" style={[keeperTableStyles.header, keeperTableStyles.player, keeperTableStyles.playerWithAvatar, keeperTableStyles.left]}>{t('Portero')}</Text>
         <Text role="columnheader" accessibilityLabel={t('Porterías a cero')} style={[keeperTableStyles.header, keeperTableStyles.column, keeperTableStyles.center]}>{t('P. a cero')}</Text>
         <Text role="columnheader" style={[keeperTableStyles.header, keeperTableStyles.column, keeperTableStyles.right]}>{t('Paradas')}</Text>
       </View>
-      {keepers.map(keeper => <View role="row" key={keeper.player_id} style={keeperTableStyles.row}>
-        <View role="cell" style={keeperTableStyles.player}>
+      {rankedKeepers.map(keeper => <View role="row" key={keeper.player_id} style={keeperTableStyles.row}>
+        <View role="cell" style={[keeperTableStyles.player, keeperTableStyles.playerWithAvatar]}>
           <Text numberOfLines={1} accessibilityLabel={keeper.name} style={[keeperTableStyles.value, keeperTableStyles.left]}>{keeper.name}</Text>
-          <Text style={[keeperTableStyles.detail, keeperTableStyles.left]}>{t('{{n}} registros de partido', { n: keeper.keeper_matches })}</Text>
+          <Text style={[keeperTableStyles.detail, keeperTableStyles.left]}>{t(keeper.keeper_matches === 1 ? '{{rate}} p.p en {{n}} registro de partido' : '{{rate}} p.p en {{n}} registros de partido', { rate: keeper.savesPerMatch === null ? '—' : average.format(keeper.savesPerMatch), n: keeper.keeper_matches })}</Text>
+          <View style={keeperTableStyles.avatar}><ProfileAvatar name={keeper.name} jpeg={photo(keeper.player_id)} size={26} /></View>
         </View>
         <Text role="cell" style={[keeperTableStyles.value, keeperTableStyles.column, keeperTableStyles.number, keeperTableStyles.center]}>{show(keeper.clean_sheets)}</Text>
         <Text role="cell" style={[keeperTableStyles.value, keeperTableStyles.column, keeperTableStyles.number, keeperTableStyles.right]}>{show(keeper.saves)}</Text>
@@ -78,19 +86,21 @@ const keeperTableStyles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   header: { color: colors.muted, fontSize: 12, fontWeight: '700' },
   column: { flex: 1, minWidth: 0 },
-  player: { flex: 1.7, minWidth: 0 },
+  player: { flex: 3.1, minWidth: 0 },
+  playerWithAvatar: { paddingLeft: 32, position: 'relative' },
+  avatar: { position: 'absolute', left: 0, top: 0, bottom: 0, justifyContent: 'center' },
   left: { textAlign: 'left' },
   center: { textAlign: 'center' },
   right: { textAlign: 'right' },
   number: { fontVariant: ['tabular-nums'] },
   value: { color: colors.text, fontWeight: '700' },
-  detail: { color: colors.muted, fontSize: 12 },
+  detail: { color: colors.muted, fontSize: 11 },
 });
 
 type History = { eaClubId: string | null; since: string | null; totalMatches: number; lastSync: string | null; warning: boolean; active: boolean; players: Player[]; goalkeepers?: Goalkeeper[]; callUps: CallRank[]; matches: Match[]; sources: { id: string; name: string }[] };
 const kinds = [{ value: 'all', label: 'Todos los partidos' }, { value: 'friendlyMatch', label: 'Amistosos' }, { value: 'leagueMatch', label: 'Liga de EA' }, { value: 'playoffMatch', label: 'Playoffs de EA' }];
 const sections = [
-  { value: 'matches', label: 'Partidos' }, { value: 'players', label: 'Jugadores' },
+  { value: 'matches', label: 'Partidos' }, { value: 'players', label: 'Jugadores' }, { value: 'goalkeepers', label: 'Porteros' },
 ] as const;
 const metrics = [
   { value: 'goals', label: 'Goleadores' }, { value: 'assists', label: 'Asistentes' }, { value: 'matches', label: 'Participaciones en EA' },
@@ -103,12 +113,12 @@ const advancedMetrics = new Set<Metric>(['passes_completed', 'tackles_attempted'
 const date = (value: string) => new Date(value).toLocaleString(intlLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 export function ClubHistoryScreen() {
   const { view, tab } = useLocalSearchParams<{ view?: string; tab?: string }>();
-  return view === 'awards' ? <ClubAwardsScreen /> : <ClubHistoryContent stats={view === 'stats'} initialSection={tab === 'players' ? 'players' : 'matches'} />;
+  return view === 'awards' ? <ClubAwardsScreen /> : <ClubHistoryContent stats={view === 'stats'} initialSection={tab === 'goalkeepers' ? 'goalkeepers' : tab === 'players' ? 'players' : 'matches'} />;
 }
-function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initialSection: 'matches' | 'players' }) {
+function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initialSection: (typeof sections)[number]['value'] }) {
   useLanguage();
   const [section, setSection] = useState<(typeof sections)[number]['value']>(initialSection);
-  const { activeClub } = useClub(); const { session, isDemo } = useAuth();
+  const { activeClub,currentMembership, roster } = useClub(); const { session, isDemo } = useAuth();
   const clubId = activeClub?.id;
   const [source, setSource] = useState(''); const [kind, setKind] = useState('all'); const [offset, setOffset] = useState(0); const [metric, setMetric] = useState<Metric>('goals');
   const load = useCallback(async () => {
@@ -131,6 +141,15 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
     if (positiveOnly) return typeof value === 'number' && Number.isFinite(value) && value > 0;
     return !advanced || Number.isFinite(value);
   }).sort((a, b) => (b[metric] ?? -1) - (a[metric] ?? -1) || a.name.localeCompare(b.name));
+  const keepers = (data?.goalkeepers ?? []).filter(hasEaPlayerName);
+  const avatarAccounts = rankingAvatarAccounts(clubId, roster,
+    !stats || section !== 'matches' ? [...identifiedPlayers, ...keepers] : [],
+    !stats ? (data?.callUps ?? []).slice(0, 50).map(player => player.player_id) : []);
+  const avatars = useProfileAvatars(!isDemo ? session?.user.id : undefined, `club-statistics:${clubId ?? ''}`, avatarAccounts.userIds);
+  const photo = (playerId: string, local = false) => {
+    const accountId = (local ? avatarAccounts.local : avatarAccounts.ea).get(playerId);
+    return accountId ? avatars.data?.[accountId] : undefined;
+  };
   const locale = intlLocale();
   const numberFormat = new Intl.NumberFormat(locale);
   const percentFormat = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 2 });
@@ -144,7 +163,8 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
       : advanced ? 'EA no devolvió datos para esta estadística en los partidos seleccionados.'
       : 'Los primeros jugadores aparecerán cuando se registren nuevos partidos desde la vinculación.';
   return <Screen><Heading title={t(stats ? 'Estadísticas' : 'Histórico del club')} subtitle={activeClub?.name ?? ''} />
-    {stats ? <Options asTabs value={section} options={sections} onChange={setSection} /> : null}
+    {stats && !isDemo && clubId && session && twitchPilotEnabled(clubId) ? <TwitchPilotCard key={clubId+':'+session.user.id} clubId={clubId} userId={session.user.id} canLink={currentMembership?.role==='admin'} /> : null}
+    {stats ? <Options asTabs fitTabs value={section} options={sections} onChange={setSection} /> : null}
     <Body>{t('Incluye todos los partidos recogidos de EA: liga, playoffs y amistosos, también Relámpagos sin comunidad.')}</Body>
     {isDemo ? <Body>{t('El histórico real está disponible en tu club al iniciar sesión.')}</Body> : null}
     {result.error ? <Card><Body>{t('No se pudo cargar el histórico.')}</Body><Button label="Reintentar" onPress={reload} /></Card> : null}
@@ -164,7 +184,8 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
         {!ranked.length ? <Body>{t(emptyRanking)}</Body> : null}
         {ranked.slice(0, 50).map((player, index) => (
           <View key={player.player_id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, borderColor: colors.border, paddingVertical: 12 }}>
-            <Text style={{ color: colors.muted, width: 24 }}>{index + 1}</Text>
+            <Text style={{ color: colors.muted, width: 20 }}>{index + 1}</Text>
+            <ProfileAvatar name={player.name} jpeg={photo(player.player_id)} size={34} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={{ color: colors.text, fontWeight: '700' }}>{player.name}</Text>
               <Text style={{ color: colors.muted, fontSize: 12 }}>{t('{{n}} registros de partido', { n: player.matches })}</Text>
@@ -176,10 +197,10 @@ function ClubHistoryContent({ stats, initialSection }: { stats: boolean; initial
           </View>
         ))}
       </Card> : null}
-      {stats && section === 'players' ? <GoalkeeperTable keepers={(data.goalkeepers ?? []).filter(hasEaPlayerName)} /> : null}
+      {stats && section === 'goalkeepers' ? <GoalkeeperTable keepers={keepers} photo={photo} /> : null}
       {!stats ? <Card title={t('Convocados en ConvoSquad')}><Body>{t('Según los once y suplentes de alineaciones publicadas en convocatorias finalizadas. Son registros distintos de los partidos de EA.')}</Body>
         {!data.callUps.length ? <Body>{t('Todavía no hay convocatorias finalizadas con alineación publicada en este período.')}</Body> : null}
-        {data.callUps.slice(0, 50).map(player => <View key={player.player_id} style={{ gap: 5, paddingVertical: 8 }}><Text style={{ color: colors.text, fontWeight: '700' }}>{player.name ?? t('Jugador retirado')}</Text><Body>{t('{{calls}} convocatorias · {{starts}} como titular · {{bench}} como suplente', player)}</Body></View>)}
+        {data.callUps.slice(0, 50).map(player => <View key={player.player_id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 }}><ProfileAvatar name={player.name ?? t('Jugador retirado')} jpeg={photo(player.player_id, true)} size={34} /><View style={{ flex: 1, minWidth: 0, gap: 5 }}><Text style={{ color: colors.text, fontWeight: '700' }}>{player.name ?? t('Jugador retirado')}</Text><Body>{t('{{calls}} convocatorias · {{starts}} como titular · {{bench}} como suplente', player)}</Body></View></View>)}
       </Card> : null}
       {!stats || section === 'matches' ? <Card title={t('Partidos guardados')}><Body>{t('Marcadores publicados por EA. Los abandonos pueden alterar el resultado; los datos originales se conservan.')}</Body>
         {data.matches.map(match => <SavedMatchRow key={match.id} match={match} />)}

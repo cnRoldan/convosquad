@@ -42,6 +42,27 @@ test('only the owner can insert, replace or remove the bounded JPEG', async () =
   assert.deepEqual(await read(teammate,owner),[]);
 });
 
+test('detail is bounded, visible only to shared-club users and invalidated by legacy thumbnail writes', async()=>{
+  const detail='/9j/AAAAAA==';
+  const saveDetail=(viewer,user,thumb,large)=>query(viewer,'insert into public.profile_avatars(user_id,jpeg_base64,detail_jpeg_base64) values($1,$2,$3) on conflict(user_id) do update set jpeg_base64=excluded.jpeg_base64,detail_jpeg_base64=excluded.detail_jpeg_base64',[user,thumb,large]);
+  const readDetail=async(viewer)=>(await query(viewer,'select detail_jpeg_base64 from public.profile_avatars where user_id=$1',[owner])).rows.map(row=>row.detail_jpeg_base64);
+  await saveDetail(owner,owner,jpeg,detail);
+  assert.deepEqual(await readDetail(teammate),[detail]);
+  assert.deepEqual(await readDetail(outsider),[]);
+  await assert.rejects(saveDetail(teammate,owner,jpeg,detail),{code:'42501'});
+  await assert.rejects(saveDetail(owner,owner,jpeg,'data:image/svg+xml,test'),{code:'23514'});
+  await assert.rejects(saveDetail(owner,owner,jpeg,'/9j/'+'A'.repeat(393216)),{code:'23514'});
+  await write(owner,owner,replacement);
+  assert.deepEqual(await readDetail(teammate),[null]);
+  await saveDetail(owner,owner,replacement,detail);
+  assert.deepEqual(await readDetail(teammate),[detail]);
+  await db.query('update public.club_members set is_active=false where user_id=$1 and club_id=$2',[owner,club]);
+  assert.deepEqual(await readDetail(teammate),[]);
+  await db.query('update public.club_members set is_active=true where user_id=$1 and club_id=$2',[owner,club]);
+  await query(owner,'delete from public.profile_avatars where user_id=$1',[owner]);
+  assert.deepEqual(await readDetail(teammate),[]);
+});
+
 test('existing account deletion deletes its avatar without touching other accounts', async () => {
   await write(owner,owner,jpeg);
   await write(teammate,teammate,jpeg);

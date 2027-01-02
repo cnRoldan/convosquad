@@ -9,6 +9,15 @@ import { chromium } from 'playwright';
 import { swipeTouch } from './touch-gestures.mjs';
 
 let browser, server, origin;
+const ratingRadio=(page,player,score)=>page.getByRole('radio',{
+  name:score===''?`Sin valorar: ${player}`:`Nota ${score} para ${player}`,exact:true,
+});
+const selectRating=(page,player,score)=>score==='not_selected'
+  ? page.getByRole('button',{name:`No alineado: ${player}`,exact:true}).click()
+  : ratingRadio(page,player,score).click();
+const assertRating=async(page,player,score)=>{
+  assert.equal(await ratingRadio(page,player,score).getAttribute('aria-checked'),'true');
+};
 before(async () => {
   const root = path.resolve('dist-ui');
   server = createServer((req, res) => {
@@ -25,7 +34,7 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await new Promise(resolve => server?.close(resolve)); });
 
-async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRoster = false, logoutFailure = false, deletionBlocked = false, deletionRace = false, confirmed = true, available = true, clubRole = null, creator = false, wrongPassword = false, failCrestUploadOnce = false, rosterTrials = false, failTrialContacts = false, failTrialPromotion = false, performance = false, ratingFuture = false, ratingAgeHours = 1, multipleRatingCalls = false, ratingConflict = false, ratingsVisibility = 'captains', seedRatings = false, pendingJoinRequests = false, ratingAvailability = ['available', 'available'], ratingStarters = [0,1], ratingPublished = true, browserLanguage = 'es-ES', profileLanguage = null, renameAccount = false, renameError = null, inactiveLinkedPlayer = false, staleUnlinkOnce = false, hasTouch = false } = {}) {
+async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRoster = false, logoutFailure = false, deletionBlocked = false, deletionRace = false, confirmed = true, available = true, clubRole = null, creator = false, wrongPassword = false, failCrestUploadOnce = false, rosterTrials = false, failTrialContacts = false, failTrialPromotion = false, performance = false, ratingFuture = false, ratingAgeHours = 1, multipleRatingCalls = false, ratingConflict = false, ratingsVisibility = 'captains', seedRatings = false, pendingJoinRequests = false, ratingAvailability = ['available', 'available'], ratingStarters = [0,1], ratingPublished = true, browserLanguage = 'es-ES', profileLanguage = null, renameAccount = false, renameError = null, inactiveLinkedPlayer = false, staleUnlinkOnce = false, hasTouch = false, avatarDetailBackendMissing = false } = {}) {
   const context = await browser.newContext({ locale: browserLanguage, viewport: { width: 390, height: 844 }, hasTouch });
   const userId = '00000000-0000-4000-8000-000000000901';
   const candidateId = '00000000-0000-4000-8000-000000000902';
@@ -83,6 +92,7 @@ async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRos
   const ratings = seedRatings ? ratingPlayers.map((entry,index)=>({call_up_player_id:entry.id,call_up_id:ratingCall.id,club_id:club.id,player_id:entry.source_player_id,player_name:entry.ea_id_snapshot,score:index?4:8,not_selected:false,updated_at:matchAt})) : [];
   let accountName = 'EA-Player_9';
   const avatars = new Map();
+  const avatarDetails = new Map();
   let preferredLanguage = profileLanguage;
   let recurringRule = null;
   let voteNotifications = true;
@@ -106,11 +116,12 @@ async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRos
     requests.push({ endpoint, body, ...(endpoint === 'logout' ? { scope: url.searchParams.get('scope') } : {}) });
     if (endpoint === 'profile_avatars') {
       const filter = url.searchParams.get('user_id');
-      requests.push({ endpoint: 'avatar-operation', method: req.method(), filter, body });
+      requests.push({ endpoint: 'avatar-operation', method: req.method(), filter, select:url.searchParams.get('select'), body });
+      if(avatarDetailBackendMissing && (url.searchParams.get('select')?.includes('detail_jpeg_base64') || body?.detail_jpeg_base64 !== undefined)) return route.fulfill({status:400,json:{code:'PGRST204',message:'Missing detail column'}});
       if (req.method() === 'GET') return route.fulfill({ json: [...avatars].flatMap(([id, jpeg_base64]) =>
-        filter.includes(id) ? [{user_id:id,jpeg_base64}] : []) });
-      if (req.method() === 'POST') { assert.equal(body.user_id,userId); avatars.set(userId,body.jpeg_base64); }
-      else { assert.equal(req.method(),'DELETE'); assert.equal(filter,`eq.${userId}`); avatars.delete(userId); }
+        filter.includes(id) ? [{user_id:id,jpeg_base64,...(url.searchParams.get('select')?.includes('detail_jpeg_base64') ? {detail_jpeg_base64:avatarDetails.get(id)??null} : {})}] : []) });
+      if (req.method() === 'POST') { assert.equal(body.user_id,userId); avatars.set(userId,body.jpeg_base64); avatarDetails.set(userId,body.detail_jpeg_base64??null); }
+      else { assert.equal(req.method(),'DELETE'); assert.equal(filter,`eq.${userId}`); avatars.delete(userId); avatarDetails.delete(userId); }
       return route.fulfill({status: req.method() === 'POST' ? 201 : 204});
     }
     if (endpoint === 'read_club_ea_link') return route.fulfill({json:null});
@@ -156,13 +167,23 @@ async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRos
     if (endpoint === 'read_rating_lineup') { assert.equal(clubRole,'admin'); return route.fulfill({json:{published:ratingPublished,entryIds:ratingPublished?ratingStarters.map(index=>ratingPlayers[index].id):[]}}); }
     if (endpoint === 'list_player_incidents') { assert.equal(clubRole,'admin'); return route.fulfill({json:[]}); }
     if (endpoint === 'list_player_link_requests') { assert.equal(clubRole,'admin'); return route.fulfill({json:[]}); }
-    if (['list_rating_call_ups','get_player_performance','get_player_rating_history','save_player_ratings','player_ratings'].includes(endpoint)) {
+    if (endpoint === 'read_my_player_ratings' || endpoint === 'read_call_up_rating_averages') {
+      assert.equal(clubRole,'admin'); assert.equal(body.p_call_up_id,ratingCall.id);
+      if (endpoint === 'read_my_player_ratings') return route.fulfill({json:ratings});
+      return route.fulfill({json:ratings.map(rating=>({
+        call_up_player_id:rating.call_up_player_id,
+        average_score:rating.not_selected?null:rating.score,
+        rating_count:rating.not_selected?0:1,
+      }))});
+    }
+    if (['list_rating_call_ups','get_player_performance','get_player_rating_history','save_my_player_ratings','player_ratings'].includes(endpoint)) {
       const visibleRatings = clubRole === 'admin' || club.ratings_visibility === 'members' ? ratings : club.ratings_visibility === 'self' ? ratings.filter(rating=>rating.player_id==='player-0') : [];
-      if (['list_rating_call_ups','save_player_ratings'].includes(endpoint)) assert.equal(clubRole,'admin');
+      if (['list_rating_call_ups','save_my_player_ratings'].includes(endpoint)) assert.equal(clubRole,'admin');
       else assert.ok(clubRole === 'admin' || club.ratings_visibility !== 'captains');
-      if (endpoint === 'list_rating_call_ups') return route.fulfill({json: performance ? [...(multipleRatingCalls?[{...ratingCall,id:'older-call',ends_at:new Date(Date.parse(ratingCall.ends_at)-3600000).toISOString()}]:[]),ratingCall] : []});
+      if (endpoint === 'list_rating_call_ups') return route.fulfill({json: performance && ratingPublished ? [...(multipleRatingCalls?[{...ratingCall,id:'older-call',ends_at:new Date(Date.parse(ratingCall.ends_at)-3600000).toISOString()}]:[]),ratingCall] : []});
       if (endpoint === 'player_ratings') return route.fulfill({json: visibleRatings});
-      if (endpoint === 'save_player_ratings') {
+      if (endpoint === 'save_my_player_ratings') {
+        assert.equal(body.p_call_up_id,ratingCall.id);
         if (ratingConflict) return route.fulfill({status:409,json:{code:'40001',message:'Changed'}});
         for (const value of body.p_ratings) {
           const entry=ratingPlayers.find(player=>player.id===value.entry_id);
@@ -264,7 +285,7 @@ async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRos
         return route.fulfill({json:req.headers().accept?.includes('object') ? current : current ? [current] : []});
       }
       if (endpoint === 'call_up_players') return route.fulfill({json:performance ? ratingPlayers : []});
-      if (['call_up_trials','call_up_aids'].includes(endpoint)) return route.fulfill({json:[]});
+      if (['call_up_trials','call_up_aids','call_up_guest_votes'].includes(endpoint)) return route.fulfill({json:[]});
       if (['call_up_trial_notes','call_up_contacts'].includes(endpoint)) { assert.equal(clubRole,'admin'); return route.fulfill({json:[]}); }
       if (endpoint === 'read_club_premium') return route.fulfill({ json: false });
       if (endpoint === 'set_club_member') {
@@ -298,7 +319,7 @@ async function fixture({ missingOwnPlayer = false, failMyPlayer = false, failRos
     if (['clubs', 'club_members', 'search_clubs', 'join_requests', 'club_directory'].includes(endpoint)) return route.fulfill({ json: [] });
     throw new Error(`Unexpected fixture endpoint: ${endpoint}`);
   });
-  return { page, requests, players, club, ratingCall, joinRequests, emitRequest, crestFixture: transparentPng, async close() { assert.deepEqual(errors, []); await context.close(); } };
+  return { page, requests, players, club, ratingCall, joinRequests, emitRequest, seedAvatar: data=>avatars.set(userId,data), crestFixture: transparentPng, async close() { assert.deepEqual(errors, []); await context.close(); } };
 }
 
 test('registro móvil: dos campos, sesión inmediata y navegación a clubes sin confirmar correo', async () => {
@@ -873,16 +894,16 @@ test('valoraciones: capitán guarda cero y No convocado, consulta media e histor
     await page.getByRole('button',{name:'Abrir menú del club',exact:true}).click();await page.getByRole('button',{name:'Valoraciones y rendimiento',exact:true}).click();
     await page.getByRole('button',{name:/^Valorar convocatoria del /}).click();
     await page.getByText('Solo los capitanes del club pueden ver estas valoraciones.',{exact:true}).filter({visible:true}).waitFor();
-    await page.getByLabel('Valoración de EA-Player_9',{exact:true}).selectOption('0');
-    await page.getByLabel('Valoración de Candidate',{exact:true}).selectOption('not_selected');
+    await selectRating(page,'EA-Player_9','0');
+    await selectRating(page,'Candidate','not_selected');
     await page.getByRole('button',{name:'Guardar valoraciones',exact:true}).click();
     await page.getByText('Valoraciones guardadas.',{exact:true}).waitFor();
-    const saved=f.requests.find(request=>request.endpoint==='save_player_ratings');
+    const saved=f.requests.find(request=>request.endpoint==='save_my_player_ratings');
     assert.equal(saved.body.p_ratings[0].score,0);assert.equal(saved.body.p_ratings[1].not_selected,true);
     assert.equal(saved.body.p_ratings[0].expected_updated_at,null);
-    assert.equal(await page.getByLabel('Valoración de EA-Player_9',{exact:true}).inputValue(),'0');
+    await assertRating(page,'EA-Player_9','0');
     await page.getByRole('button',{name:'Ver rendimiento del club',exact:true}).click();
-    await page.getByText('Media: 0 / 10',{exact:true}).filter({visible:true}).waitFor();
+    await page.getByText('Media capitanes: 0 / 10',{exact:true}).filter({visible:true}).waitFor();
     await page.getByText('Sin media',{exact:true}).filter({visible:true}).waitFor();
     await page.getByRole('button',{name:'Ver historial de EA-Player_9',exact:true}).click();
     await page.getByText(/ · 0 \/ 10$/).filter({visible:true}).waitFor();
@@ -896,12 +917,12 @@ test('valoraciones: hora futura bloquea notas y jugadores no entran a la gestió
     assert.equal(await f.page.getByRole('button',{name:/^Valorar convocatoria del /}).count(),0);
     await f.page.goto(`${origin}/call-up-ratings?id=00000000-0000-4000-8000-000000000906`);
     await f.page.getByText('Solo puedes valorar la última convocatoria finalizada durante las 24 horas siguientes a su finalización.',{exact:true}).waitFor();
-    assert.equal(await f.page.getByLabel('Valoración de EA-Player_9',{exact:true}).isDisabled(),true);
-    assert.equal(f.requests.some(request=>request.endpoint==='save_player_ratings'),false);
+    assert.equal(await ratingRadio(f.page,'EA-Player_9','0').isDisabled(),true);
+    assert.equal(f.requests.some(request=>request.endpoint==='save_my_player_ratings'),false);
   } finally {await f.close();}
   const player=await fixture({clubRole:'player',performance:true});
   try {
-    await player.page.goto(`${origin}/performance`);await player.page.getByRole('button',{name:'Ver plantilla',exact:true}).waitFor();
+    await player.page.goto(`${origin}/performance`);await player.page.waitForURL('**/home');
     assert.equal(player.requests.some(request=>['get_player_performance','list_rating_call_ups','player_ratings'].includes(request.endpoint)),false);
     assert.equal(await player.page.getByRole('button',{name:'Valoraciones y rendimiento',exact:true}).count(),0);
   } finally {await player.close();}
@@ -912,72 +933,58 @@ test('valoraciones: solo titulares inicialmente; añadir un suplente conserva su
     const {page}=f;await page.goto(`${origin}/call-up-ratings?id=00000000-0000-4000-8000-000000000906`);
     await page.getByLabel('Valoración de EA-Player_9',{exact:true}).waitFor();
     assert.equal(await page.getByLabel('Valoración de Candidate',{exact:true}).count(),0);
-    await page.getByLabel('Valoración de EA-Player_9',{exact:true}).selectOption('8');
+    await selectRating(page,'EA-Player_9','8');
     await page.getByRole('button',{name:'Añadir jugador a la valoración',exact:true}).click();
     assert.equal(await page.getByRole('button',{name:'Añadir a la valoración',exact:true}).isDisabled(),true);
     const picker=page.getByLabel('Jugador que añadir a la valoración',{exact:true});
     assert.deepEqual(await picker.locator('option').allTextContents(),['Selecciona un jugador','Candidate']);
     await picker.selectOption('rated-1');
     await page.getByRole('button',{name:'Añadir a la valoración',exact:true}).click();
-    assert.equal(await page.getByLabel('Valoración de EA-Player_9',{exact:true}).inputValue(),'8');
-    assert.equal(await page.getByLabel('Valoración de Candidate',{exact:true}).inputValue(),'');
-    assert.equal(f.requests.some(r=>r.endpoint==='save_player_ratings'),false);
+    await assertRating(page,'EA-Player_9','8');
+    await assertRating(page,'Candidate','');
+    assert.equal(f.requests.some(r=>r.endpoint==='save_my_player_ratings'),false);
     assert.equal(await page.getByRole('button',{name:'Añadir jugador a la valoración',exact:true}).count(),0);
-    await page.getByLabel('Valoración de Candidate',{exact:true}).selectOption('7');
+    await selectRating(page,'Candidate','7');
     await page.getByRole('button',{name:'Guardar valoraciones',exact:true}).click();
     await page.getByText('Valoraciones guardadas.',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Añadir jugador a la valoración',exact:true}).click();
     await page.getByLabel('Jugador que añadir a la valoración',{exact:true}).selectOption('rated-1');
     await page.getByRole('button',{name:'Añadir a la valoración',exact:true}).click();
-    assert.equal(await page.getByLabel('Valoración de Candidate',{exact:true}).inputValue(),'7');
-    assert.deepEqual(f.requests.find(r=>r.endpoint==='save_player_ratings').body.p_ratings.map(r=>[r.entry_id,r.score]),[['rated-0',8],['rated-1',7]]);
+    await assertRating(page,'Candidate','7');
+    assert.deepEqual(f.requests.find(r=>r.endpoint==='save_my_player_ratings').body.p_ratings.map(r=>[r.entry_id,r.score]),[['rated-0',8],['rated-1',7]]);
     await page.reload();
     await page.getByRole('button',{name:'Añadir jugador a la valoración',exact:true}).click();
     await page.getByLabel('Jugador que añadir a la valoración',{exact:true}).selectOption('rated-1');
     await page.getByRole('button',{name:'Añadir a la valoración',exact:true}).click();
-    assert.equal(await page.getByLabel('Valoración de Candidate',{exact:true}).inputValue(),'7');
+    await assertRating(page,'Candidate','7');
     assert.equal(f.requests.some(r=>['respond_to_call_up','refresh_call_up_roster'].includes(r.endpoint)),false);
   } finally {await f.close();}
 });
-test('valoraciones: sin once publicado se puede añadir manualmente a quien participó',async()=>{
-  const f=await fixture({clubRole:'admin',performance:true,ratingAvailability:['unavailable','unanswered'],ratingPublished:false});
+test('valoraciones: sin once publicado no se pide ni permite valorar',async()=>{
+  const f=await fixture({clubRole:'admin',performance:true,ratingPublished:false});
   try {
-    const {page}=f;await page.goto(`${origin}/call-up-ratings?id=00000000-0000-4000-8000-000000000906`);
-    await page.getByText('No hay jugadores que valorar.',{exact:true}).waitFor();
-    assert.equal(await page.getByRole('button',{name:'Guardar valoraciones',exact:true}).isDisabled(),true);
-    await page.getByRole('button',{name:'Añadir jugador a la valoración',exact:true}).click();
-    await page.getByLabel('Jugador que añadir a la valoración',{exact:true}).selectOption('rated-1');
-    await page.getByRole('button',{name:'Cancelar',exact:true}).click();
-    assert.equal(await page.getByLabel('Valoración de Candidate',{exact:true}).count(),0);
-    await page.getByRole('button',{name:'Añadir jugador a la valoración',exact:true}).click();
-    const picker=page.getByLabel('Jugador que añadir a la valoración',{exact:true});
-    assert.equal(await picker.inputValue(),'');
-    await picker.selectOption('rated-0');
-    await page.getByRole('button',{name:'Añadir a la valoración',exact:true}).click();
-    await page.getByLabel('Valoración de EA-Player_9',{exact:true}).selectOption('0');
-    await page.getByRole('button',{name:'Guardar valoraciones',exact:true}).click();
-    await page.getByText('Valoraciones guardadas.',{exact:true}).waitFor();
-    await page.getByRole('button',{name:'Añadir jugador a la valoración',exact:true}).click();
-    await page.getByLabel('Jugador que añadir a la valoración',{exact:true}).selectOption('rated-0');
-    await page.getByRole('button',{name:'Añadir a la valoración',exact:true}).click();
-    assert.equal(await page.getByLabel('Valoración de EA-Player_9',{exact:true}).inputValue(),'0');
-    assert.equal(await page.getByLabel('Valoración de Candidate',{exact:true}).count(),0);
-    assert.equal(f.requests.find(r=>r.endpoint==='save_player_ratings').body.p_ratings.length,1);
+    const {page}=f;
+    await page.goto(`${origin}/call-up-ratings?id=00000000-0000-4000-8000-000000000906`);
+    await page.getByText('No se publicó un once para esta convocatoria. No se puede valorar.',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Guardar valoraciones',exact:true}).count(),0);
+    assert.equal(await page.getByRole('button',{name:'Añadir jugador a la valoración',exact:true}).count(),0);
+    assert.equal(f.requests.some(r=>r.endpoint==='save_my_player_ratings'),false);
   } finally {await f.close();}
 });
+
 test('valoraciones: conserva notas previas de no disponibles y bloquea añadir antes de la hora programada',async()=>{
   const saved=await fixture({clubRole:'admin',performance:true,ratingAvailability:['unavailable','unanswered'],seedRatings:true});
   try {
     await saved.page.goto(`${origin}/call-up-ratings?id=00000000-0000-4000-8000-000000000906`);
     await saved.page.getByLabel('Valoración de Candidate',{exact:true}).waitFor();
-    assert.equal(await saved.page.getByLabel('Valoración de Candidate',{exact:true}).inputValue(),'4');
-    assert.equal(await saved.page.getByLabel('Valoración de EA-Player_9',{exact:true}).inputValue(),'8');
+    await assertRating(saved.page,'Candidate','4');
+    await assertRating(saved.page,'EA-Player_9','8');
   } finally {await saved.close();}
   const future=await fixture({clubRole:'admin',performance:true,ratingAvailability:['available','backup'],ratingStarters:[0],ratingFuture:true});
   try {
     await future.page.goto(`${origin}/call-up-ratings?id=00000000-0000-4000-8000-000000000906`);
     await future.page.getByRole('button',{name:'Añadir jugador a la valoración',exact:true,disabled:true}).waitFor();
-    assert.equal(future.requests.some(r=>r.endpoint==='save_player_ratings'),false);
+    assert.equal(future.requests.some(r=>r.endpoint==='save_my_player_ratings'),false);
   } finally {await future.close();}
 });
 test('crear convocatoria programa finalización tras medianoche y activa las valoraciones por defecto',async()=>{
@@ -1010,8 +1017,8 @@ test('visibilidad: por defecto privada, capitán puede compartir y el modo perso
     const f=await fixture({clubRole:'player',performance:true,ratingsVisibility:visibility,seedRatings:true});
     try {
       const {page}=f;await page.goto(`${origin}/home`);await page.getByRole('button',{name:'Abrir menú del club',exact:true}).click();await page.getByRole('button',{name:'Valoraciones y rendimiento',exact:true}).click();
-      await page.getByText('Media: 8 / 10',{exact:true}).waitFor();
-      assert.equal(await page.getByText('Media: 4 / 10',{exact:true}).count(),visibility==='self'?0:1);
+      await page.getByText('Media capitanes: 8 / 10',{exact:true}).waitFor();
+      assert.equal(await page.getByText('Media capitanes: 4 / 10',{exact:true}).count(),visibility==='self'?0:1);
       assert.equal(await page.getByRole('button',{name:'Guardar visibilidad',exact:true}).count(),0);
       assert.equal(await page.getByRole('button',{name:/^Valorar convocatoria del /}).count(),0);
     } finally {await f.close();}
@@ -1288,9 +1295,9 @@ test('valoración de 24 horas: solo una convocatoria, las vencidas se ocultan y 
    if(age===25) {
     await f.page.goto(`${origin}/call-up-ratings?id=00000000-0000-4000-8000-000000000906`);
     await f.page.getByText('Solo puedes valorar la última convocatoria finalizada durante las 24 horas siguientes a su finalización.',{exact:true}).waitFor();
-    assert.equal(await f.page.getByLabel('Valoración de EA-Player_9',{exact:true}).isDisabled(),true);
+    assert.equal(await ratingRadio(f.page,'EA-Player_9','0').isDisabled(),true);
     assert.equal(await f.page.getByRole('button',{name:'Guardar valoraciones',exact:true}).isDisabled(),true);
-    assert.equal(f.requests.some(r=>r.endpoint==='save_player_ratings'),false);
+    assert.equal(f.requests.some(r=>r.endpoint==='save_my_player_ratings'),false);
    }
   } finally {await f.close();}
  }
@@ -1301,12 +1308,12 @@ test('el editor abierto desactiva las notas al vencer las 24 horas sin tener que
  try {
   await f.page.clock.install({time:new Date()});
   await f.page.goto(`${origin}/call-up-ratings?id=00000000-0000-4000-8000-000000000906`);
-  const choice=f.page.getByLabel('Valoración de EA-Player_9',{exact:true});await choice.waitFor();
-  await choice.selectOption('8');assert.equal(await f.page.getByRole('button',{name:'Guardar valoraciones',exact:true}).isEnabled(),true);
+  const choice=ratingRadio(f.page,'EA-Player_9','8');await choice.waitFor();
+  await choice.click();assert.equal(await f.page.getByRole('button',{name:'Guardar valoraciones',exact:true}).isEnabled(),true);
   await f.page.clock.fastForward(60000);
   await f.page.getByText('Solo puedes valorar la última convocatoria finalizada durante las 24 horas siguientes a su finalización.',{exact:true}).waitFor();
   assert.equal(await choice.isDisabled(),true);assert.equal(await f.page.getByRole('button',{name:'Guardar valoraciones',exact:true}).isDisabled(),true);
-  assert.equal(f.requests.some(r=>r.endpoint==='save_player_ratings'),false);
+  assert.equal(f.requests.some(r=>r.endpoint==='save_my_player_ratings'),false);
  } finally {await f.close();}
 });
 
@@ -1318,7 +1325,7 @@ test('aviso de valoración lleva al editor de la finalizada y comprueba capitán
    await f.page.goto(`${origin}/notification?rating=1&club=${club}&call=${call}&user=${mode==='wrong-account'?'00000000-0000-4000-8000-000000000998':user}`);
    if(mode==='captain') {await f.page.waitForURL('**/call-up-ratings?*');await f.page.getByRole('button',{name:'Guardar valoraciones',exact:true}).waitFor();}
    else await f.page.getByText(mode==='player'?'Solo los capitanes de este club pueden gestionar las valoraciones.':'Este aviso pertenece a otra cuenta. Inicia sesión con la cuenta destinataria.',{exact:true}).waitFor();
-   assert.equal(f.requests.some(r=>['respond_to_call_up','save_player_ratings'].includes(r.endpoint)),false);
+   assert.equal(f.requests.some(r=>['respond_to_call_up','save_my_player_ratings'].includes(r.endpoint)),false);
   } finally {await f.close();}
  }
 });
@@ -2215,6 +2222,36 @@ test('club drawer keeps captain tools and private request reads out of the membe
   } finally { await f.close(); }
 });
 
+test('Porteros is the third statistics tab and keeps the selected match filter',async()=>{
+ const f=await fixture({clubRole:'player'});
+ try {
+  await f.page.setViewportSize({width:320,height:680});
+  await f.page.route('**/rest/v1/rpc/read_ea_club_history',r=>{
+   const {p_match_type}=r.request().postDataJSON();
+   return r.fulfill({json:{eaClubId:'1',active:true,totalMatches:1,players:[{player_id:'out',name:'Campo',matches:1,goals:1}],goalkeepers:p_match_type==='leagueMatch'?[]:[{player_id:'gk',name:'Portero de prueba',keeper_matches:3,saves:9,clean_sheets:1}],sources:[],callUps:[],matches:[]}});
+  });
+  await f.page.goto(origin+'/club-history?view=stats');
+  const tabs=f.page.getByRole('tablist').filter({has:f.page.getByRole('tab',{name:'Porteros',exact:true})});
+  await tabs.getByRole('tab',{name:'Porteros',exact:true}).waitFor();
+  assert.deepEqual(await tabs.getByRole('tab').allTextContents(),['Partidos','Jugadores','Porteros']);
+  const boxes=await tabs.getByRole('tab').evaluateAll(nodes=>nodes.map(node=>{const box=node.getBoundingClientRect();return {x:box.x,y:box.y};}));
+  assert.ok(boxes[0].x<boxes[1].x && boxes[1].x<boxes[2].x && boxes.every(box=>Math.abs(box.y-boxes[0].y)<1),'three tabs stay in one row on mobile');
+  await tabs.getByRole('tab',{name:'Jugadores',exact:true}).click();
+  await f.page.getByText('Campo',{exact:true}).waitFor();
+  assert.equal(await f.page.getByText('Portero de prueba',{exact:true}).count(),0);
+  await f.page.getByRole('button',{name:'Liga de EA',exact:true}).click();
+  await tabs.getByRole('tab',{name:'Porteros',exact:true}).click();
+  await f.page.getByText('Todavía no hay registros verificables de porteros.',{exact:true}).waitFor();
+  assert.equal(await f.page.getByRole('button',{name:'Goleadores',exact:true}).count(),0);
+  await f.page.getByRole('button',{name:'Todos los partidos',exact:true}).click();
+  await f.page.getByText('Portero de prueba',{exact:true}).waitFor();
+  assert.equal(await f.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  await f.page.goto(origin+'/club-history?view=stats&tab=goalkeepers');
+  await f.page.getByText('Portero de prueba',{exact:true}).waitFor();
+  assert.equal(await f.page.getByRole('tab',{name:'Porteros',exact:true}).getAttribute('aria-selected'),'true');
+ } finally {await f.close();}
+});
+
 test('EA rankings hide unnamed players before assigning rank numbers', async () => {
   const f = await fixture({clubRole:'player'});
   const {page} = f;
@@ -2237,14 +2274,65 @@ test('EA rankings hide unnamed players before assigning rank numbers', async () 
     await namedPlayer.getByText('Minutos por gol: —',{exact:true}).waitFor();
     assert.equal(await namedPlayer.getByText('1',{exact:true}).count(),1);
     const table = page.getByRole('table',{name:'Porterías a cero y paradas',exact:true});
-    await table.getByText('Portero identificado',{exact:true}).waitFor();
-    assert.equal(await table.getByRole('row').count(),2);
+    assert.equal(await table.count(),0);
     for(const text of ['-','77','88','99']) assert.equal(await page.getByText(text,{exact:true}).count(),0);
     for (const metric of ['Asistentes','Pases completados']) {
       await page.getByRole('button',{name:metric,exact:true}).click();
       await namedPlayer.waitFor();
       assert.equal(await page.getByText('77',{exact:true}).count(),0);
     }
+    await page.getByRole('tab',{name:'Porteros',exact:true}).click();
+    await table.getByText('Portero identificado',{exact:true}).waitFor();
+    assert.equal(await table.getByRole('row').count(),2);
+    assert.equal(await page.getByText('77',{exact:true}).count(),0);
+  } finally { await f.close(); }
+});
+
+test('EA statistical rankings show linked player thumbnails, preserve anonymous rows and update metrics without new photo requests', async () => {
+  const f = await fixture({clubRole:'player'});
+  const {page} = f;
+  const own = f.players[0].user_id, peer = f.players[1].user_id;
+  const photos = new Map([[own,'/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/2wBDAQMDAwQDBAgEBAgQCwkLEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBD/wAARCAACAAIDAREAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAACP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAVAQEBAAAAAAAAAAAAAAAAAAAHCf/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/ADoDFU3/2Q=='],[peer,'/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/2wBDAQMDAwQDBAgEBAgQCwkLEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBD/wAARCAACAAIDAREAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAVAQEBAAAAAAAAAAAAAAAAAAAGCf/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AD3VTB3/2Q==']]);
+  const reads = [];
+  try {
+    await page.setViewportSize({width:320,height:700});
+    await page.route('**/rest/v1/profile_avatars?*', route => {
+      const url = new URL(route.request().url()), filter = url.searchParams.get('user_id') ?? '';
+      reads.push(filter);
+      assert.equal(url.searchParams.get('select'),'user_id,jpeg_base64');
+      return route.fulfill({json:[...photos].flatMap(([user_id,jpeg_base64]) => filter.includes(user_id) ? [{user_id,jpeg_base64}] : [])});
+    });
+    const eaPlayers = [
+      {player_id:'ea-own',name:'ea-player_9',goals:3,assists:1,matches:2,mvp:0,rating:7},
+      {player_id:'ea-peer',name:'Candidate',goals:2,assists:4,matches:3,mvp:1,rating:8},
+      {player_id:'player-0',name:'Otro jugador',goals:1,assists:2,matches:1,mvp:0,rating:7},
+    ];
+    await page.route('**/rest/v1/rpc/read_ea_club_history', route => route.fulfill({json:{
+      eaClubId:'16306',totalMatches:3,active:true,players:eaPlayers,
+      goalkeepers:[{player_id:'ea-own',name:'ea-player_9',keeper_matches:2,saves:5,clean_sheets:1}],
+      callUps:[],sources:[],matches:[],
+    }}));
+    await page.goto(origin+'/club-history?view=stats&tab=players');
+    const card = (name) => page.getByText(name,{exact:true}).first().locator('../..');
+    const avatar = row => row.getByTestId('profile-avatar');
+    await avatar(card('ea-player_9')).locator('img[src^="data:image/jpeg;base64,"]').waitFor();
+    assert.equal(await avatar(card('ea-player_9')).locator('img').getAttribute('src'),'data:image/jpeg;base64,'+photos.get(own));
+    await avatar(card('Candidate')).locator('img[src^="data:image/jpeg;base64,"]').waitFor();
+    assert.equal(await avatar(card('Candidate')).locator('img').getAttribute('src'),'data:image/jpeg;base64,'+photos.get(peer));
+    await avatar(card('Otro jugador')).waitFor();
+    assert.equal(await avatar(card('Otro jugador')).locator('img').count(),0);
+    const keeper = page.getByRole('table',{name:'Porterías a cero y paradas',exact:true});
+    assert.equal(await keeper.count(),0);
+    assert.ok(reads.some(filter=>filter.includes(own)&&filter.includes(peer)), 'all ranking thumbnails share one batched request');
+    const before = reads.length;
+    await page.getByRole('button',{name:'Asistentes',exact:true}).click();
+    assert.ok((await card('Candidate').boundingBox()).y < (await card('Otro jugador').boundingBox()).y);
+    assert.equal(reads.length,before);
+    await page.getByRole('tab',{name:'Porteros',exact:true}).click();
+    await keeper.getByTestId('profile-avatar').locator('img[src^="data:image/jpeg;base64,"]').waitFor();
+    assert.equal(await keeper.getByTestId('profile-avatar').locator('img').getAttribute('src'),'data:image/jpeg;base64,'+photos.get(own));
+    assert.equal(reads.length,before);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   } finally { await f.close(); }
 });
 
@@ -2281,6 +2369,7 @@ test('EA player rankings show passing accuracy and tackle totals without inventi
     await page.getByRole('button', { name: 'Liga de EA', exact: true }).click();
     await page.getByText('No hay jugadores con registros en esta clasificación para los partidos seleccionados.', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Todos los partidos', exact: true }).click();
+    await page.getByRole('tab',{name:'Porteros',exact:true}).click();
     const keeperTable = page.getByRole('table', { name: 'Porterías a cero y paradas', exact: true });
     const cleanSheetHeading = keeperTable.getByRole('columnheader', { name: 'Porterías a cero', exact: true });
     await cleanSheetHeading.waitFor();
@@ -2302,6 +2391,7 @@ test('EA player rankings show passing accuracy and tackle totals without inventi
 
     assert.equal(await page.getByRole('button', { name: 'Porterías a cero y paradas', exact: true }).count(),0);
     assert.equal(await page.getByRole('dialog', { name: 'Porterías a cero y paradas', exact: true }).count(),0);
+    await page.getByRole('tab',{name:'Jugadores',exact:true}).click();
     await page.getByRole('button', { name: 'Expulsiones', exact: true }).click();
     await row('Pase de prueba').getByText('2', { exact: true }).waitFor();
     assert.equal(await page.getByText('Cero auténtico', { exact: true }).count(), 0);
@@ -2351,7 +2441,7 @@ for (const [language, title, keeper, full, short, saves] of [
       sources: [], callUps: [], players: [], matches: [], totalMatches: 1,
       goalkeepers: [{ player_id: '1', name: 'Francis_Dembow21', keeper_matches: 1, saves: 4, clean_sheets: 1 }],
     } }));
-    await page.goto(origin + '/club-history?view=stats&tab=players');
+    await page.goto(origin + '/club-history?view=stats&tab=goalkeepers');
     const table = page.getByRole('table', { name: title, exact: true });
     await table.getByRole('columnheader', { name: keeper, exact: true }).waitFor();
     assert.equal(await table.getByRole('columnheader', { name: full, exact: true }).textContent(), short);
@@ -2427,6 +2517,8 @@ test('Inicio preserves the next call-up, moves the EA link, shows scoped records
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     await page.getByRole('button',{name:'Ver estadísticas',exact:true}).click();
     await page.getByRole('tab',{name:'Jugadores',exact:true}).click();
+    assert.equal(await page.getByText('Porterías a cero y paradas',{exact:true}).count(),0);
+    await page.getByRole('tab',{name:'Porteros',exact:true}).click();
     await page.getByText('Porterías a cero y paradas',{exact:true}).waitFor();
     await page.getByText('Solo se cuentan las porterías a cero que EA acredita a un portero.',{exact:true}).waitFor();
     await page.getByText('Todavía no hay registros verificables de porteros.',{exact:true}).waitFor();
@@ -2595,6 +2687,253 @@ test('Analista is the fifth main tab and is read-only for an ordinary club membe
   } finally { await f.close(); }
 });
 
+test('Analista chat is temporary across tab changes, app background and delayed responses',async()=>{
+ const f=await fixture({clubRole:'admin'});
+ const {page}=f;
+ let releaseRequest, requested, modelCalls=0;
+ const requestedPromise=new Promise(resolve=>{requested=resolve;});
+ const lateResponse=new Promise(resolve=>{releaseRequest=resolve;});
+ try {
+  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+  await page.route('**/rest/v1/rpc/read_club_premium',r=>r.fulfill({json:true}));
+  await page.route('**/rest/v1/rpc/read_latest_published_club_chronicle',r=>r.fulfill({json:null}));
+  await page.route('**/rest/v1/rpc/read_latest_club_chronicle',r=>r.fulfill({json:null}));
+  await page.route('**/rest/v1/rpc/list_published_club_chronicles',r=>r.fulfill({json:[]}));
+  await page.route('**/rest/v1/rpc/list_analyst_reviewed_video',r=>r.fulfill({json:[]}));
+  await page.route('**/rest/v1/rpc/read_ea_club_history',r=>r.fulfill({json:{matches:[{id:'123456789',at:'2026-12-20T22:00:00Z',type:'friendlyMatch',club:{score:2},opponents:[{score:0,details:{name:'Rival de prueba'}}]}]}}));
+  await page.route('**/rest/v1/rpc/read_analyst_scoped_archive',r=>r.fulfill({json:[{id:'123456789',players:[{name:'Medio A',position:'midfielder',stats:{valoracion_ea:8.7,goles:1,asistencias:1}},{name:'Medio B',position:'midfielder',stats:{valoracion_ea:7.8,goles:0,asistencias:1}},{name:'Delantero',position:'forward',stats:{valoracion_ea:10,goles:2,asistencias:0}}]}]}));
+  await page.route('**/functions/v1/club-analyst',async r=>{
+    const q=r.request().postDataJSON().question;modelCalls++;
+    if(q.includes('temporada')){requested();await lateResponse;}
+    await r.fulfill({json:{state:'answer',answer:{text:q.includes('temporada')?'RESPUESTA RETRASADA':'Respuesta de prueba',sources:[]}}}).catch(()=>{});
+  });
+  const button=(name)=>page.getByRole('button',{name,exact:true});
+  const question=page.getByRole('textbox',{name:'Tu pregunta',exact:true});
+  const ask=async q=>{await question.fill(q);await button('Enviar').click();};
+  await page.goto(origin+'/analyst');
+  await question.waitFor();
+  await ask('¿Qué tiempo hace en Madrid?');
+  await page.getByText('Solo puedo responder preguntas sobre tu equipo, sus jugadores, partidos, estadísticas y crónicas.',{exact:true}).waitFor();
+  assert.equal(modelCalls,0);
+  await page.getByText('Pregunta a la IA cuestiones sobre el club o el rendimiento individual de los jugadores',{exact:true}).waitFor();
+  const composer=page.getByTestId('analyst-composer');
+  assert.equal(await composer.getByRole('textbox',{name:'Tu pregunta',exact:true}).count(),1);
+  assert.equal(await composer.getByRole('button',{name:'Enviar',exact:true}).count(),1);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  assert.equal(await button('Instrucciones del chat').count(),0);
+  assert.equal(await page.getByText('Según la pregunta',{exact:true}).count(),0);
+  await page.getByRole('tab',{name:'Inicio',exact:true}).click();
+  await page.getByRole('tab',{name:'Analista',exact:true}).click();
+  await question.waitFor();
+  await ask('Quién es el centrocampista con mejor rendimiento ?');
+  await page.getByText(/Medio A tiene la mayor valoración media de EA/).waitFor();
+  assert.equal(modelCalls,0);
+  assert.equal(await page.getByText(/Medio A.*Delantero/).count(),0);
+  await page.getByRole('tab',{name:'Inicio',exact:true}).click();
+  await page.getByRole('tab',{name:'Analista',exact:true}).click();
+  await question.waitFor();
+  const first='¿Cómo quedó el último partido?';
+  await ask(first);
+  await button('Copiar respuesta').waitFor();
+  await button('Copiar respuesta').click();
+  await page.getByText('Respuesta copiada.',{exact:true}).waitFor();
+  assert.ok((await page.evaluate(()=>navigator.clipboard.readText())).length>0);
+  assert.equal(await page.evaluate(text=>Object.values(localStorage).some(value=>value.includes(text)),first),false);
+  await question.fill('pregunta sin enviar');
+  await page.getByRole('tab',{name:'Inicio',exact:true}).click();
+  await page.getByRole('tab',{name:'Analista',exact:true}).click();
+  await question.waitFor();
+  assert.equal(await question.inputValue(),'');
+  assert.equal(await button('Copiar respuesta').count(),0);
+  await ask(first);
+  await button('Copiar respuesta').waitFor();
+  await page.getByRole('tab',{name:'Crónicas',exact:true}).click();
+  await page.getByRole('tab',{name:'Chat',exact:true}).click();
+  await question.waitFor();
+  assert.equal(await button('Copiar respuesta').count(),0);
+  await ask(first);
+  await button('Copiar respuesta').waitFor();
+  // Simulate the real browser lifecycle without altering storage.
+  await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+  await question.waitFor({state:'hidden'});
+  await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
+  await question.waitFor();
+  assert.equal(await question.inputValue(),'');
+  assert.equal(await button('Copiar respuesta').count(),0);
+  await ask('¿Cómo ha evolucionado el equipo durante toda la temporada?');
+  await Promise.race([requestedPromise,new Promise((_,reject)=>setTimeout(()=>reject(new Error("Analyst request not observed")),10000))]);
+  await page.getByRole('tab',{name:'Inicio',exact:true}).click();
+  releaseRequest();
+  await page.getByRole('tab',{name:'Analista',exact:true}).click();
+  await question.waitFor();
+  assert.equal(await page.getByText('RESPUESTA RETRASADA',{exact:true}).count(),0);
+  assert.equal(await button('Copiar respuesta').count(),0);
+  await page.reload();
+  await question.waitFor();
+  assert.equal(await button('Copiar respuesta').count(),0);
+ } finally {releaseRequest?.();await f.close();}
+});
+
+for(const failure of ['friendlies page','ratings batch']){
+ test(`Analista refuses an incomplete ranking when a ${failure} fails and retries the full archive`,async()=>{
+  const f=await fixture({clubRole:'admin'});
+  const {page}=f;
+  let failing=true,failedRequests=0,modelCalls=0;
+  // Three recent friendly appearances plus nine league fixtures for A.
+  // Three older friendlies for B change the winner of the friendly ranking.
+  const matches=Array.from({length:15},(_,i)=>({
+    id:String(123456780+i),
+    at:new Date(Date.UTC(2026,11,1+i,22)).toISOString(),
+    type:i<6?'friendlyMatch':'leagueMatch',
+    club:{score:2},opponents:[{score:0,details:{name:'Rival de prueba'}}],
+  }));
+  const sheets=matches.map((m,i)=>({id:m.id,players:[{
+    name:i<3?'Medio Amistoso':'Medio Mixto',position:'midfielder',
+    stats:{valoracion_ea:i<3?8:i<6?6:9,goles:0,asistencias:0},
+  }]}));
+  try{
+   await page.route('**/rest/v1/rpc/read_club_premium',r=>r.fulfill({json:true}));
+   await page.route('**/rest/v1/rpc/read_latest_published_club_chronicle',r=>r.fulfill({json:null}));
+   await page.route('**/rest/v1/rpc/read_latest_club_chronicle',r=>r.fulfill({json:null}));
+   await page.route('**/rest/v1/rpc/list_published_club_chronicles',r=>r.fulfill({json:[]}));
+   await page.route('**/rest/v1/rpc/list_analyst_reviewed_video',r=>r.fulfill({json:[]}));
+   await page.route('**/rest/v1/rpc/read_ea_club_history',r=>{
+     const type=r.request().postDataJSON().p_match_type;
+     if(failing&&failure==='friendlies page'&&type==='friendlyMatch'){
+       failedRequests++;return r.fulfill({status:503,json:{message:'fixture unavailable'}});
+     }
+     return r.fulfill({json:{matches:(type?matches.filter(m=>m.type===type):matches.slice(3)).slice().reverse()}});
+   });
+   await page.route('**/rest/v1/rpc/read_analyst_scoped_archive',r=>{
+     const ids=r.request().postDataJSON().p_match_ids;
+     if(failing&&failure==='ratings batch'&&ids.includes(matches[0].id)){
+       failedRequests++;return r.fulfill({status:503,json:{message:'fixture unavailable'}});
+     }
+     return r.fulfill({json:sheets.filter(s=>ids.includes(s.id))});
+   });
+   await page.route('**/functions/v1/club-analyst',r=>{
+     modelCalls++;
+     return r.fulfill({json:{state:'answer',answer:{text:'NO DEBE INVOCAR IA',sources:[]}}});
+   });
+   await page.goto(origin+'/analyst');
+   await page.getByText('No se pudo cargar el archivo del club.',{exact:true}).waitFor();
+   assert.ok(failedRequests>0);
+   const question=page.getByRole('textbox',{name:'Tu pregunta',exact:true});
+   const send=page.getByRole('button',{name:'Enviar',exact:true});
+   assert.equal(await question.count(),0);
+   assert.equal(modelCalls,0);
+   failing=false;
+   await page.getByRole('button',{name:'Reintentar',exact:true}).click();
+   await question.waitFor();
+   await question.fill('¿Quién es el centrocampista con mejor rendimiento?');
+   await send.click();
+   await page.getByText(/Medio Mixto tiene la mayor valoración media de EA/).waitFor();
+   await question.fill('Y contando solo amistosos?');
+   await send.click();
+   const friendlyAnswer=page.getByText(/Medio Amistoso tiene la mayor valoración media de EA/);
+   await friendlyAnswer.waitFor();
+   const friendlyText=await friendlyAnswer.innerText();
+   assert.match(friendlyText,/Medio Amistoso: 8\/10 de valoración media en 3 partidos/);
+   assert.match(friendlyText,/solo amistosos/);
+   assert.equal(modelCalls,0);
+  }finally{await f.close();}
+ });
+}
+
+test('Analista keeps video and archive evidence distinct with AI unavailable',async()=>{
+ const f=await fixture({clubRole:'admin'});
+ const {page}=f;
+ let modelCalls=0;
+ const twitch='https://www.twitch.tv/videos/2971569764',youtube='https://www.youtube.com/watch?v=RGmMhLcOIm0';
+ const entries=[{id:'123456789',at:'2026-12-29T22:00:00Z'},{id:'123456788',at:'2026-12-28T22:00:00Z'}];
+ try{
+   await page.addInitScript(()=>{window.open=url=>{window.__analystSource=String(url);return null;};});
+   await page.route('**/rest/v1/rpc/read_club_premium',r=>r.fulfill({json:true}));
+   await page.route('**/rest/v1/rpc/read_latest_published_club_chronicle',r=>r.fulfill({json:null}));
+   await page.route('**/rest/v1/rpc/read_latest_club_chronicle',r=>r.fulfill({json:null}));
+   await page.route('**/rest/v1/rpc/list_published_club_chronicles',r=>r.fulfill({json:[]}));
+   await page.route('**/rest/v1/rpc/read_ea_club_history',r=>r.fulfill({json:{matches:entries.map((m,i)=>({...m,type:'friendlyMatch',club:{score:2},opponents:[{score:0,details:{name:i?'Otro':'Legacy'}}]}))}}));
+   await page.route('**/rest/v1/rpc/read_analyst_scoped_archive',r=>r.fulfill({json:[{id:entries[0].id,players:[{name:'manoliko91',position:'forward',stats:{pases:17,pases_completados:12}}]}]}));
+   await page.route('**/rest/v1/rpc/list_analyst_reviewed_video',r=>r.fulfill({json:entries.map((m,i)=>({...m,stage:'full_time',provider:i?'youtube':'twitch',video_id:i?'RGmMhLcOIm0':'2971569764',
+     evidence:{rival:i?'Otro':'Legacy',score:[2,0],players:[],videoTimeline:{kind:'final_scoreboard',sourceSecond:2928}}}))}));
+   await page.route('**/functions/v1/club-analyst',r=>{modelCalls++;return r.fulfill({json:{state:'paused'}});});
+   await page.goto(origin+'/analyst');
+   const question=page.getByRole('textbox',{name:'Tu pregunta',exact:true});
+   const send=page.getByRole('button',{name:'Enviar',exact:true});
+   const sources=page.getByRole('button',{name:'Fuentes',exact:true});
+   const ask=async q=>{await question.fill(q);await send.click();};
+   await question.waitFor();
+   await ask('¿Cuál fue el marcador del último partido?');
+   await page.getByText(/Legacy: 2–0/).waitFor();
+   await sources.last().waitFor();
+   assert.equal(await page.getByRole('link',{name:/Vídeo revisado.*Legacy/}).count(),0,'source link remains collapsed before expanding');
+   await sources.last().click();
+   await page.getByRole('link',{name:/Vídeo revisado.*Legacy.*48:48/}).click();
+   await page.waitForFunction(url=>window.__analystSource===url,twitch);
+   const before=modelCalls;
+   await ask('¿Cuántos pases dio Manu solo a partir del vídeo, sin los datos de EA?');
+   await page.getByText(/No hay datos individuales de pases intentados.*vídeo revisado/).waitFor();
+   assert.equal(modelCalls,before);
+   assert.equal(await page.getByText(/manoliko91: 17/).count(),0);
+   await ask('¿Cuántos pases dio Manu según el archivo de EA?');
+   await page.getByText(/manoliko91: 17/).waitFor();
+   assert.equal(modelCalls,before);
+   await sources.last().click();
+   await page.getByText(/Archivo EA.*Legacy.*Final/).waitFor();
+   assert.equal(await page.getByRole('link',{name:/Legacy/}).count(),0);
+   await ask('¿Cuál fue el marcador del partido del 2026-12-28?');
+   await page.getByText(/Otro: 2–0/).waitFor();
+   await sources.last().click();
+   await page.getByRole('link',{name:/Vídeo revisado.*Otro/}).click();
+   await page.waitForFunction(url=>window.__analystSource===url,youtube);
+ }finally{await f.close();}
+});
+
+test('Analista keeps the composer in view while the conversation scrolls in a reduced viewport',async()=>{
+ const f=await fixture({clubRole:'admin'});
+ const {page}=f;
+ try {
+  await page.route('**/rest/v1/rpc/read_club_premium',r=>r.fulfill({json:true}));
+  await page.route('**/rest/v1/rpc/read_latest_published_club_chronicle',r=>r.fulfill({json:null}));
+  await page.route('**/rest/v1/rpc/read_latest_club_chronicle',r=>r.fulfill({json:null}));
+  await page.route('**/rest/v1/rpc/list_published_club_chronicles',r=>r.fulfill({json:[]}));
+  await page.route('**/rest/v1/rpc/list_analyst_reviewed_video',r=>r.fulfill({json:[]}));
+  await page.route('**/rest/v1/rpc/read_ea_club_history',r=>r.fulfill({json:{matches:[{id:'123456789',at:'2026-12-20T22:00:00Z',type:'friendlyMatch',club:{score:2},opponents:[{score:0,details:{name:'Rival de prueba'}}]}]}}));
+  await page.route('**/rest/v1/rpc/read_analyst_scoped_archive',r=>r.fulfill({json:[]}));
+  // A sparse archive may legitimately need the model. Never let this layout
+  // regression test reach a real provider or depend on an external response.
+  await page.route('**/functions/v1/club-analyst',r=>r.fulfill({json:{state:'answer',answer:{text:'El equipo ganó 2-0. '+('Una observación de rendimiento para comprobar el desplazamiento del chat. ').repeat(8),sources:[]}}}));
+  await page.setViewportSize({width:375,height:667});
+  await page.goto(origin+'/analyst');
+  const composer=page.getByTestId('analyst-composer');
+  const history=page.getByTestId('analyst-history');
+  const question=composer.getByRole('textbox',{name:'Tu pregunta',exact:true});
+  const send=composer.getByRole('button',{name:'Enviar',exact:true});
+  await question.waitFor();
+  for(let i=0;i<5;i++){
+    await question.fill('¿Cómo quedó el último partido?');
+    await send.click();
+    await history.getByRole('button',{name:'Copiar respuesta',exact:true}).nth(i).waitFor();
+  }
+  // Height change simulates the smaller space available above a keyboard.
+  // Native keyboard avoidance is specific to iOS and still requires device QA.
+  await page.setViewportSize({width:375,height:430});
+  await question.focus();
+  await question.fill('¿Cómo quedó el último partido?');
+  const before=await composer.boundingBox();
+  assert.ok(before&&before.y>=0&&before.y+before.height<=430,'the entire composer fits');
+  const sendBox=await send.boundingBox();
+  assert.ok(sendBox&&sendBox.y+sendBox.height<=430,'the send action fits');
+  assert.equal(await history.evaluate(el=>el.scrollHeight>el.clientHeight),true,'messages overflow their own scroller');
+  await history.evaluate(el=>{el.scrollTop=0;});
+  const after=await composer.boundingBox();
+  assert.ok(after&&Math.abs(after.y-before.y)<2,'scrolling messages does not move the composer');
+  await send.click();
+  await history.getByRole('button',{name:'Copiar respuesta',exact:true}).nth(5).waitFor();
+  assert.equal(await question.inputValue(),'');
+ }finally{await f.close();}
+});
+
 test('ordinary members can view the active captain names, without management actions', async () => {
   const f = await fixture({ clubRole: 'player' });
   const { page } = f;
@@ -2612,7 +2951,13 @@ test('ordinary members can view the active captain names, without management act
         { id: 'captain-2', profiles: { username: 'Capitán Bruno' } },
       ] });
     });
+    // The member home legitimately checks Premium to decide whether to show
+    // the chronicle preview. The read-only captain directory itself must not
+    // request the management quota or change a captain's role.
+    const dashboardPremium=page.waitForRequest(req=>req.url().endsWith('/read_club_premium'));
     await page.goto(origin+'/home');
+    await dashboardPremium;
+    const premiumBefore=f.requests.filter(req=>req.endpoint==='read_club_premium').length;
     await page.getByRole('button',{name:'Abrir menú del club',exact:true}).click();
     await page.getByTestId('club-side-menu').getByRole('button',{name:'Capitanes',exact:true}).click();
     await page.waitForURL('**/club-settings');
@@ -2620,7 +2965,8 @@ test('ordinary members can view the active captain names, without management act
     await page.getByText('Capitán Bruno',{exact:true}).waitFor();
     assert.ok(directoryRequests>0);
     assert.equal(await page.getByRole('button',{name:/Designar|Quitar capitanía/}).count(),0);
-    assert.equal(f.requests.some(req=>['set_club_member','read_club_premium'].includes(req.endpoint)),false);
+    assert.equal(f.requests.some(req=>req.endpoint==='set_club_member'),false);
+    assert.equal(f.requests.filter(req=>req.endpoint==='read_club_premium').length,premiumBefore);
     await page.getByRole('button',{name:'Volver',exact:true}).click();
     await page.waitForURL('**/home');
   } finally { await f.close(); }
@@ -2835,6 +3181,16 @@ for (const input of ['mouse', 'touch']) test(`own avatar crops with ${input}, sa
       return [img.width,img.height];
     },sent.jpeg_base64);
     assert.deepEqual(size,[128,128]);
+    assert.ok(sent.detail_jpeg_base64 && sent.detail_jpeg_base64.length < 393216);
+    const detailSize=await page.evaluate(async data=>{const img=new Image();img.src='data:image/jpeg;base64,'+data;await img.decode();return [img.width,img.height];},sent.detail_jpeg_base64);
+    assert.ok(detailSize[0]>128 && detailSize[0]===detailSize[1] && detailSize[0]<=768);
+    // Opening the roster image must fetch the detail, not stretch the thumbnail.
+    await button('Ampliar foto de EA-Player_9').click();
+    const expanded=page.getByTestId('expanded-profile-avatar');
+    await expanded.waitFor();
+    await page.waitForFunction(expected=>{const node=document.querySelector('[data-testid=expanded-profile-avatar]');return (node?.tagName==='IMG'?node:node?.querySelector('img'))?.getAttribute('src')===expected;},'data:image/jpeg;base64,'+sent.detail_jpeg_base64);
+    await button('Cerrar').click();
+    await expanded.waitFor({state:'hidden'});
     const pixel = await page.evaluate(async data => {
       const img = new Image(); img.src = 'data:image/jpeg;base64,'+data; await img.decode();
       const canvas = document.createElement('canvas'); canvas.width=128; canvas.height=128;
@@ -2859,6 +3215,26 @@ for (const input of ['mouse', 'touch']) test(`own avatar crops with ${input}, sa
   } finally { await f.close(); }
 });
 
+
+for(const avatarDetailBackendMissing of [false,true]) test(`legacy roster avatar opens at thumbnail size without artificial upscaling (old backend: ${avatarDetailBackendMissing})`,async()=>{
+ const f=await fixture({clubRole:'admin',avatarDetailBackendMissing});
+ try {
+  await f.page.goto(origin+'/roster');
+  const data=await f.page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;const ctx=canvas.getContext('2d');ctx.fillStyle='#ff8040';ctx.fillRect(0,0,128,128);return canvas.toDataURL('image/jpeg').split(',')[1]});
+  f.seedAvatar(data);
+  await f.page.reload();
+  const tap=f.page.getByRole('button',{name:'Ampliar foto de EA-Player_9',exact:true});
+  await tap.waitFor();
+  assert.equal(f.requests.some(r=>r.endpoint==='avatar-operation' && r.method==='GET' && r.select?.includes('detail_jpeg_base64')),false);
+  await tap.click();
+  const viewer=f.page.getByTestId('expanded-profile-avatar');
+  await viewer.waitFor();
+  await f.page.getByText('Esta foto solo se guardó como miniatura. Para verla con más detalle, hay que volver a subirla.',{exact:true}).waitFor();
+  assert.ok((await viewer.boundingBox()).width<=128);
+  await f.page.getByRole('button',{name:'Cerrar',exact:true}).click();
+  await viewer.waitFor({state:'hidden'});
+ } finally {await f.close();}
+});
 
 test('a captain can add, edit and clear the optional trial date', async()=>{
   const f=await fixture({clubRole:'admin'});

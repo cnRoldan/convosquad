@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { asUser, createTestDatabase } from '../../scripts/database-test-utils.mjs';
+import { asUser, createTestDatabase, activateTestClub } from '../../scripts/database-test-utils.mjs';
 
 const ids = Array.from({ length: 6 }, (_, i) => `00000000-0000-4000-8000-${String(800 + i).padStart(12, '0')}`);
 const [owner, captain, second, unlinked, inactive, foreign] = ids;
@@ -12,6 +12,7 @@ before(async () => {
   db = await createTestDatabase();
   for (const [index, id] of ids.entries()) await db.query('insert into auth.users(id,raw_user_meta_data) values ($1,$2)', [id, { username: `CaptainTest_${index}` }]);
   club = await row(owner, "select * from public.create_club('Capitanes',null,'UTC')");
+  await activateTestClub(db,club.id,{premium:true});
   other = await row(foreign, "select * from public.create_club('Otro club',null,'UTC')");
   for (const user of [captain, second, unlinked, inactive]) await db.query('insert into public.club_members(club_id,user_id) values ($1,$2)', [club.id, user]);
   for (const user of [captain, second, inactive]) {
@@ -40,6 +41,7 @@ test('el creador conserva el control y solo él puede eliminar el club', async (
   await assert.rejects(query(captain, 'select public.delete_club($1)', [club.id]), { code: '42501' });
   await assert.rejects(query(foreign, 'select public.delete_club($1)', [club.id]), { code: '42501' });
   const disposable = await row(owner, "select * from public.create_club('Temporal',null,'UTC')");
+  await activateTestClub(db,disposable.id);
   await query(owner, "select * from public.create_call_up($1,now()+interval '1 day','open')", [disposable.id]);
   await query(owner, 'select public.delete_club($1)', [disposable.id]);
   assert.equal((await db.query('select * from public.clubs where id=$1', [disposable.id])).rows.length, 0);

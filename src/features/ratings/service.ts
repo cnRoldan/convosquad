@@ -19,7 +19,12 @@ export async function saveRatings(callId: string, changes: RatingChange[]) {
 }
 export async function listRatingCalls(clubId: string) {
   const calls = unwrap(await requireSupabase().rpc('list_rating_call_ups', { p_club_id: clubId }));
-  return latestRatingCalls(calls, Date.now());
+  const eligible = latestRatingCalls(calls, Date.now());
+  const candidate = eligible[0];
+  if (!candidate) return eligible;
+  // Also protect the preview and clients while the server migration is pending.
+  const lineup = await readRatingLineup(candidate.id);
+  return lineup.published ? eligible : [];
 }
 export async function getPerformance(clubId: string, period: '7d' | '1m' | '3m') {
   return unwrap(await requireSupabase().rpc('get_player_performance', { p_club_id: clubId, p_period: period }));

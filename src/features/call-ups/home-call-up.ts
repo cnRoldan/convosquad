@@ -13,3 +13,13 @@ export function homeCallUpPosition(call: Call, now: number): 'today' | 'upcoming
   const today = clubLocalDateTime(call.timezone, new Date(now)).date;
   return date === today ? 'today' : date > today ? 'upcoming' : 'ended';
 }
+
+export type HomeGuestSummary = { trials: { available: number; total: number }; aids: { available: number; total: number } };
+export function summarizeHomeGuests(trials: readonly {id:string}[], aids: readonly {id:string}[], votes: readonly {trial_id:string|null;aid_id:string|null}[]): HomeGuestSummary {
+  const count = (entries: readonly {id:string}[], voted: (vote: typeof votes[number]) => string | null) => {
+    const ids = new Set(entries.map(entry => entry.id));
+    const confirmed = new Set(votes.map(voted).filter(id => id !== null && ids.has(id)));
+    return { available: confirmed.size, total: ids.size };
+  };
+  return { trials: count(trials, vote => vote.trial_id), aids: count(aids, vote => vote.aid_id) };
+}

@@ -18,3 +18,11 @@ test('keeps ongoing call-ups across midnight and removes them at the actual end'
 test('an old call with no end cannot displace the empty state', () => {
   assert.equal(position('2026-12-11T00:10:00+01:00',{...call,endsAt:null}),'ended');
 });
+
+test('home counts confirmed trials and aids separately, never duplicates or removed entries',async()=>{
+ const {summarizeHomeGuests}=await import('../src/features/call-ups/home-call-up.ts');
+ const trials=[{id:'t1'},{id:'t2'}],aids=[{id:'a1'}];
+ const votes=[{trial_id:'t1',aid_id:null},{trial_id:'t1',aid_id:null},{trial_id:'removed',aid_id:null},{trial_id:null,aid_id:'a1'}];
+ assert.deepEqual(summarizeHomeGuests(trials,aids,votes),{trials:{available:1,total:2},aids:{available:1,total:1}});
+ assert.deepEqual(summarizeHomeGuests(trials,aids,[]),{trials:{available:0,total:2},aids:{available:0,total:1}});
+});

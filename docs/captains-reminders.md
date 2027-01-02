@@ -2,7 +2,7 @@
 
 ## Administración del club
 
-**Inicio → Capitanes** es accesible solo a capitanes. Se reutiliza el rol interno `admin`, que ya permite gestionar plantilla, solicitudes, invitaciones, convocatorias e historial. No existe un límite de capitanes. Se puede nombrar a un miembro activo que tenga cuenta y una ficha activa vinculada. Una ficha sin cuenta o inactiva no es elegible. El creador es el primer capitán y no necesita crear una ficha para administrar.
+**Inicio → Capitanes** es accesible solo a capitanes. Se reutiliza el rol interno `admin`, que ya permite gestionar plantilla, solicitudes, invitaciones, convocatorias e historial. Los clubes sin Prémium admiten dos capitanes; con Prémium pueden designar más. Se puede nombrar a un miembro activo que tenga cuenta y una ficha activa vinculada. Una ficha sin cuenta o inactiva no es elegible. El creador es el primer capitán y no necesita crear una ficha para administrar.
 
 Cualquier capitán puede nombrar o retirar la capitanía de otro jugador. El creador conserva su rol y membresía activa; no se le puede retirar por ese RPC. Solo el creador ve **Eliminar club**, con confirmación explícita. El RPC `delete_club` comprueba también el UUID del creador y los permisos en servidor: ocultar el botón no es la medida de seguridad. El borrado explícito elimina el club, plantilla y convocatorias de ese club mediante las cascadas existentes, pero no cuentas Auth. La migración nunca ejecuta un borrado de datos de usuario.
 
@@ -18,7 +18,7 @@ Solo se permite cambiar el voto cada **30 segundos**, contados desde el último 
 
 ## Responder desde una notificación
 
-Al crear una convocatoria abierta o abrir un borrador se prepara un aviso para las fichas vinculadas de las cinco categorías principales, con membresía y dispositivos activos. Se excluyen la categoría BACKUPS, PRUEBAS y AYUDAS. Al cancelar, esas cinco categorías reciben un aviso informativo; un jugador de BACKUPS solo lo recibe si ya respondió Disponible, No disponible o Backup. Las cuentas sin ficha en la fotografía no son destinatarias.
+Al crear una convocatoria abierta o abrir un borrador se prepara un aviso para las fichas vinculadas de las cinco categorías principales, con membresía y dispositivos activos. Se excluyen la categoría BACKUPS, PRUEBAS y AYUDAS. Al cancelar, esas cinco categorías reciben un aviso informativo; un jugador de BACKUPS solo lo recibe si ya respondió Disponible, No disponible o Backup. Las cuentas sin ficha en la fotografía no son destinatarias. El capitán que publica o cancela no recibe su propio aviso en ninguno de sus dispositivos.
 
 | Categoría en la convocatoria | Publicación | Último aviso | Votos ajenos | Cancelación |
 | --- | --- | --- | --- | --- |

@@ -15,16 +15,23 @@ import type { Tables } from '@/types/database';
 const statusColors = { all: colors.primary, available: colors.primary, unavailable: colors.danger, backup: '#F2D478', unanswered: colors.muted };
 const filterIcons = { all: '👥', ...availabilityIcons };
 
-export function CompactRoster({ players, trials, aids, trialEditor, trialActions, showTrialNotes = false }: {
+export function CompactRoster({ players, trials, trialVotes, aidVoteCount, aids, trialEditor, trialActions }: {
   players: readonly CallUpPlayer[];
-  showTrialNotes?: boolean;
-  trials: readonly Tables<'call_up_trials'>[]; aids: ReactNode; trialEditor?: ReactNode; trialActions?: ((trial: Tables<'call_up_trials'>) => ReactNode) | undefined;
+  trials: readonly Tables<'call_up_trials'>[];
+  trialVotes: ReadonlySet<string>;
+  aidVoteCount: number;
+  aids: (availableOnly: boolean) => ReactNode;
+  trialEditor?: ReactNode;
+  trialActions: (trial: Tables<'call_up_trials'>) => ReactNode;
 }) {
   useLanguage();
   const [filter, setFilter] = useState<AvailabilityFilter>('all');
   const [expandedPanels, setExpandedPanels] = useState<ReadonlySet<string>>(() => new Set());
   useFocusEffect(useCallback(() => { setExpandedPanels(new Set()); }, []));
-  const model = useMemo(() => callUpList(players, filter), [players, filter]);
+  const confirmedGuests = trialVotes.size + aidVoteCount;
+  const model = useMemo(() => callUpList(players, filter, confirmedGuests), [players, filter, confirmedGuests]);
+  const availableOnly = filter === 'available';
+  const visibleTrials = availableOnly ? trials.filter(trial => trialVotes.has(trial.id)) : trials;
   const { width } = useWindowDimensions();
   function toggle(key: string) { setExpandedPanels(current => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next; }); }
   return <View style={styles.stack}>
@@ -47,19 +54,16 @@ export function CompactRoster({ players, trials, aids, trialEditor, trialActions
       <Text style={styles.empty}>{filter === 'all' ? t("Esta convocatoria no contiene jugadores de la plantilla oficial.") : t("No hay jugadores en {{v0}}.", { v0: t(filterLabels[filter]).toLowerCase() })}</Text>
       {filter !== 'all' ? <Pressable accessibilityRole="button" onPress={() => setFilter('all')} style={styles.chip}><Text style={styles.selectedText}>{t("Mostrar todos")}</Text></Pressable> : null}
     </View> : null}
-    <View style={filter !== 'all' ? styles.hidden : undefined}>
-      <CompactPanel title={t("PRUEBAS ({{v0}})", { v0: trials.length })} expanded={expandedPanels.has('trials')} onToggle={() => toggle('trials')} subtle>
-        {trials.map(trial => <View key={trial.id} style={styles.trial}>
-          {trialActions ? trialActions(trial) : <>
-            <Text style={styles.name}>{trial.ea_id_snapshot}</Text>
-            {showTrialNotes && trial.notes_snapshot ? <Text style={styles.meta}>{trial.notes_snapshot}</Text> : null}
-          </>}
-        </View>)}
-        {!trials.length ? <Text style={styles.empty}>{t("No se incluyeron pruebas.")}</Text> : null}
-        {trialEditor}
-      </CompactPanel>
-      <View style={styles.aids}>{aids}</View>
-    </View>
+    {filter === 'all' || availableOnly ? <>
+      {!availableOnly || visibleTrials.length ? <CompactPanel
+        title={t("PRUEBAS ({{v0}})", { v0: visibleTrials.length })}
+        expanded={expandedPanels.has('trials')} onToggle={() => toggle('trials')} subtle>
+        {visibleTrials.map(trial => <View key={trial.id} style={styles.trial}>{trialActions(trial)}</View>)}
+        {!visibleTrials.length ? <Text style={styles.empty}>{t("No se incluyeron pruebas.")}</Text> : null}
+        {!availableOnly ? trialEditor : null}
+      </CompactPanel> : null}
+    </> : null}
+    <View style={[styles.aids, filter !== 'all' && (!availableOnly || !aidVoteCount) && styles.hidden]}>{aids(filter !== 'all')}</View>
   </View>;
 }
 

@@ -139,3 +139,217 @@ con la extracción automática ni con la detección de vídeos nuevos. Para
 conectarlo a la cola faltan almacenamiento/lectura de pruebas aprobadas por
 partido, resolver el alcance por club y verificar generación real con la cuenta
 gratuita antes de activarlo. No se publica automáticamente.
+
+## Chat del Analista en la app (piloto)
+
+- Reutiliza la vista **Analista → Chat**, junto a **Crónicas**. La demo sin
+  sesión está en `/chronicle-preview?vista=chat` cuando
+  `EXPO_PUBLIC_CHRONICLE_PREVIEW=1`; contiene solo partidos ficticios.
+- Una primera versión responde mediante consultas acotadas: marcador, xG,
+  tiros, posesión y métricas individuales observadas cuando el conjunto de
+  datos las incluye. Conserva partido, tramo y métrica en seguimientos como
+  «¿y el central?», si se indica su nombre. Cada respuesta identifica su
+  fuente. Si faltan cifras, explica el hueco; una crónica no rellena una ficha.
+- Permite instrucciones de sesión (por ahora, «sé breve»). Preguntas,
+  instrucciones y conversación se mantienen en memoria y se pueden limpiar.
+  No se llama a un modelo ni se guarda un chat en el servidor.
+- La vista de club real solo abre si `EXPO_PUBLIC_ANALYST_ARCHIVE_PILOT=1`,
+  hay sesión, club y acceso Prémium. Reutiliza los permisos del histórico y
+  el listado de **crónicas publicadas**. En ese flujo, por ahora el histórico
+  aporta marcadores, no fichas avanzadas por partido. No se leen borradores,
+  no se crean migraciones y ningún indicador activa un proveedor.
+- `node workers/video-team/prepare-match-chat.mjs equipo.csv individuales.json contexto.json`
+  crea un snapshot **privado** de QA con las mismas fuentes revisadas de la
+  crónica de copa. `contexto.json` añade `matchTimes` con ID EA y fecha
+  verificada para cada partido. El snapshot no se sube ni se incluye en el
+  bundle: la prueba real de consulta se ejecuta localmente.
+- Siguiente integración: consulta de datos estructurados del club autorizado
+  por partido, jugador y temporada, más extractos de crónicas publicadas como
+  contexto. Activar el modelo en backend con presupuesto y límite por club,
+  ensayar con un caso de Winter Cup, y solo después probar una compilación
+  nativa. No se necesita enlazar canales para trabajar sobre datos guardados.
+
+El adaptador de servidor `workers/video-team/analyst-answer.mjs` deja
+preparado el contrato del modelo: pregunta, hasta cuatro turnos anteriores y
+preferencias, con hechos comprobados y extractos publicados marcados por
+separado. Un resultado sin referencias o con cifras libres se rechaza.
+Probado con modelo simulado: no está conectado al piloto web ni a un proveedor.
+
+## Piloto actualizado: grabaciones largas y archivo revisado
+
+- `extract.py VIDEO --all` toma una grabación local autorizada de hasta seis
+  horas, sin seleccionar minutos. Separa las secuencias de pantallas y marca
+  tanto descansos como finales como **candidatos**. No presupone orden de tabs,
+  ni vincula por sí mismo el equipo/rival. Todavía no automatiza OCR individual
+  ni lectura de mapas de calor. El modo con una sola observación es compatible.
+- `select-candidates.mjs` selecciona metadatos de canales vinculados de miembros
+  del once, desde dos horas después del cierre. Una coincidencia de horario o
+  de subida no prueba que el vídeo sea de ese partido. La identificación del
+  partido y el acceso autorizado a la señal o al original son independientes.
+  Los identificadores de YouTube y Twitch nunca se convierten directamente en
+  una URL de descarga. Un valor que no se ha leído no se inventa.
+- `reviewed-import.mjs` genera una operación transaccional para registros de
+  vídeo de YouTube verificados y cruzados por identificador exacto de encuentro
+  en el club. Una repetición idéntica no duplica filas y un cambio no sobrescribe
+  evidencia. La migración nueva es aditiva; mantiene los datos separados de las
+  fichas EA. Solo los administradores del club pueden leerlos por partido con
+  el RPC. El mejor tramo es el final; el descanso es contexto o cobertura
+  parcial, nunca un sustituto numérico del final.
+- Los vídeos de usuario y los datos reales del club no se guardan en Git.
+  Los consumidores (Analista, crónica y estadísticas) todavía deben incorporar
+  este contrato de lectura; no hay una tarea de ingesta desplegada.
+
+## Detección de VOD de Twitch (adaptador de metadatos)
+La API oficial de Twitch permite buscar un canal por su nombre y después
+listar grabaciones públicas de sus directos mediante un token de aplicación
+o usuario. Para esta búsqueda de metadatos no hace falta el permiso OAuth
+individual del emisor. El permiso para obtener y analizar fotogramas sigue
+siendo un requisito separado. No almacenar tokens en el cliente:
+
+```sh
+# TWITCH_CLIENT_ID y TWITCH_ACCESS_TOKEN: variables privadas del servidor.
+python workers/video-team/twitch_archives.py --resolve-login nombre_del_canal
+# Solo tras confirmar la vinculación al jugador y que forma parte del XI:
+python workers/video-team/twitch_archives.py --channel-id 12345 --confirmed-lineup \
+  --start 2026-12-20T21:00:00Z --end 2026-12-21T02:00:00Z
+```
+
+El adaptador reconoce archivos solapados con la convocatoria (también si
+empiezan antes o atraviesan medianoche), comprueba ID, tipo y visibilidad,
+excluye la emisión actualmente en directo y conserva títulos genéricos como
+candidatos sin confirmar. Un resultado sin candidatos tras alcanzar el límite
+de páginas no garantiza que no existan vídeos: devuelve `truncated`.
+La búsqueda es repetible; la futura cola debe deduplicar por proveedor e ID
+al confirmar el encolado, nunca antes de procesar. No descarga VOD, confirma
+club ni partidos, crea vínculos, modifica la base ni publica crónicas.
+Hace falta configurar una aplicación oficial Twitch y vincular cada canal
+con consentimiento para acceso autorizado al vídeo. La UI, persistencia,
+orquestación ligada al XI y reproducción autorizada de archivos enteros
+todavía no forman parte de este adaptador.
+
+Referencias: https://dev.twitch.tv/docs/api/reference/videos y
+https://dev.twitch.tv/docs/api/reference/users.
+
+### Vinculación de identidad del capitán (piloto aislado)
+El callback de servidor `twitch-link-callback` verifica el JWT de la sesión
+ConvoSquad en POST y restringe las operaciones al club indicado por
+`TWITCH_PILOT_CLUB_ID`. El propio capitán, con ficha activa vinculada, inicia
+su OAuth y autoriza directamente su cuenta Twitch. El servidor usa un nonce de
+diez minutos consumible una sola vez, vuelve a comprobar la membresía, reclama
+la identidad verificada por Twitch y persiste solo ID/login y relación con la
+ficha; nunca guarda tokens del usuario. Desvincular elimina el vínculo y
+cancela solicitudes pendientes. La aplicación no solicita contraseñas ni
+permisos de emisión. La tarjeta aparece únicamente si se configura
+`EXPO_PUBLIC_TWITCH_PILOT_CLUB_ID` en la compilación, valor no secreto que
+debe coincidir con el club habilitado en el servidor.
+
+Requisitos previos para una prueba real: registrar aplicación confidencial
+Twitch con callback exacto
+`https://<proyecto>.supabase.co/functions/v1/twitch-link-callback`;
+configurar `TWITCH_CLIENT_ID` y `TWITCH_CLIENT_SECRET` solo en secretos de
+servidor; aplicar migración y desplegar función en un entorno autorizado;
+habilitar únicamente el club de prueba. Este cambio no vincula cuentas por sí
+solo, ni autoriza obtener una grabación. La prueba de OAuth real depende de
+que el capitán propietario del canal complete el consentimiento en Twitch.
+
+### Orquestación de descubrimiento (piloto, no desplegado)
+La migración de descubrimiento añade una tabla privada de habilitación vacía
+por defecto, una cola de trabajos y metadatos de VOD candidatos. El Edge worker
+`discover-twitch-archives` requiere un secreto dedicado de servidor,
+`TWITCH_DISCOVERY_MODE=metadata-pilot`, el mismo `TWITCH_PILOT_CLUB_ID` y la
+aplicación Twitch registrada. Además de habilitar el club de forma explícita,
+solo examina convocatorias empezadas desde dicha habilitación, cuando han
+pasado al menos dos horas del cierre, dentro de las últimas 36 h. La cuenta
+Twitch debe haber sido vinculada antes del inicio, por un capitán con ficha
+activa incluido en los titulares de la alineación **publicada**, no en el
+banquillo ni un borrador. Nunca analiza retroactivamente por defecto. El corte
+de búsqueda es inicio de convocatoria a fin + 2 h.
+
+La cola autoriza una petición en curso por club, vence la reclamación a los
+15 min y conserva tres intentos como máximo. Una respuesta vacía o parcial
+puede reintentarse una hora después; un error, dos horas después. La petición
+a Twitch usa el flujo oficial client_credentials del servidor, sin mantener
+tokens del capitán, y consulta hasta tres páginas de 100 registros bajo un
+plazo total de 18 s. Las emisiones aún en curso, las páginas no exploradas
+y los resultados truncados no se convierten en ausencia confirmada de vídeo.
+Ni un título de fútbol ni un horario coincidente demuestran el club. Una VOD
+se almacena una vez por club e ID y se asocia a cada ventana candidata,
+siempre con estado `needs_club_and_match_verification`. No se graban
+estadísticas de jugadores ni se modifica el histórico EA. Desvincular o retirar
+al capitán bloquea nuevas reclamaciones y la aceptación del trabajo pendiente.
+
+El cron de ejemplo en `supabase/setup/twitch-archive-discovery-cron.sql`
+**no se ejecuta como migración**; la función, configuración y habilitación del
+club deben verificarse primero de forma autorizada. Este paso solo descubre
+metadatos automáticamente, no obtiene fotogramas ni genera crónicas. Para esos
+pasos aún falta un acceso autorizado a la grabación y asociar las estadísticas
+al partido, con control de cobertura/revisión.
+
+## Piloto Twitch: enlace del extractor con el cronista
+
+El procesador de una grabación propia/autorizada y su inventario de partidos,
+sin marcar minutos ni seguir un orden de pestañas:
+
+```sh
+cd workers/video-team
+python process_authorized_twitch.py original.mp4 manifest.json --review-output reviewed.json
+node reviewed-import.mjs CLUB_UUID reviewed.json
+```
+
+El manifiesto debe proceder del servidor, después de comprobar el canal
+vinculado, su presencia en el once oficial, la ventana temporal y la fuente de
+vídeo permitida. Incluye clubId, clubName, provider (twitch), videoId, createdAt
+UTC y fixtures con clubId, matchRowId, matchId, type, rival, playedAt UTC y score
+en orden club/rival. El OCR lee tablas con el catálogo fijo, sin convertir
+ausencias en ceros. Nombres de ambos equipos corroborados, periodo, marcador y
+ventana deben apuntar a exactamente una fila histórica; si hay dos candidatas
+o falta un rótulo, queda pendiente y no se escribe. Dos fotogramas deben
+confirmar cada cifra. La salida genera una propuesta de importación privada;
+todavía requiere revisar la fiabilidad del OCR en Clubes Pro antes de activar
+escrituras desatendidas.
+
+Las dos estructuras de evidencias se importan de forma atómica; el lector
+privado del cronista usa exclusivamente los partidos de la convocatoria
+reclamada. La entrada a Workers AI contiene hechos numéricos anónimos por
+partido y corte (xG, posesión, pases, tiros y otros campos del catálogo,
+incluido el marcador por fases cuando se verificó). Las referencias se
+validan y las cifras se insertan del lado del servidor. Si el modelo propone
+una referencia inválida, el worker puede guardar un borrador de respaldo
+verificado, sin publicar ni realizar una segunda llamada. El descanso no es
+el final ni se suma a él. El chat conserva el histórico básico EA cuando solo
+se ha verificado el marcador del vídeo.
+
+**Bloqueo de transporte real:** la API pública Get Videos de Twitch da
+metadatos, no un archivo VOD íntegro. No usa endpoints privados, scraping de
+medios ni creación de clips públicos. Para operar automáticamente con una
+emisión se necesita una fuente audiovisual del creador (por ejemplo, copia
+automática de señal propia autorizada) o acceso expresamente autorizado por
+Twitch. Una descarga oficial del creador puede servir para validar el OCR de
+punta a punta, sin pedir recortes ni minutos. No se debe presentar la
+detección de VOD como extracción automatizada. Véanse
+[Get Videos](https://dev.twitch.tv/docs/api/videos/) y
+[Video Producer](https://help.twitch.tv/s/article/video-on-demand).
+
+### Scoreboard-only recordings (local acceptance)
+
+FC 27 may show the result and minutes but not open its detailed statistical
+panels. The Spanish 16:9 adapter identifies the pause menu at 45:00 with both
+full club names and the lower-third **FINAL** graphic. It requires two distinct
+frames with identical labels, period and score. For the latter, abbreviations
+(e.g. WS) are insufficient to establish the club. The trusted per-fixture
+manifest may supply independently confirmed `verifiedScoreboardAliases:
+{club, rival}`; otherwise the observation remains pending. It is not safe to
+infer aliases from a club's name. Matching also requires the exact archived
+fixture and time interval, plus the same full-time score. Goal minutes require
+two agreeing complete reads whose per-side counts match the final score;
+otherwise the score remains useful, but minutes are omitted. No player or
+metric is manufactured.
+
+A score-only cut can coexist with a detailed statistics panel for the same
+verified fixture and phase, provided score and side agree. The typed
+collective facts in the AI draft are team-only; individual claims use
+separate verified sources. Tests include a compressed synthetic video in the
+two overlay layouts observed during the Manu replay and a de-identified
+Winter Cup xG fixture. They do not prove OCR performance on the Twitch
+original or provide automatic authorized media access. No video or screenshots
+are shipped with the code.

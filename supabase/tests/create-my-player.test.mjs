@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
 import { before, after, test } from 'node:test';
-import { createTestDatabase, asUser } from '../../scripts/database-test-utils.mjs';
+import { createTestDatabase, asUser, activateTestClub } from '../../scripts/database-test-utils.mjs';
 const [captain,member,other]=[1,2,3].map(n=>`8d000000-0000-4000-8000-${String(n).padStart(12,'0')}`);
 let db;
 const query=(user,sql,args=[])=>asUser(db,user,tx=>tx.query(sql,args));
 const row=async(...args)=>(await query(...args)).rows[0];
-const club=()=>row(captain,"select * from public.create_club('My player',null,'UTC')");
+let nextClub=0;
+const club=async()=>{
+ const c=await row(captain,"select * from public.create_club($1,null,'UTC')",[`My player ${++nextClub}`]);
+ await activateTestClub(db,c.id);
+ return c;
+};
 const create=(user,clubId,category='midfielders',jersey=null)=>row(user,'select * from public.create_my_player($1,$2,$3)',[clubId,category,jersey]);
 before(async()=>{
  db=await createTestDatabase();

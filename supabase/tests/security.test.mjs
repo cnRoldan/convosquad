@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import { asUser, createTestDatabase } from '../../scripts/database-test-utils.mjs';
+import { asUser, createTestDatabase, activateTestClub } from '../../scripts/database-test-utils.mjs';
 
 const users = Array.from({ length: 7 }, (_, i) => `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`);
 const [adminA, adminB, player, teammate, invitee, outsider, secondInvitee] = users;
@@ -93,6 +93,7 @@ describe('Modelo multiclub y seguridad PostgreSQL', { concurrency: false }, () =
 
   test('la zona es configurable sin alterar convocatorias existentes ni invalidar la unicidad local', async () => {
     const club = await rowAs(adminA, "select * from public.create_club('Zona configurable')");
+    await activateTestClub(database,club.id);
     const changed = await rowAs(adminA, "update public.clubs set timezone = 'Asia/Tokyo' where id = $1 returning timezone", [club.id]);
     assert.equal(changed.timezone, 'Asia/Tokyo');
     const scheduled = await rowAs(adminA, "select * from public.create_call_up($1, '2030-10-01T23:00:00Z')", [club.id]);

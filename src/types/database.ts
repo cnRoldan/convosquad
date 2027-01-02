@@ -68,6 +68,37 @@ export type Database = {
           { foreignKeyName: 'call_up_contacts_trial_id_fkey'; columns: ["trial_id"]; isOneToOne: true; referencedRelation: 'call_up_trials'; referencedColumns: ["id"]; },
         ];
       };
+      call_up_guest_votes: {
+        Row: {
+          id: string;
+          club_id: string;
+          call_up_id: string;
+          trial_id: string | null;
+          aid_id: string | null;
+          available: boolean;
+        };
+        Insert: {
+          id?: string;
+          club_id: string;
+          call_up_id: string;
+          trial_id?: string | null;
+          aid_id?: string | null;
+          available: boolean;
+        };
+        Update: {
+          id?: string;
+          club_id?: string;
+          call_up_id?: string;
+          trial_id?: string | null;
+          aid_id?: string | null;
+          available?: boolean;
+        };
+        Relationships: [
+          { foreignKeyName: 'call_up_guest_votes_call_up_id_aid_id_fkey'; columns: ["call_up_id","aid_id"]; isOneToOne: true; referencedRelation: 'call_up_aids'; referencedColumns: ["call_up_id","id"]; },
+          { foreignKeyName: 'call_up_guest_votes_call_up_id_trial_id_fkey'; columns: ["call_up_id","trial_id"]; isOneToOne: true; referencedRelation: 'call_up_trials'; referencedColumns: ["call_up_id","id"]; },
+          { foreignKeyName: 'call_up_guest_votes_club_id_call_up_id_fkey'; columns: ["club_id","call_up_id"]; isOneToOne: false; referencedRelation: 'call_ups'; referencedColumns: ["club_id","id"]; },
+        ];
+      };
       call_up_lineup_draft_votes: {
         Row: {
           draft_id: string;
@@ -1233,14 +1264,17 @@ export type Database = {
         Row: {
           user_id: string;
           jpeg_base64: string;
+          detail_jpeg_base64: string | null;
         };
         Insert: {
           user_id: string;
           jpeg_base64: string;
+          detail_jpeg_base64?: string | null;
         };
         Update: {
           user_id?: string;
           jpeg_base64?: string;
+          detail_jpeg_base64?: string | null;
         };
         Relationships: [
           { foreignKeyName: 'profile_avatars_user_id_fkey'; columns: ["user_id"]; isOneToOne: true; referencedRelation: 'profiles'; referencedColumns: ["id"]; },
@@ -1559,6 +1593,13 @@ export type Database = {
         };
         Returns: string;
       };
+      begin_twitch_identity_link: {
+        Args: {
+          p_club: string;
+          p_user: string;
+        };
+        Returns: string;
+      };
       change_my_ea_id: {
         Args: {
           p_current_ea_id: string;
@@ -1585,6 +1626,18 @@ export type Database = {
       };
       claim_transferplay_relay_sync: {
         Args: Record<string, never>;
+        Returns: Json;
+      };
+      claim_twitch_archive_discovery: {
+        Args: {
+          p_club: string;
+        };
+        Returns: Json;
+      };
+      claim_twitch_identity_link: {
+        Args: {
+          p_state: string;
+        };
         Returns: Json;
       };
       complete_player_onboarding: {
@@ -1773,6 +1826,22 @@ export type Database = {
         };
         Returns: undefined;
       };
+      finish_twitch_archive_discovery: {
+        Args: {
+          p_token: string;
+          p_outcome: string;
+          p_candidates: Json;
+        };
+        Returns: boolean;
+      };
+      finish_twitch_identity_link: {
+        Args: {
+          p_state: string;
+          p_twitch_id: string;
+          p_login: string;
+        };
+        Returns: boolean;
+      };
       get_call_up_player_totals: {
         Args: {
           p_club_id: string;
@@ -1808,6 +1877,20 @@ export type Database = {
         };
         Returns: Json;
       };
+      include_roster_aid_in_call_up: {
+        Args: {
+          p_call_up_id: string;
+          p_guest_id: string;
+        };
+        Returns: undefined;
+      };
+      include_roster_trial_in_call_up: {
+        Args: {
+          p_call_up_id: string;
+          p_trial_id: string;
+        };
+        Returns: undefined;
+      };
       is_ea_id_available: {
         Args: {
           p_ea_id: string;
@@ -1842,6 +1925,12 @@ export type Database = {
           p_user_id: string;
         };
         Returns: Database['public']['Tables']['players']['Row'][];
+      };
+      list_analyst_reviewed_video: {
+        Args: {
+          p_club_id: string;
+        };
+        Returns: Json;
       };
       list_call_up_history: {
         Args: {
@@ -1985,6 +2074,13 @@ export type Database = {
         };
         Returns: Json;
       };
+      read_analyst_scoped_archive: {
+        Args: {
+          p_club_id: string;
+          p_match_ids: string[];
+        };
+        Returns: Json;
+      };
       read_call_up_ea_review: {
         Args: {
           p_club_id: string;
@@ -1999,6 +2095,12 @@ export type Database = {
         Returns: { call_up_player_id: string; average_score: number; rating_count: number }[];
       };
       read_chronicle_opponents: {
+        Args: {
+          p_token: string;
+        };
+        Returns: Json;
+      };
+      read_chronicle_reviewed_video: {
         Args: {
           p_token: string;
         };
@@ -2142,6 +2244,13 @@ export type Database = {
         };
         Returns: Json;
       };
+      read_reviewed_match_video_stats: {
+        Args: {
+          p_club_id: string;
+          p_ea_match_id: string;
+        };
+        Returns: Json;
+      };
       read_team_video_analytics: {
         Args: {
           p_club_id: string;
@@ -2157,6 +2266,13 @@ export type Database = {
         Args: {
           p_club_id: string;
           p_offset?: number;
+        };
+        Returns: Json;
+      };
+      read_twitch_identity_links: {
+        Args: {
+          p_club: string;
+          p_user: string;
         };
         Returns: Json;
       };
@@ -2295,6 +2411,13 @@ export type Database = {
           p_club_id: string;
         };
         Returns: Database['public']['Tables']['join_requests']['Row'][];
+      };
+      reserve_analyst_ai_request: {
+        Args: {
+          p_club_id: string;
+          p_user_id: string;
+        };
+        Returns: string;
       };
       respond_from_notification: {
         Args: {
@@ -2460,6 +2583,16 @@ export type Database = {
         };
         Returns: { club_id: string; name: string; description: string; crest_path: string; is_premium: boolean }[];
       };
+      set_call_up_guest_availability: {
+        Args: {
+          p_call_up_id: string;
+          p_kind: string;
+          p_entry_id: string;
+          p_available: boolean;
+          p_local_date: string;
+        };
+        Returns: undefined;
+      };
       set_club_crest: {
         Args: {
           p_club_id: string;
@@ -2562,6 +2695,13 @@ export type Database = {
           p_expected_link_version: string;
         };
         Returns: Database['public']['Tables']['players']['Row'][];
+      };
+      unlink_twitch_identity: {
+        Args: {
+          p_club: string;
+          p_user: string;
+        };
+        Returns: boolean;
       };
       update_call_up: {
         Args: {

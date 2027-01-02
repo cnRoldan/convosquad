@@ -2,9 +2,13 @@ import assert from 'node:assert/strict';
 import { before, after, describe, test } from 'node:test';
 import { readFile, readdir } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
-import { createTestDatabase, asUser } from '../../scripts/database-test-utils.mjs';
+import { createTestDatabase, asUser, activateTestClub } from '../../scripts/database-test-utils.mjs';
 const admin='40000000-0000-4000-8000-000000000001', member='40000000-0000-4000-8000-000000000002', outsider='40000000-0000-4000-8000-000000000003';
 let db, club, other, first, second, linked, trial;
+// Keep open-call fixtures in the future regardless of the CI calendar date.
+const firstAt=new Date(Date.now()+2*86400000).toISOString();
+const secondAt=new Date(Date.now()+3*86400000).toISOString();
+const cascadeAt=new Date(Date.now()+4*86400000).toISOString();
 const query=(user,sql,params=[])=>asUser(db,user,t=>t.query(sql,params));
 const row=async(...args)=>(await query(...args)).rows[0];
 const reject=(user,sql,params,code)=>assert.rejects(query(user,sql,params),e=>e.code===code);
@@ -50,7 +54,7 @@ describe('Categorías, pruebas y ayudas',{concurrency:false},()=>{
   await reject(admin,"update public.club_trials set status='incorporated' where id=$1",[trial.id],'42501');
  });
  test('la convocatoria copia categorías, orden y pruebas; todos empiezan sin responder y sin ayudas',async()=>{
-  first=await row(admin,"select * from public.create_call_up($1,'2027-01-01T21:00:00Z','open')",[club.id]);
+  first=await row(admin,"select * from public.create_call_up($1,$2,'open')",[club.id,firstAt]);
   const players=(await query(member,'select * from public.call_up_players where call_up_id=$1',[first.id])).rows;
   assert.equal(players.length,3); assert.ok(players.every(x=>x.availability==='unanswered' && x.responded_at===null));
   assert.equal(players.find(x=>x.source_player_id===linked.id).category_snapshot,'backups');
@@ -98,14 +102,14 @@ describe('Categorías, pruebas y ayudas',{concurrency:false},()=>{
   await reject(outsider,'select public.reorder_aids($1,$2)',[first.id,[b.id,a.id]],'42501');
   assert.equal((await query(member,"update public.call_up_aids set body='Forged' where id=$1 returning id",[a.id])).rows.length,0);
   assert.equal((await query(member,'delete from public.call_up_aids where id=$1 returning id',[a.id])).rows.length,0);
-  second=await row(admin,"select * from public.create_call_up($1,'2027-01-02T21:00:00Z','open')",[club.id]);
+  second=await row(admin,"select * from public.create_call_up($1,$2,'open')",[club.id,secondAt]);
   assert.equal((await query(member,'select * from public.call_up_aids where call_up_id=$1',[second.id])).rows.length,0);
   assert.equal((await query(member,'select * from public.call_up_trials where call_up_id=$1',[second.id])).rows.length,1);
   await query(admin,'delete from public.call_up_aids where id=$1',[a.id]);
   assert.equal((await query(member,'select * from public.call_up_aids where call_up_id=$1',[first.id])).rows.length,1);
  });
  test('históricos conservan categoría, orden, pruebas y ayudas al editar la plantilla o retirar pruebas',async()=>{
-  await query(admin,"select * from public.update_call_up($1,'2027-01-01T21:00:00Z','closed')",[first.id]);
+  await query(admin,"select * from public.update_call_up($1,$2,'closed')",[first.id,firstAt]);
   await query(admin,"update public.players set category='attackers' where id=$1",[linked.id]);
   const remaining=await row(admin,"select * from public.club_trials where status='active' and club_id=$1",[club.id]);
   await query(admin,'select * from public.withdraw_trial($1)',[remaining.id]);
@@ -129,9 +133,10 @@ describe('Categorías, pruebas y ayudas',{concurrency:false},()=>{
  });
  test('el borrado de un club por el propietario mantiene las cascadas sin bloquear ayudas cerradas',async()=>{
   const temp=await row(admin,"select * from public.create_club('Cascade Club')");
-  const call=await row(admin,"select * from public.create_call_up($1,'2028-01-01T21:00:00Z','open')",[temp.id]);
+  await activateTestClub(db,temp.id);
+  const call=await row(admin,"select * from public.create_call_up($1,$2,'open')",[temp.id,cascadeAt]);
   await query(admin,"insert into public.call_up_aids(club_id,call_up_id,body) values ($1,$2,'Temporary')",[temp.id,call.id]);
-  await query(admin,"select * from public.update_call_up($1,'2028-01-01T21:00:00Z','closed')",[call.id]);
+  await query(admin,"select * from public.update_call_up($1,$2,'closed')",[call.id,cascadeAt]);
   await db.query('delete from public.clubs where id=$1',[temp.id]);
   assert.equal((await db.query('select * from public.call_up_aids where call_up_id=$1',[call.id])).rows.length,0);
  });
@@ -157,10 +162,10 @@ test('la migración incremental transforma datos previos sin cambiar posiciones 
   for(const [i,position] of positions.entries()) await run('insert into public.players(club_id,ea_id,jersey_number,position) values ($1,$2,$3,$4)',[legacyClub.id,`Legacy${position}`,i+1,position]);
   const ownerPlayer=(await run("select id from public.players where ea_id='LegacyPOR'")).rows[0];
   await run('select * from public.link_player_account($1,$2)',[ownerPlayer.id,admin]);
-  const call=(await run("select * from public.create_call_up($1,'2027-06-01T21:00:00Z','open')",[legacyClub.id])).rows[0];
+  const call=(await run("select * from public.create_call_up($1,$2,'open')",[legacyClub.id,firstAt])).rows[0];
   const ownEntry=(await run('select id from public.call_up_players where call_up_id=$1 and user_id=$2',[call.id,admin])).rows[0];
   await run("select * from public.respond_to_call_up($1,'available')",[ownEntry.id]);
-  await run("select * from public.update_call_up($1,'2027-06-01T21:00:00Z','closed')",[call.id]);
+  await run("select * from public.update_call_up($1,$2,'closed')",[call.id,firstAt]);
   const before=(await run('select * from public.call_up_players where call_up_id=$1 order by id',[call.id])).rows;
   await run("update public.players set position='DC' where ea_id='LegacyPOR'");
   await legacy.exec(await readFile(new URL('20261014120000_roster_categories_trials.sql',directory),'utf8'));

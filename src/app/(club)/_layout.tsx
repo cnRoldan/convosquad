@@ -21,7 +21,7 @@ export default function ClubLayout() {
       <Tabs.Screen name="roster" options={{ title: t("Plantilla"), tabBarAccessibilityLabel: t("Plantilla"), tabBarIcon: ({ color }) => <NavigationIcon name="shirt" color={color} /> }} />
       <Tabs.Screen name="call-up" options={{ title: t("Convocatoria"), tabBarAccessibilityLabel: t("Convocatoria"), tabBarIcon: ({ color }) => <NavigationIcon name="user-round-check" color={color} /> }} />
       <Tabs.Screen name="competitions" options={{ title: "VPG", tabBarAccessibilityLabel: "VPG", tabBarIcon: ({ color }) => <NavigationIcon name="trophy" color={color} /> }} />
-      <Tabs.Screen name="analyst" options={{ title: t("Analista"), tabBarAccessibilityLabel: t("Analista"), tabBarIcon: ({ color }) => <NavigationIcon name="sparkles" color={color} /> }} />
+      <Tabs.Screen name="analyst" options={{ tabBarHideOnKeyboard: true, title: t("Analista"), tabBarAccessibilityLabel: t("Analista"), tabBarIcon: ({ color }) => <NavigationIcon name="sparkles" color={color} /> }} />
       <Tabs.Screen name="club-history" options={({ route }) => {
         const params = route.params as { view?: string; back?: string } | undefined;
         const destination = (['/home','/roster','/call-up','/competitions','/analyst'] as const).find(path => path === params?.back) ?? '/competitions';

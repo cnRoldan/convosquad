@@ -19,3 +19,16 @@ export function trialReminderCopy(language: string, name: string) {
   return { title: match.title, body: '🤔 ' + match.body.replace('{{name}}', () => name) };
 }
 export function pushCopy(language: string | null | undefined) { return copy[language === 'en' || language === 'de' || language === 'fr' || language === 'it' || language === 'pt' ? language : 'es']; }
+
+const missingLineupCopy = {
+  es: { title: 'El 11 aún no está publicado', body: 'La convocatoria está a punto de empezar. Entra y publica la alineación.' },
+  en: { title: 'Starting XI not published yet', body: 'The call-up is about to start. Open it and publish the lineup.' },
+  de: { title: 'Startelf noch nicht veröffentlicht', body: 'Das Aufgebot beginnt gleich. Öffne es und veröffentliche die Aufstellung.' },
+  fr: { title: 'Onze de départ non publié', body: 'La convocation va bientôt commencer. Ouvre-la et publie la composition.' },
+  it: { title: 'Formazione non ancora pubblicata', body: 'La convocazione sta per iniziare. Aprila e pubblica la formazione.' },
+  pt: { title: 'Onze inicial ainda não publicado', body: 'A convocatória está prestes a começar. Abre-a e publica o onze.' },
+} as const;
+export function missingLineupReminderCopy(language: string, clubName: string | null | undefined) {
+  const match = missingLineupCopy[language === 'en' || language === 'de' || language === 'fr' || language === 'it' || language === 'pt' ? language : 'es'];
+  return { title: match.title, body: clubName ? clubName.slice(0,100) + ': ' + match.body : match.body };
+}

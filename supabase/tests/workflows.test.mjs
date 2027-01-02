@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { before, after, describe, test } from 'node:test';
-import { asUser, createTestDatabase } from '../../scripts/database-test-utils.mjs';
+import { asUser, createTestDatabase, activateTestClub } from '../../scripts/database-test-utils.mjs';
 
 const admin = '30000000-0000-4000-8000-000000000001';
 const foreignAdmin = '30000000-0000-4000-8000-000000000002';
@@ -40,6 +40,7 @@ describe('Flujos de incorporaciones e importación', { concurrency: false }, () 
     assert.equal((await query(player, 'select username from public.profiles where id = $1', [requester])).rows.length, 0);
   });
   test('el solicitante conserva el nombre público original y pierde el admin acceso al perfil tras rechazo', async () => {
+    await activateTestClub(database,club.id);
     await database.query("update public.clubs set name = 'Private renamed', is_public = false where id = $1", [club.id]);
     const request = await row(requester, 'select * from public.join_requests where club_id = $1', [club.id]);
     assert.equal(request.club_name_snapshot, 'Public_% Club');

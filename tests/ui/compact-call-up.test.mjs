@@ -33,7 +33,7 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await new Promise(resolve => server?.close(resolve)); });
 
-async function fixture({ width = 390, role = 'player', empty = false, status = 'open', linked = true, cooldown = false, historical = false, selectedCall = false, expandPanels = true, noCall = false, retained = false, closesAt = null, clockTime = null, endsAt = null, ratingsEnabled = false, ownAvailability = null, chronicleReview = null } = {}) {
+async function fixture({ width = 390, role = 'player', empty = false, status = 'open', linked = true, cooldown = false, historical = false, selectedCall = false, expandPanels = true, noCall = false, retained = false, closesAt = null, clockTime = null, endsAt = null, ratingsEnabled = false, ratingPublished = true, ownAvailability = null, chronicleReview = null, rosterGuests = false, guestBackendMissing = false } = {}) {
   const context = await browser.newContext({ locale: 'es-ES', viewport: { width, height: 844 } });
   const page = await context.newPage();
   if (clockTime !== null) await page.clock.install({time: clockTime});
@@ -57,6 +57,9 @@ async function fixture({ width = 390, role = 'player', empty = false, status = '
   if (ownAvailability && players[3]) players[3].availability = ownAvailability;
   if (cooldown && players[3]) { players[3].availability = 'available'; players[3].responded_at = new Date().toISOString(); }
   const privateContacts = [];
+  const guestVotes = new Map();
+  const rosterHelpers = rosterGuests ? [{id:'retained-helper',name:'Ayuda prevista'}] : [];
+  const rosterTrials = rosterGuests ? [{id:'retained-trial',ea_id:'Prueba prevista',status:'active'}] : [];
   let decisionLock = retained ? {availability:'available'} : null;
   const aids = [{id: 'aid', body: 'Ayuda fuera del total', sort_order: 0}];
   const trialSnapshots = [{ id: 'trial', call_up_id: callId, club_id: clubId, source_trial_id: 'trial-source', ea_id_snapshot: 'Trial_fuera_del_total', jersey_number_snapshot: 99, position_snapshot: 'MC', notes_snapshot: null }];
@@ -104,9 +107,10 @@ async function fixture({ width = 390, role = 'player', empty = false, status = '
       if (endpoint === 'read_club_ea_link') return route.fulfill({json:null});
       if (endpoint === 'read_club_tournament_record') return route.fulfill({json:{vpgHonours:[]}});
       if (endpoint === 'read_club_dashboard_records') return route.fulfill({json:{leaders:{},goalkeepers:[],callRank:[]}});
-      if (endpoint === 'list_roster_helpers') return route.fulfill({json:[]});
+      if (endpoint === 'list_roster_helpers') return route.fulfill({json:rosterHelpers});
       if (endpoint === 'list_roster_notification_status') return route.fulfill({json:[]});
       if (endpoint === 'list_rating_call_ups') return route.fulfill({json: []});
+      if (endpoint === 'read_rating_lineup') { assert.equal(role,'admin'); return route.fulfill({json:{published:ratingPublished,entryIds:[]}}); }
       if (endpoint === 'delete_cancelled_call_up') {
         assert.equal(role,'admin');assert.equal(call.status,'cancelled');
         assert.deepEqual(request.postDataJSON(),{p_call_up_id:callId,p_expected_version:call.status_version});
@@ -123,6 +127,28 @@ async function fixture({ width = 390, role = 'player', empty = false, status = '
         return route.fulfill({json: body.p_enabled});
       }
       if (endpoint === 'set_preferred_language' || endpoint === 'record_account_activity') return route.fulfill({json: null});
+      if (endpoint === 'include_roster_trial_in_call_up' || endpoint === 'include_roster_aid_in_call_up') {
+        assert.equal(role,'admin');
+        const body = request.postDataJSON();
+        assert.equal(body.p_call_up_id,callId);
+        if (endpoint.includes('trial')) {
+          assert.equal(body.p_trial_id,'retained-trial');
+          trialSnapshots.push({id:'planned-trial',call_up_id:callId,club_id:clubId,source_trial_id:body.p_trial_id,ea_id_snapshot:rosterTrials[0].ea_id});
+        } else {
+          assert.equal(body.p_guest_id,'retained-helper');
+          aids.push({id:'planned-aid',body:rosterHelpers[0].name,lineup_guest_id:body.p_guest_id,sort_order:aids.length});
+        }
+        return route.fulfill({status:204});
+      }
+      if (endpoint === 'set_call_up_guest_availability') {
+        assert.equal(role,'admin');
+        const body=request.postDataJSON();
+        assert.equal(body.p_call_up_id,callId); assert.equal(body.p_local_date,call.local_date);
+        assert.ok((body.p_kind==='trial' ? trialSnapshots : aids).some(entry=>entry.id===body.p_entry_id));
+        if (data.rejectGuest) { data.rejectGuest=false; return route.fulfill({status:403,json:{code:'42501',message:'Denied'}}); }
+        guestVotes.set(body.p_entry_id,{trial_id:body.p_kind==='trial'?body.p_entry_id:null,aid_id:body.p_kind==='aid'?body.p_entry_id:null,available:body.p_available});
+        return route.fulfill({status:204});
+      }
       if (endpoint === 'save_call_up_contact') {
         assert.equal(role, 'admin');
         const body = request.postDataJSON();
@@ -216,10 +242,12 @@ async function fixture({ width = 390, role = 'player', empty = false, status = '
     else if (endpoint === 'call_up_trials') result = trialSnapshots;
     else if (endpoint === 'call_up_trial_notes') { assert.equal(role, 'admin'); result = [{trial_id: 'trial', notes: 'Valoración privada de la convocatoria'}]; }
     else if (endpoint === 'call_up_aids') result = aids;
+    else if (endpoint === 'call_up_guest_votes') { if (guestBackendMissing) return route.fulfill({status:404,json:{code:'PGRST205',message:'Table not found'}}); result = [...guestVotes.values()].filter(vote=>vote.available); }
     else if (endpoint === 'call_up_contacts') { assert.equal(role, 'admin'); data.privateReads++; result = privateContacts; }
     else if (endpoint === 'club_trial_notes') { assert.equal(role, 'admin'); result = []; }
     else if (endpoint === 'club_trial_contacts') { assert.equal(role, 'admin'); assert.equal(url.searchParams.get('club_id'), `eq.${clubId}`); result = []; }
-    else if (endpoint === 'club_trials' || endpoint === 'notification_preferences' || endpoint === 'join_requests') result = [];
+    else if (endpoint === 'club_trials') result = rosterTrials;
+    else if (endpoint === 'notification_preferences' || endpoint === 'join_requests') result = [];
     else { unexpected.push(endpoint); return route.abort(); }
     if (data.holdBackgroundReads && (endpoint === 'call_up_players' || endpoint === 'call_up_aids')) {
       if (endpoint === 'call_up_players') data.backgroundSnapshotHeld = true;
@@ -236,10 +264,18 @@ async function fixture({ width = 390, role = 'player', empty = false, status = '
       channel.send('postgres_changes', { ids: [binding.id], data: { schema: 'public', table: 'call_up_players', type: 'UPDATE', columns: [], record: players[index], old_record: {}, commit_timestamp: new Date().toISOString() } });
     }
   }
+  function emitGuestVote(id, kind, available) {
+    const record = {trial_id:kind==='trial'?id:null,aid_id:kind==='aid'?id:null,call_up_id:callId,club_id:clubId,available};
+    guestVotes.set(id,record);
+    for (const {send,bindings} of channels) {
+      const binding=bindings.find(binding=>binding.table==='call_up_guest_votes' && binding.event==='UPDATE');
+      if (binding) send('postgres_changes',{ids:[binding.id],data:{schema:'public',table:'call_up_guest_votes',type:'UPDATE',columns:[],record,old_record:{},commit_timestamp:new Date().toISOString()}});
+    }
+  }
   await page.goto(chronicleReview ? `${origin}/historical-call-up?id=${pastId}&chronicle=1` : `${origin}/call-up${historical ? `?id=${pastId}&history=1` : selectedCall ? `?id=${callId}` : ''}`);
   if (noCall) {
     await page.getByText('No hay convocatorias accesibles en este club.',{exact:true}).waitFor();
-    return { context, page, data, players, emit, close };
+    return { context, page, data, players, emit, emitGuestVote, close };
   }
   await page.getByRole('button', { name: `Todos: ${players.length}. Filtrar convocatoria`, exact: true }).waitFor();
   // Club context, screen snapshot, then the initial Realtime reconciliation.
@@ -252,7 +288,7 @@ async function fixture({ width = 390, role = 'player', empty = false, status = '
     }
   }
   async function close() { assert.deepEqual(errors, []); assert.deepEqual(unexpected, []); await context.close(); }
-  return { context, page, data, players, emit, close };
+  return { context, page, data, players, emit, emitGuestVote, close };
 }
 
 for (const width of [320, 390, 1280]) test(`filas compactas, paneles y filtros accesibles a ${width}px`, async () => {
@@ -584,6 +620,7 @@ test('reiniciar pide confirmación, cancelar no escribe y confirmar elimina voto
     await page.getByRole('button', {name: 'Administrar convocatoria', exact: true}).click();
     await page.getByRole('button', {name: 'Reiniciar convocatoria', exact: true}).click();
     await page.getByText(/¿Deseas reiniciar la convocatoria\? Se eliminarán los votos sin «Mantener decisión» activo/).waitFor();
+    assert.equal(await page.getByText('Las pruebas y ayudas tendrán que confirmarse de nuevo.',{exact:true}).count(),1);
     await page.getByRole('button', {name: 'Cancelar', exact: true}).click();
     assert.equal(f.data.restarts, 0);
     await page.getByRole('button', {name: 'Reiniciar convocatoria', exact: true}).click();
@@ -954,6 +991,18 @@ test('convocatoria sigue activa pasada medianoche y abre valoración al llegar a
 });
 
 
+test('una convocatoria terminada sin once publicado no muestra valoración en el historial',async()=>{
+ const date=new Date(Date.now()+86400000).toISOString().slice(0,10);
+ const end=`${date}T23:00:00Z`;
+ const f=await fixture({role:'admin',status:'closed',selectedCall:true,expandPanels:false,endsAt:end,ratingsEnabled:true,ratingPublished:false,clockTime:new Date(`${date}T22:30:00Z`)});
+ try {
+  await f.page.getByText('Votación cerrada. La convocatoria sigue activa.',{exact:true}).waitFor();
+  await f.page.clock.fastForward(30*60*1000+1000);
+  await f.page.getByText('Convocatoria finalizada.',{exact:true}).waitFor();
+  assert.equal(await f.page.getByRole('button',{name:'Valorar jugadores',exact:true}).count(),0);
+ } finally {await f.close();}
+});
+
 test('un jugador cambia su disponibilidad tras cerrar la votación y el equipo recibe las actualizaciones',async()=>{
  for(const timed of [false,true]) {
   const f=await fixture(timed?{closesAt:new Date(Date.now()-1000).toISOString()}:{status:'closed'});
@@ -1104,4 +1153,92 @@ test('confirma antes de sustituir el borrador y no permite modificar una crónic
     assert.equal(await save.count(),0);
     assert.equal(data.reviewWrites.length,1);
   } finally { await f.close(); }
+});
+
+test('captain can plan roster guests for the selected date and toggle available counts without voting as a player', async () => {
+  const f = await fixture({role:'admin',width:320,rosterGuests:true});
+  const {page} = f;
+  const filter = (name,n) => page.getByRole('button',{name:`${name}: ${n}. Filtrar convocatoria`,exact:true});
+  try {
+    await page.getByRole('button',{name:'Añadir prueba desde Plantilla',exact:true}).click();
+    await page.getByRole('button',{name:'Prueba prevista',exact:true}).click();
+    await page.getByRole('button',{name:'Incluir en esta convocatoria',exact:true}).click();
+    const trial = page.getByRole('switch',{name:'Disponibilidad de Prueba prevista',exact:true});
+    await trial.waitFor();
+    assert.equal(await trial.isChecked(),false);
+    await filter('Todos',24).waitFor();
+    await page.getByRole('button',{name:'Añadir ayuda desde Plantilla',exact:true}).click();
+    await page.getByRole('button',{name:'Ayuda prevista',exact:true}).click();
+    await page.getByRole('button',{name:'Incluir en esta convocatoria',exact:true}).click();
+    const helper = page.getByRole('switch',{name:'Disponibilidad de ayuda 2',exact:true});
+    await helper.waitFor();
+    await trial.click();
+    await filter('Disponibles',7).waitFor();
+    assert.equal(await trial.isChecked(),true);
+    await helper.click();
+    await filter('Todos',26).waitFor();
+    assert.equal(await helper.isChecked(),true);
+    await filter('Disponibles',8).click();
+    await trial.waitFor();
+    await helper.waitFor();
+    assert.equal(await page.getByText('Trial_fuera_del_total',{exact:true}).count(),0);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth > innerWidth),false);
+    await trial.click();
+    await filter('Disponibles',7).waitFor();
+    await trial.waitFor({state:'hidden'});
+    assert.equal(f.data.writes,0);
+    await filter('Todos',25).click();
+    if (await page.getByRole('button',{name:'PRUEBAS (2)',exact:true}).getAttribute('aria-expanded')==='false')
+      await page.getByRole('button',{name:'PRUEBAS (2)',exact:true}).click();
+    f.data.rejectGuest=true;
+    await trial.click();
+    await page.getByText('No se pudo guardar la disponibilidad. Actualiza la convocatoria e inténtalo de nuevo.',{exact:true}).waitFor();
+    assert.equal(await trial.isChecked(),false);
+    await filter('Todos',25).waitFor();
+  } finally { await f.close(); }
+});
+
+test('a member sees guest confirmations through Realtime with no switch or private access', async () => {
+  const f = await fixture();
+  try {
+    f.emitGuestVote('trial','trial',true);
+    await f.page.getByRole('button',{name:'Disponibles: 7. Filtrar convocatoria',exact:true}).click();
+    await f.page.getByText('Trial_fuera_del_total',{exact:true}).waitFor();
+    assert.equal(await f.page.getByRole('switch',{name:'Disponibilidad de Trial_fuera_del_total',exact:true}).count(),0);
+    assert.equal(f.data.privateReads,0);
+    f.emitGuestVote('trial','trial',false);
+    await f.page.getByRole('button',{name:'Disponibles: 6. Filtrar convocatoria',exact:true}).waitFor();
+    await f.page.getByText('Trial_fuera_del_total',{exact:true}).waitFor({state:'hidden'});
+  } finally { await f.close(); }
+});
+
+test('old production schema keeps normal call-up and guest listings when the optional migration is absent', async () => {
+  const f = await fixture({role:'admin',guestBackendMissing:true});
+  try {
+    await f.page.getByRole('button',{name:'Disponibles: 6. Filtrar convocatoria',exact:true}).waitFor();
+    await f.page.getByText('Trial_fuera_del_total',{exact:true}).waitFor();
+    assert.equal(await f.page.getByRole('switch',{name:'Disponibilidad de Trial_fuera_del_total',exact:true}).count(),0);
+    assert.equal(await f.page.getByRole('button',{name:'Añadir prueba desde Plantilla',exact:true}).count(),0);
+    assert.equal(await f.page.getByText('Respuestas no disponibles.',{exact:true}).count(),0);
+  } finally { await f.close(); }
+});
+
+test('dashboard home keeps roster green and guest availability separate in orange, updates remotely',async()=>{
+ const f=await fixture({role:'admin',expandPanels:false});
+ try {
+  await f.page.getByText('Inicio',{exact:true}).click();
+  await f.page.getByText('Jugadores: 6/24',{exact:true}).waitFor();
+  const trials=f.page.getByTestId('home-guest-trials'),aids=f.page.getByTestId('home-guest-aids');
+  await f.page.getByText('Pruebas: 0/1',{exact:true}).waitFor();
+  await f.page.getByText('Ayudas: 0/1',{exact:true}).waitFor();
+  assert.equal(await trials.evaluate(node=>getComputedStyle(node).color),'rgb(255, 179, 107)');
+  assert.equal(await aids.evaluate(node=>getComputedStyle(node).color),'rgb(255, 179, 107)');
+  f.emitGuestVote('trial','trial',true);f.emitGuestVote('aid','aid',true);
+  await f.page.getByText('Pruebas: 1/1',{exact:true}).waitFor();
+  await f.page.getByText('Ayudas: 1/1',{exact:true}).waitFor();
+  assert.equal(await f.page.getByText('Jugadores: 6/24',{exact:true}).count(),1);
+  f.emitGuestVote('trial','trial',false);
+  await f.page.getByText('Pruebas: 0/1',{exact:true}).waitFor();
+  assert.equal(await f.page.getByText('Jugadores: 6/24',{exact:true}).count(),1);
+ } finally {await f.close();}
 });

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { before, after, test } from 'node:test';
-import { createTestDatabase, asUser } from '../../scripts/database-test-utils.mjs';
+import { createTestDatabase, asUser, activateTestClub } from '../../scripts/database-test-utils.mjs';
 const users=Array.from({length:12},(_,i)=>`c0000000-0000-4000-8000-${String(i).padStart(12,'0')}`);
 const official=users.slice(0,5), backups=users.slice(5,9), [trial,aid,foreign]=users.slice(9);
 const categories=['goalkeepers','centre_backs','wide_backs','midfielders','attackers'];
@@ -20,6 +20,7 @@ before(async()=>{
 after(async()=>{await db?.close();});
 async function setup(due=false){
   const club=await row(official[0],'select * from public.create_club($1,null,$2)',[`Recipients_${randomUUID().slice(0,8)}`,'UTC']);
+  await activateTestClub(db,club.id);
   for(const user of users.slice(1,11))await db.query('insert into public.club_members(club_id,user_id) values($1,$2)',[club.id,user]);
   for(const [i,user] of users.slice(0,9).entries()){
     const player=await row(official[0],"insert into public.players(club_id,ea_id,category) values($1,$2,$3) returning *",[club.id,`Recipient_${i}`,categories[i]??'backups']);
@@ -41,7 +42,7 @@ const claim=async id=>(await server('select * from public.claim_push_deliveries(
 function recipients(rows){return new Set(rows.map(r=>r.user_id));}
 test('publicación: solo cinco categorías oficiales; estado Backup no equivale a categoría BACKUPS',async()=>{
   const {call}=await setup();const deliveries=await claim((await event(call,'published')).id);
-  assert.deepEqual(recipients(deliveries),new Set(official));assert.equal(deliveries.length,5);
+  assert.deepEqual(recipients(deliveries),new Set(official.slice(1)));assert.equal(deliveries.length,4);
   assert.ok(deliveries.every(d=>d.can_vote));
 });
 test('pendientes y último aviso excluyen BACKUPS, PRUEBAS y AYUDAS aunque tengan dispositivos',async()=>{
@@ -62,8 +63,8 @@ test('cancelación: BACKUPS solo si votó Disponible, No disponible o Backup; si
   for(const user of [...official,...backups])await query(user,'select public.set_notification_preferences(false)');
   await query(official[0],'select * from public.update_call_up_with_notice($1,$2,$3,$4)',[call.id,call.starts_at,'cancelled',call.last_notice_at]);
   const deliveries=await claim((await event(call,'cancelled')).id);
-  assert.deepEqual(recipients(deliveries),new Set([...official,...backups.slice(0,3)]));
-  assert.equal(deliveries.length,9);assert.ok(deliveries.every(d=>!d.can_vote));
+  assert.deepEqual(recipients(deliveries),new Set([...official.slice(1),...backups.slice(0,3)]));
+  assert.equal(deliveries.length,8);assert.ok(deliveries.every(d=>!d.can_vote));
   assert.ok(deliveries.every(d=>![backups[3],trial,aid,foreign].includes(d.user_id)));
   const preserved=(await query(official[0],'select * from public.call_up_players where call_up_id=$1',[call.id])).rows;
   assert.equal(preserved.length,entries.length);
@@ -74,7 +75,7 @@ test('una entrega ya en cola se descarta si la fotografía pasa a categoría BAC
   await query(official[0],"update public.players set category='backups' where id=$1",[entries.find(p=>p.user_id===official[1]).source_player_id]);
   await query(official[0],'select public.refresh_call_up_roster($1,false)',[call.id]);
   const published=await event(call,'published');
-  assert.deepEqual(recipients(await claim(published.id)),new Set(official.filter(user=>user!==official[1])));
+  assert.deepEqual(recipients(await claim(published.id)),new Set(official.slice(2)));
   const skipped=(await db.query("select * from public.push_deliveries where event_id=$1 and user_id=$2",[published.id,official[1]])).rows;
   assert.equal(skipped[0].state,'skipped');assert.equal(skipped[0].club_id,club.id);
 });

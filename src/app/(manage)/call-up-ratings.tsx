@@ -64,7 +64,7 @@ function RatingsEditor({ call, players, ratings, incidents: initialIncidents, li
   })));
   const [clock, setClock] = useState(Date.now); const [busy, setBusy] = useState(false); const [message, setMessage] = useState('');
   useEffect(() => { const timer = setInterval(() => setClock(Date.now()), 1000); return () => clearInterval(timer); }, []);
-  const available = eligible && ratingWindowOpen(call, clock);
+  const available = lineup.published && eligible && ratingWindowOpen(call, clock);
   const changes: RatingChange[] = visiblePlayers.flatMap(player => {
     const previous = ratings.find(rating => rating.call_up_player_id === player.id);
     const before = previous?.not_selected ? 'not_selected' : previous?.score !== null && previous?.score !== undefined ? String(previous.score) : '';
@@ -80,12 +80,15 @@ function RatingsEditor({ call, players, ratings, incidents: initialIncidents, li
     catch (error) { setMessage(ratingError(error)); }
     finally { setBusy(false); }
   }
+  if (!lineup.published) return <Screen>
+    <Heading title={t('Valorar jugadores')} subtitle={formatMatchDate(call.starts_at, call.timezone)} />
+    <Message>{t('No se publicó un once para esta convocatoria. No se puede valorar.')}</Message>
+  </Screen>;
   return <Screen>
     <Heading title={t('Valorar jugadores')} subtitle={formatMatchDate(call.starts_at, call.timezone)} />
     <Body>{t(ratingVisibilityMessage(ratingVisibility(activeClub?.ratingsVisibility)))}</Body>
     <Body>{t('Puntúa de 0 a 10. La papelera marca «No alineado»: no cuenta como un cero ni entra en la media.')}</Body>
     <Body>{t('Se muestran los titulares del once publicado, independientemente de su voto. Puedes añadir a otros jugadores de la convocatoria si participaron a última hora.')}</Body>
-    {!lineup.published ? <Message>{t('No se publicó un once para esta convocatoria. Añade manualmente a los jugadores que participaron para valorarlos.')}</Message> : null}
     {savedOutsideLineup ? <Message>{t('Hay valoraciones o incidencias guardadas de jugadores fuera del once. Puedes consultarlas añadiendo al jugador a la valoración.')}</Message> : null}
     {call.evaluation_at ? <Body>{t('Finalización: {{v0}}', { v0: formatMatchDate(call.ends_at, call.timezone) })}</Body> : null}
     {call.evaluation_at ? <Body>{t('Plazo para valorar: hasta {{v0}}', { v0: formatMatchDate(new Date(ratingDeadline(call)).toISOString(), call.timezone) })}</Body> : null}

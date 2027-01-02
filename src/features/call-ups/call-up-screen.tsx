@@ -23,18 +23,21 @@ import type { CallUpPlayer } from '@/features/call-ups/list-model';
 import { listCallUpContacts } from '@/features/call-ups/contacts';
 import { CallUpTrialActions } from '@/features/trials/call-up-trial-actions';
 import { CallUpTrialForm } from '@/features/trials/call-up-trial-form';
+import { GuestAvailability, type GuestVoteMode } from './guest-availability';
+import { IncludeRosterGuest } from './include-roster-guest';
 import { AidsSection } from '@/features/call-ups/aids-section';
 import { CallUpAdministration } from '@/features/call-ups/administration';
 import { CallUpInfoDialog } from '@/features/call-ups/call-up-info-dialog';
 import { availabilityLabels, responseOptions, callUpErrorMessage } from '@/features/call-ups/availability';
 import { clubLocalDateTime } from '@/features/call-ups/local-time';
 import { useCallUpSync } from '@/features/call-ups/use-call-up-sync';
-import { getCallUp, getCallUpCreator, listCurrentCallUps, listCallUpPlayers, listCallUpTrials, respondToCallUp } from '@/features/call-ups/service';
+import { getCallUp, getCallUpCreator, listCurrentCallUps, listCallUpPlayers, listCallUpTrials, listAids, listGuestVotes, respondToCallUp } from '@/features/call-ups/service';
 import { useResource } from '@/hooks/use-resource';
 import { formatCallUpStart } from '@/lib/format';
 import { colors } from '@/theme';
 import type { Tables } from '@/types/database';
 import { LineupInstructionsButton } from '@/features/lineups/instructions';
+import { readRatingLineup } from '@/features/ratings/service';
 import { activateLineupAccess } from '@/features/lineups/service';
 
 type LateVote = {
@@ -66,7 +69,6 @@ export function CallUpScreen({ historicalRoute = false }: { historicalRoute?: bo
   const [pending, setPending] = useState<{ scope: string; id: string; availability: CallUpPlayer['availability']; saving: boolean; source: unknown } | null>(null);
   const [lateVote, setLateVote] = useState<LateVote | null>(null);
   useFocusEffect(useCallback(() => () => setLateVote(null), []));
-  const [aidsRevision, setAidsRevision] = useState(0);
   const [showInfo, setShowInfo] = useState(false);
   const [openingLineup, setOpeningLineup] = useState(false);
   const localDate = clubLocalDateTime(activeClub?.timezone ?? 'Europe/Madrid').date;
@@ -81,10 +83,15 @@ export function CallUpScreen({ historicalRoute = false }: { historicalRoute?: bo
   const load = useCallback(async () => {
     if (!clubId || !callId) return null;
     const call = await getCallUp(clubId, callId);
-    const [players, trials, creator] = await Promise.all([listCallUpPlayers(callId), listCallUpTrials(callId, admin), getCallUpCreator(call.created_by)]);
-    return { call, players, trials, creator };
+    const [players, trials, aids, creator] = await Promise.all([
+      listCallUpPlayers(callId), listCallUpTrials(callId, admin), listAids(callId), getCallUpCreator(call.created_by),
+    ]);
+    return { call, players, trials, aids, creator };
   }, [clubId, callId, admin]);
   const snapshots = useResource(`call-snapshot:${scope}:${admin}:${callId}:${rosterVersion}`, load, enabled && Boolean(callId));
+  const loadGuestVotes = useCallback(() => callId ? listGuestVotes(callId) : Promise.resolve(null), [callId]);
+  const guestVotes = useResource(`guest-votes:${scope}:${callId}:${rosterVersion}`, loadGuestVotes, enabled && Boolean(callId));
+  const guestsSupported = guestVotes.data !== null && !guestVotes.error;
   const loadContacts = useCallback(() => callId ? listCallUpContacts(callId) : Promise.resolve([]), [callId]);
   const contacts = useResource(`contacts:${scope}:${callId}:${rosterVersion}`, loadContacts, enabled && admin && Boolean(callId));
   const latestSnapshot = useRef(snapshots.data);
@@ -96,6 +103,8 @@ export function CallUpScreen({ historicalRoute = false }: { historicalRoute?: bo
   } : null;
   const call = isDemo ? demoCall : snapshots.data?.call;
   const historical = historicalRoute || history === '1' || Boolean(call && callUpHasEnded(call, clock));
+  const loadRatingLineup = useCallback(() => callId ? readRatingLineup(callId) : Promise.resolve(null), [callId]);
+  const ratingLineup = useResource(`rating-lineup:${scope}:${callId}:${call?.updated_at}`, loadRatingLineup, enabled && admin && historical && Boolean(callId && call?.evaluation_at));
   function returnToCurrent() {
     if (historicalRoute) {
       if (router.canGoBack()) router.back();
@@ -110,10 +119,10 @@ export function CallUpScreen({ historicalRoute = false }: { historicalRoute?: bo
   const responseScope = `${scope}:${callId}`;
   const currentPending = pending?.scope === responseScope ? pending : null;
   const players = useMemo(() => currentPending && (currentPending.saving || currentPending.source === snapshots.data) ? sourcePlayers.map(player => player.id === currentPending.id ? { ...player, availability: currentPending.availability } : player) : sourcePlayers, [sourcePlayers, currentPending, snapshots.data]);
-  const { reload: reloadCalls } = calls; const { reload: reloadSnapshots } = snapshots; const { reload: reloadContacts } = contacts;
-  const refresh = useCallback(() => { reloadCalls(); reloadSnapshots(); reloadContacts(); setAidsRevision(value => value + 1); }, [reloadCalls, reloadSnapshots, reloadContacts]);
+  const { reload: reloadCalls } = calls; const { reload: reloadSnapshots } = snapshots; const { reload: reloadContacts } = contacts; const { reload: reloadRatingLineup } = ratingLineup; const { reload: reloadGuests } = guestVotes;
+  const refresh = useCallback(() => { reloadCalls(); reloadSnapshots(); reloadContacts(); reloadRatingLineup(); reloadGuests(); }, [reloadCalls, reloadSnapshots, reloadContacts, reloadRatingLineup, reloadGuests]);
   const [manualRefresh, setManualRefresh] = useState(false);
-  const isRefreshing = calls.isLoading || snapshots.isLoading || contacts.isLoading;
+  const isRefreshing = calls.isLoading || snapshots.isLoading || contacts.isLoading || guestVotes.isLoading;
   const refreshManually = useCallback(() => {
     setManualRefresh(true);
     refresh();
@@ -129,7 +138,7 @@ export function CallUpScreen({ historicalRoute = false }: { historicalRoute?: bo
     setNotice('Convocatoria eliminada.');
     refreshRoster(); reloadCalls();
   }
-  useCallUpSync(scope, clubId, enabled, refresh);
+  useCallUpSync(scope, clubId, enabled, refresh, guestsSupported);
   const respond = useCallback(async (entryId: string, availability: typeof responseOptions[number], confirmed = false) => {
     const player = sourcePlayers.find(row => row.id === entryId);
     const now = Date.now();
@@ -169,6 +178,12 @@ export function CallUpScreen({ historicalRoute = false }: { historicalRoute?: bo
   const confirmVote = !historical && votingClosed && !snapshots.error && lateVote?.scope === responseScope
     && ownSnapshot?.id === lateVote.entryId && ownSnapshot.availability_version === lateVote.voteVersion
     && ownSnapshot.availability === lateVote.from && call?.status_version === lateVote.callVersion ? lateVote : null;
+  const guestVoteMode: GuestVoteMode = !guestsSupported || !admin || !call || isDemo || historical || call.status === 'cancelled' ? 'read-only'
+    : 'editable';
+  const trialIds = new Set(snapshots.data?.trials.map(trial => trial.id));
+  const aidIds = new Set(snapshots.data?.aids.map(aid => aid.id));
+  const trialVotes = new Set(guestVotes.data?.flatMap(vote => vote.trial_id && trialIds.has(vote.trial_id) ? [vote.trial_id] : []));
+  const aidVotes = new Set(guestVotes.data?.flatMap(vote => vote.aid_id && aidIds.has(vote.aid_id) ? [vote.aid_id] : []));
   const decisionLock = !isDemo && !historical && clubId && call && ownPlayer && !snapshots.error ? <DecisionLock votingClosed={votingClosed} clubId={clubId} entryId={ownPlayer?.id}
     availability={ownPlayer?.availability ?? 'unanswered'} canEnable={Boolean(ownPlayer && ownPlayer.availability !== 'unanswered' && call?.status !== 'cancelled')}
     pendingVote={Boolean(currentPending?.saving)} revision={ownSnapshot?.updated_at ?? ''} onChanged={reloadSnapshots} /> : null;
@@ -212,19 +227,31 @@ export function CallUpScreen({ historicalRoute = false }: { historicalRoute?: bo
       <Text style={styles.date}>{formatCallUpStart(call.starts_at, call.timezone)} · {call.timezone} · <CallUpStatusLabel label={callUpStatusLabel(call, clock, historical)} /></Text>
       {admin && analytics.data === true && enabled && clubId && callUpHasEnded(call, clock) && (call.status === 'open' || call.status === 'closed')
         ? <EaMatchReview key={`${scope}:${call.id}:${openChronicle ?? ''}`} clubId={clubId} callId={call.id} timezone={call.timezone} startsAt={call.starts_at} openChronicle={historicalRoute && openChronicle === '1'} /> : null}
-      {admin && call.evaluation_at && historical ? <Button secondary label={t("Valorar jugadores")} onPress={() => router.push({ pathname: '/call-up-ratings', params: { id: call.id } })} /> : null}
+      {admin && call.evaluation_at && historical && !ratingLineup.error && ratingLineup.data?.published ? <Button secondary label={t("Valorar jugadores")} onPress={() => router.push({ pathname: '/call-up-ratings', params: { id: call.id } })} /> : null}
       {votingClosed && !historical ? <Body>{t("El plazo para marcar Disponible ha terminado. Puedes elegir No disponible o Backup.")}</Body> : null}
       {!historical && (call.status === 'open' || call.status === 'closed') ? <Button label={openingLineup ? 'Abriendo Tu 11…' : admin ? t('¡Forma tu 11!') : t('Consulta el 11')} disabled={openingLineup} onPress={() => void openLineup()} /> : null}
       <LineupInstructionsButton key={`${call.id}:${openInstructions ?? ''}`} callId={call.id} captain={admin} initiallyOpen={openInstructions === '1'} />
       {admin && !historical ? <CallUpAdministration key={`${scope}:${call.id}:${call.updated_at}`} call={call} onDeleted={() => handleDeleted(call.id)} onSaved={(message, reset) => { if (reset) { setLastResponse(null); setPending(null); setResponseMessage(null); } setNotice(message ?? "Convocatoria actualizada. La fotografía y respuestas se conservan."); refreshRoster(); refresh(); }} /> : null}
       {admin && contacts.error ? <Message error>{t("No se pudieron cargar los teléfonos privados. Actualiza la convocatoria antes de editarlos.")}</Message> : null}
+      {guestVotes.error ? <Message error>{guestVotes.error}</Message> : null}
       {snapshots.error ? <Body>{t("Respuestas no disponibles.")}</Body> : <CompactRoster key={responseScope} players={players}
-        trials={snapshots.data?.trials ?? []} showTrialNotes={admin}
-        trialActions={admin && !isDemo ? trial => <CallUpTrialActions key={`${trial.id}:${contacts.data?.find(contact => contact.trial_id === trial.id)?.phone ?? ''}`} trial={trial}
-          phone={contacts.data?.find(contact => contact.trial_id === trial.id)?.phone ?? ''}
-          editable={!historical && (call.status === 'open' || call.status === 'draft')} disabled={contacts.isLoading || Boolean(contacts.error)} onSaved={refresh} /> : undefined}
-        trialEditor={!historical && admin && !isDemo && (call.status === 'open' || call.status === 'draft') ? <CallUpTrialForm key={responseScope} callUpId={call.id} onSaved={() => { refreshRoster(); refresh(); }} /> : null}
-        aids={<AidsSection key={responseScope} callUpId={call.id} revision={aidsRevision} editable={!historical && admin && (call.status === 'open' || call.status === 'draft')} />} />}
+        trials={snapshots.data?.trials ?? []} trialVotes={trialVotes} aidVoteCount={aidVotes.size}
+        trialActions={trial => {
+          const availability = <GuestAvailability callUpId={call.id} localDate={call.local_date} kind="trial" entryId={trial.id} name={trial.ea_id_snapshot}
+            available={trialVotes.has(trial.id)} mode={guestVoteMode} disabled={snapshots.isLoading || guestVotes.isLoading} onSaved={reloadGuests} />;
+          const phone = contacts.data?.find(contact => contact.trial_id === trial.id)?.phone ?? '';
+          return admin && !isDemo ? <CallUpTrialActions key={`${trial.id}:${phone}`} trial={trial} phone={phone} availability={availability}
+            editable={!historical && (call.status === 'open' || call.status === 'draft')} disabled={contacts.isLoading || Boolean(contacts.error)} onSaved={refresh} />
+            : <View style={styles.guestRow}><Text style={styles.guestName}>{trial.ea_id_snapshot}</Text>{availability}</View>;
+        }}
+        trialEditor={!historical && admin && !isDemo && call.status !== 'cancelled' && clubId ? <>
+          {guestVoteMode === 'editable' ? <IncludeRosterGuest clubId={clubId} callUpId={call.id} kind="trial" includedIds={snapshots.data?.trials.map(trial => trial.source_trial_id) ?? []} onSaved={refresh} /> : null}
+          {call.status !== 'closed' ? <CallUpTrialForm callUpId={call.id} onSaved={() => { refreshRoster(); refresh(); }} /> : null}
+        </> : null}
+        aids={availableOnly => <AidsSection key={responseScope} callUpId={call.id} localDate={call.local_date} aids={snapshots.data?.aids ?? []} contacts={contacts.data ?? []}
+          loading={snapshots.isLoading && !snapshots.data} refreshing={snapshots.isLoading} votesLoading={guestVotes.isLoading} contactDisabled={contacts.isLoading || Boolean(contacts.error)} voteMode={guestVoteMode}
+          votes={aidVotes} availableOnly={availableOnly} onSaved={refresh}
+          editable={!historical && admin && !isDemo && (call.status === 'open' || call.status === 'draft')} />} />}
       {isDemo ? <Body>{t("Convocatoria simulada · los cambios no se guardan.")}</Body> : null}
       <CallUpInfoDialog call={call} creator={snapshots.data?.creator ?? null} visible={showInfo} onClose={() => setShowInfo(false)} />
     </>  : !loadingFirstSnapshot && !calls.error && !snapshots.error ? <View style={!historical ? styles.emptyState : undefined}>
@@ -243,5 +270,7 @@ const styles = StyleSheet.create({
   create: { width: '100%', maxWidth: 360, minHeight: 76, paddingHorizontal: 24, paddingVertical: 18, alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: colors.primary },
   createLabel: { color: colors.background, fontWeight: '800', fontSize: 21, textAlign: 'center' },
   finishedNotice: { color: colors.muted, fontSize: 14, lineHeight: 20, fontWeight: '700', padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 12 },
+  guestRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  guestName: { flex: 1, minWidth: 0, color: colors.text, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   date: { color: colors.text, fontSize: 14, lineHeight: 20 },
 });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { before, after, test } from 'node:test';
-import { createTestDatabase, asUser } from '../../scripts/database-test-utils.mjs';
+import { createTestDatabase, asUser, publishTestRatingLineup } from '../../scripts/database-test-utils.mjs';
 const [captain,second,third,member,outsider]=[1,2,3,4,5].map(n=>`96000000-0000-4000-8000-${String(n).padStart(12,'0')}`);
 let db,sequence=0;
 const query=(user,sql,args=[])=>asUser(db,user,tx=>tx.query(sql,args));
@@ -13,6 +13,7 @@ async function fixture(){
  for(const [user,role] of [[second,'admin'],[third,'admin'],[member,'player']])await db.query('insert into public.club_members(club_id,user_id,role) values($1,$2,$3)',[club.id,user,role]);
  await query(captain,"insert into public.players(club_id,ea_id,category) values($1,'Average player','midfielders')",[club.id]);
  const call=(await query(captain,"select * from public.create_call_up_with_end($1,now()-interval '2 hours',now()-interval '1 hour',null,'open',null,true)",[club.id])).rows[0];
+ await publishTestRatingLineup(db,call);
  const entry=(await db.query('select * from public.call_up_players where call_up_id=$1',[call.id])).rows[0];
  return {club,call,entry};
 }
@@ -93,6 +94,7 @@ test('averages are isolated by match and performance weights every captain vote 
  const {club,call,entry}=await fixture();
  await save(captain,call,entry,{score:7});await save(second,call,entry,{score:8});
  const next=(await query(captain,"select * from public.create_call_up_with_end($1,now()-interval '26 hours',now()-interval '30 minutes',null,'open',null,true)",[club.id])).rows[0];
+ await publishTestRatingLineup(db,next);
  const nextEntry=(await db.query('select * from public.call_up_players where call_up_id=$1',[next.id])).rows[0];
  await save(captain,next,nextEntry,{score:10});
  assert.equal(Number((await averages(captain,call))[0].average_score),7.5);
